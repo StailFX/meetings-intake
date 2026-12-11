@@ -155,13 +155,28 @@
 .replica-agenda [role="alert"] { color: #933d34; }
 .replica-agenda #ra-preview { margin-top: 11px; }
 
+.replica-agenda.ra-embedded {
+  display: block;
+  min-height: 0;
+  margin: 0;
+  background: transparent;
+}
+.replica-agenda .ra-eyebrow {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ra-muted);
+}
+
 @media (max-width: 1060px) {
-  .replica-agenda { grid-template-columns: 165px minmax(0, 1fr); }
+  .replica-agenda:not(.ra-embedded) { grid-template-columns: 165px minmax(0, 1fr); }
   .replica-agenda .ra-meta-fields { grid-template-columns: minmax(0, 1fr) 100px; }
   .replica-agenda .ra-meta-fields > :first-child { grid-column: 1 / -1; }
 }
 
-@media (max-width: 805px) {
+@media (max-width: 860px) {
   .replica-agenda { display: block; }
   .replica-agenda .ra-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; }
   .replica-agenda .ra-nav nav { margin-top: 0; }
@@ -170,7 +185,17 @@
   .replica-agenda .ra-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-@media (max-width: 390px) {
-  .replica-agenda .ra-topic-fields { grid-template-columns: minmax(0, 1fr) 70px; }
-  .replica-agenda .ra-box { padding: 13px; }
+@media (max-width: 760px) {
+  .replica-agenda :is(input, textarea) { font-size: 16px; }
+  .replica-agenda :is(.ra-button, .ra-alt) { min-height: 42px; }
+}
+
+@media (max-width: 520px) {
+  .replica-agenda .ra-hero h2, .replica-agenda .ra-hero p { max-width: 100%; }
+  .replica-agenda .ra-wave { display: none; }
+}
+
+@media (max-width: 440px) {
+  .replica-agenda .ra-topic-fields { grid-template-columns: minmax(0, 1fr) 74px; }
+  .replica-agenda .ra-box { padding: 14px; }
 }

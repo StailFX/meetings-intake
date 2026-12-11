@@ -1,12 +1,45 @@
-import { useState, useEffect, useRef, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import sample from '../fixtures/agenda_sample.json'
 import board from '../fixtures/team_board_sample.json'
-import { agendaText, formatDate, isPositiveMinutes, listAgendaSources, moveTopic, sourceKey, totalMinutes, validationError, type Agenda, type AgendaItem, type AgendaSource } from './agendaModel'
-import { AgendaConflict, getAgenda, listAgendas, saveAgenda } from './agendaStorage'
+import {
+  agendaText,
+  formatDate,
+  isPositiveMinutes,
+  listAgendaSources,
+  moveTopic,
+  sourceKey,
+  totalMinutes,
+  validationError,
+  type Agenda,
+  type AgendaItem,
+  type AgendaSource,
+} from './agendaModel'
+import {
+  AgendaConflict,
+  getAgenda as getLocalAgenda,
+  listAgendas as listLocalAgendas,
+  saveAgenda as saveLocalAgenda,
+} from './agendaStorage'
 import styles from './agenda.css?inline'
 
-const sources = listAgendaSources(board)
-const meetingNames = new Map(board.meetings.map((meeting) => [meeting.id, meeting.title]))
+export type AgendaHostServices = {
+  listAgendas: () => Promise<Agenda[]>
+  getAgenda: (id: string) => Promise<Agenda | undefined>
+  saveAgenda: (draft: Agenda, expectedRevision: number) => Promise<Agenda>
+  listMeetings: () => Promise<{ id: string; title: string }[]>
+  listTasks: () => Promise<{ id: string; meetingId: string; title: string; assignee?: string | null; status: string }[]>
+  listQuestions: () => Promise<{ id: string; meetingId: string; text: string; status: string }[]>
+  subscribe?: (entity: 'run' | 'task' | 'question' | 'agenda', fn: () => void) => () => void
+}
+
+export type AgendaHostContext = {
+  embedded?: boolean
+  navigate?: (path: string) => void
+  services?: AgendaHostServices
+}
+
+const defaultSources = listAgendaSources(board)
+const defaultMeetingNames = new Map(board.meetings.map((meeting) => [meeting.id, meeting.title]))
 
 function agendaLink(id: string) {
   return `/agendas/${encodeURIComponent(id)}`
@@ -41,15 +74,50 @@ function demoAgenda(): Agenda {
       ...item,
       lead: item.lead ?? '',
       minutes: String(item.minutes),
-      ref: item.ref ? {
-        ...item.ref,
-        kind: item.ref.kind === 'question' ? 'question' : 'task',
-      } : null,
+      ref: item.ref
+        ? {
+            ...item.ref,
+            kind: item.ref.kind === 'question' ? 'question' : 'task',
+          }
+        : null,
     })),
   }
 }
 
-function Layout({ children }: { children: ReactNode }) {
+function SpaLink({
+  href,
+  className,
+  navigate,
+  children,
+}: {
+  href: string
+  className?: string
+  navigate?: (path: string) => void
+  children: ReactNode
+}) {
+  function onClick(event: MouseEvent<HTMLAnchorElement>) {
+    if (!navigate || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return
+    }
+    event.preventDefault()
+    navigate(href)
+  }
+  return (
+    <a className={className} href={href} onClick={onClick}>
+      {children}
+    </a>
+  )
+}
+
+function Layout({ embedded, children }: { embedded?: boolean; children: ReactNode }) {
+  if (embedded) {
+    return (
+      <div className="replica-agenda ra-embedded">
+        <style>{styles}</style>
+        <div className="ra-embedded-inner">{children}</div>
+      </div>
+    )
+  }
   return (
     <div className="replica-agenda">
       <style>{styles}</style>
@@ -67,31 +135,40 @@ function Layout({ children }: { children: ReactNode }) {
   )
 }
 
-function AgendaList() {
+function AgendaList({ host }: { host?: AgendaHostContext }) {
   const [agendas, setAgendas] = useState<Agenda[] | null>(null)
   const [error, setError] = useState('')
   const [openingDemo, setOpeningDemo] = useState(false)
+  const services = host?.services
 
-  function load() {
+  const load = useCallback(() => {
     setError('')
-    listAgendas(board.teamId).then(setAgendas).catch(() => setError('Не удалось загрузить повестки.'))
-  }
+    const promise = services ? services.listAgendas() : listLocalAgendas(board.teamId)
+    promise.then(setAgendas).catch(() => setError('Не удалось загрузить повестки.'))
+  }, [services])
 
-  useEffect(load, [])
+  useEffect(() => {
+    load()
+    const unsub = services?.subscribe?.('agenda', load)
+    return () => unsub?.()
+  }, [load, services])
 
   async function openDemo() {
     setOpeningDemo(true)
     setError('')
     try {
       const demo = demoAgenda()
-      if (!await getAgenda(demo.teamId, demo.id)) {
+      const existing = services ? await services.getAgenda(demo.id) : await getLocalAgenda(demo.teamId, demo.id)
+      if (!existing) {
         try {
-          await saveAgenda(demo, 0)
-        } catch (error) {
-          if (!(error instanceof AgendaConflict)) throw error
+          if (services) await services.saveAgenda(demo, 0)
+          else await saveLocalAgenda(demo, 0)
+        } catch (err) {
+          if (!(err instanceof AgendaConflict)) throw err
         }
       }
-      window.location.assign(agendaLink(demo.id))
+      if (host?.navigate) host.navigate(agendaLink(demo.id))
+      else window.location.assign(agendaLink(demo.id))
     } catch {
       setError('Не удалось открыть пример.')
       setOpeningDemo(false)
@@ -101,25 +178,41 @@ function AgendaList() {
   return (
     <>
       <div className="ra-heading">
-        <h1>Повестки встреч</h1>
-        <a className="ra-button" href="/agendas/new">Создать повестку</a>
+        <div>
+          <p className="ra-eyebrow">Реплика / Подготовка</p>
+          <h1>Повестки встреч</h1>
+        </div>
+        <SpaLink className="ra-button" href="/agendas/new" navigate={host?.navigate}>
+          Создать повестку
+        </SpaLink>
       </div>
       <section className="ra-box">
         <h2>Сохранённые повестки</h2>
-        {error && <p role="alert">{error} <button type="button" className="ra-alt" onClick={load}>Повторить</button></p>}
+        {error && (
+          <p role="alert">
+            {error}{' '}
+            <button type="button" className="ra-alt" onClick={load}>
+              Повторить
+            </button>
+          </p>
+        )}
         {!agendas && !error && <p role="status">Загружаем повестки…</p>}
         {agendas?.length === 0 && <p>Пока нет сохранённых повесток.</p>}
         {agendas && agendas.length > 0 && (
           <ul className="ra-list">
             {agendas.map((agenda) => (
               <li key={agenda.id}>
-                <a className="ra-agenda-link" href={agendaLink(agenda.id)}>{agenda.title}</a>
-                <span>{formatDate(agenda.date)} · {totalMinutes(agenda.items)} мин</span>
+                <SpaLink className="ra-agenda-link" href={agendaLink(agenda.id)} navigate={host?.navigate}>
+                  {agenda.title}
+                </SpaLink>
+                <span>
+                  {formatDate(agenda.date)} · {totalMinutes(agenda.items)} мин
+                </span>
               </li>
             ))}
           </ul>
         )}
-        <button type="button" className="ra-alt" onClick={openDemo} disabled={openingDemo}>
+        <button type="button" className="ra-alt" onClick={() => void openDemo()} disabled={openingDemo}>
           Открыть пример из ТЗ
         </button>
       </section>
@@ -127,15 +220,26 @@ function AgendaList() {
   )
 }
 
-function SourcePicker({ added, onAdd }: { added: AgendaItem[]; onAdd: (source: AgendaSource) => void }) {
+function SourcePicker({
+  added,
+  sources,
+  onAdd,
+}: {
+  added: AgendaItem[]
+  sources: AgendaSource[]
+  onAdd: (source: AgendaSource) => void
+}) {
   const [search, setSearch] = useState('')
-  const existing = new Set(added.flatMap((item) => item.ref ? [sourceKey(item.ref)] : []))
+  const existing = new Set(added.flatMap((item) => (item.ref ? [sourceKey(item.ref)] : [])))
   const query = search.trim().toLocaleLowerCase('ru')
-  const results = sources.filter((source) => `${source.title} ${source.meeting}`.toLocaleLowerCase('ru').includes(query))
+  const results = sources.filter((source) =>
+    `${source.title} ${source.meeting}`.toLocaleLowerCase('ru').includes(query),
+  )
 
   return (
     <div className="ra-picker">
-      <label>Поиск по теме или встрече
+      <label>
+        Поиск по теме или встрече
         <input type="search" value={search} onChange={(event) => setSearch(event.currentTarget.value)} />
       </label>
       {results.length === 0 && <p>Подходящих вопросов или поручений нет.</p>}
@@ -144,9 +248,19 @@ function SourcePicker({ added, onAdd }: { added: AgendaItem[]; onAdd: (source: A
           const alreadyAdded = existing.has(sourceKey(source.ref))
           return (
             <li key={sourceKey(source.ref)}>
-              <div><strong>{source.title}</strong><span>{source.ref.kind === 'question' ? 'Вопрос' : 'Поручение'} · {source.meeting}</span></div>
-              <button type="button" className="ra-alt" disabled={alreadyAdded} onClick={() => onAdd(source)}
-                aria-label={alreadyAdded ? `Добавлено: ${source.title}` : `Добавить: ${source.title}`}>
+              <div>
+                <strong>{source.title}</strong>
+                <span>
+                  {source.ref.kind === 'question' ? 'Вопрос' : 'Поручение'} · {source.meeting}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="ra-alt"
+                disabled={alreadyAdded}
+                onClick={() => onAdd(source)}
+                aria-label={alreadyAdded ? `Добавлено: ${source.title}` : `Добавить: ${source.title}`}
+              >
                 {alreadyAdded ? 'Добавлено' : 'Добавить'}
               </button>
             </li>
@@ -161,39 +275,89 @@ type TopicEditorProps = {
   item: AgendaItem
   index: number
   count: number
+  meetingNames: Map<string, string>
   update: (patch: Partial<AgendaItem>) => void
   move: (delta: -1 | 1) => void
   remove: () => void
 }
 
-function TopicEditor({ item, index, count, update, move, remove }: TopicEditorProps) {
+function TopicEditor({ item, index, count, meetingNames, update, move, remove }: TopicEditorProps) {
   const title = item.title.trim() || `Тема ${index + 1}`
   return (
     <li className="ra-topic">
-      <span className="ra-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+      <span className="ra-number" aria-hidden="true">
+        {String(index + 1).padStart(2, '0')}
+      </span>
       <div className="ra-topic-fields">
-        <label>Тема
+        <label>
+          Тема
           <input required value={item.title} onChange={(event) => update({ title: event.currentTarget.value })} />
         </label>
-        {item.ref && <span className="ra-source">Из встречи «{meetingNames.get(item.ref.meetingId) ?? item.ref.meetingId}» · {item.ref.kind === 'question' ? 'вопрос' : 'поручение'}</span>}
-        <label>Ведущий
-          <input value={item.lead} placeholder="Не назначен" onChange={(event) => update({ lead: event.currentTarget.value })} />
+        {item.ref && (
+          <span className="ra-source">
+            Из встречи «{meetingNames.get(item.ref.meetingId) ?? item.ref.meetingId}» ·{' '}
+            {item.ref.kind === 'question' ? 'вопрос' : 'поручение'}
+          </span>
+        )}
+        <label>
+          Ведущий
+          <input
+            value={item.lead}
+            placeholder="Не назначен"
+            onChange={(event) => update({ lead: event.currentTarget.value })}
+          />
         </label>
-        <label>Минуты
-          <input type="number" min="1" step="1" required value={item.minutes} onChange={(event) => update({ minutes: event.currentTarget.value })} />
+        <label>
+          Минуты
+          <input
+            type="number"
+            min="1"
+            step="1"
+            required
+            value={item.minutes}
+            onChange={(event) => update({ minutes: event.currentTarget.value })}
+          />
         </label>
       </div>
       <div className="ra-topic-actions">
-        <button type="button" className="ra-alt" onClick={() => move(-1)} disabled={index === 0} aria-label={`Выше: ${title}`}>↑ <span>Выше</span></button>
-        <button type="button" className="ra-alt" onClick={() => move(1)} disabled={index === count - 1} aria-label={`Ниже: ${title}`}>↓ <span>Ниже</span></button>
-        <button type="button" className="ra-alt ra-delete" onClick={remove} aria-label={`Удалить: ${title}`}>Удалить</button>
+        <button
+          type="button"
+          className="ra-alt"
+          onClick={() => move(-1)}
+          disabled={index === 0}
+          aria-label={`Выше: ${title}`}
+        >
+          ↑ <span>Выше</span>
+        </button>
+        <button
+          type="button"
+          className="ra-alt"
+          onClick={() => move(1)}
+          disabled={index === count - 1}
+          aria-label={`Ниже: ${title}`}
+        >
+          ↓ <span>Ниже</span>
+        </button>
+        <button
+          type="button"
+          className="ra-alt ra-delete"
+          onClick={remove}
+          aria-label={`Удалить: ${title}`}
+        >
+          Удалить
+        </button>
       </div>
     </li>
   )
 }
 
-function AgendaEditor({ initial }: { initial: Agenda }) {
+function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostContext }) {
+  const services = host?.services
   const [agenda, setAgenda] = useState(initial)
+  const [sources, setSources] = useState<AgendaSource[]>(() => (services ? [] : defaultSources))
+  const [meetingNames, setMeetingNames] = useState<Map<string, string>>(() =>
+    services ? new Map() : defaultMeetingNames,
+  )
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
@@ -206,6 +370,41 @@ function AgendaEditor({ initial }: { initial: Agenda }) {
   const budget = isPositiveMinutes(agenda.budgetMinutes) ? Number(agenda.budgetMinutes) : 0
   const over = budget > 0 ? Math.max(total - budget, 0) : 0
   const text = agendaText(agenda)
+
+  useEffect(() => {
+    if (!services) return
+    let active = true
+    async function loadSources() {
+      try {
+        const [meetings, tasks, questions] = await Promise.all([
+          services!.listMeetings(),
+          services!.listTasks(),
+          services!.listQuestions(),
+        ])
+        if (!active) return
+        setMeetingNames(new Map(meetings.map((m) => [m.id, m.title])))
+        setSources(
+          listAgendaSources({
+            meetings,
+            questions,
+            tasks: tasks.map((t) => ({ ...t, assignee: t.assignee ?? null })),
+          }),
+        )
+      } catch {
+        /* keep current sources if offline */
+      }
+    }
+    void loadSources()
+    const unsubs = [
+      services.subscribe?.('run', () => void loadSources()),
+      services.subscribe?.('task', () => void loadSources()),
+      services.subscribe?.('question', () => void loadSources()),
+    ]
+    return () => {
+      active = false
+      unsubs.forEach((fn) => fn?.())
+    }
+  }, [services])
 
   function update(patch: Partial<Agenda>) {
     setStatus('')
@@ -228,8 +427,11 @@ function AgendaEditor({ initial }: { initial: Agenda }) {
       ref: source?.ref ?? null,
     }
     const ref = item.ref
-    updateItems((items) => ref && items.some((other) => other.ref && sourceKey(other.ref) === sourceKey(ref))
-      ? items : [...items, item])
+    updateItems((items) =>
+      ref && items.some((other) => other.ref && sourceKey(other.ref) === sourceKey(ref))
+        ? items
+        : [...items, item],
+    )
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -241,14 +443,16 @@ function AgendaEditor({ initial }: { initial: Agenda }) {
     if (validation) return
     setBusy(true)
     try {
-      const saved = await saveAgenda(agenda, agenda.revision)
+      const saved = services
+        ? await services.saveAgenda(agenda, agenda.revision)
+        : await saveLocalAgenda(agenda, agenda.revision)
       setAgenda(saved)
       if (initial.revision === 0) history.replaceState(null, '', agendaLink(saved.id))
       setConflict(false)
       setStatus('Повестка сохранена.')
-    } catch (error) {
-      setConflict(error instanceof AgendaConflict)
-      setError(error instanceof AgendaConflict ? error.message : 'Не удалось сохранить повестку.')
+    } catch (err) {
+      setConflict(err instanceof AgendaConflict)
+      setError(err instanceof AgendaConflict ? err.message : 'Не удалось сохранить повестку.')
     } finally {
       setBusy(false)
     }
@@ -257,7 +461,9 @@ function AgendaEditor({ initial }: { initial: Agenda }) {
   async function reloadSaved() {
     setBusy(true)
     try {
-      const saved = await getAgenda(agenda.teamId, agenda.id)
+      const saved = services
+        ? await services.getAgenda(agenda.id)
+        : await getLocalAgenda(agenda.teamId, agenda.id)
       if (!saved) throw new Error('Missing agenda')
       setAgenda(saved)
       setConflict(false)
@@ -283,70 +489,151 @@ function AgendaEditor({ initial }: { initial: Agenda }) {
     } catch {
       setPreview(true)
       setCopyStatus('Выдели текст повестки и нажми Ctrl+C.')
-      requestAnimationFrame(() => { previewRef.current?.focus(); previewRef.current?.select() })
+      requestAnimationFrame(() => {
+        previewRef.current?.focus()
+        previewRef.current?.select()
+      })
     }
   }
 
   return (
     <>
-      <a className="ra-back" href="/agendas">← Все повестки</a>
+      <SpaLink className="ra-back" href="/agendas" navigate={host?.navigate}>
+        ← Все повестки
+      </SpaLink>
       <h1>Повестка встречи</h1>
       <div className="ra-hero">
         <h2>{agenda.title.trim() || 'Новая повестка'}</h2>
-        <p>{formatDate(agenda.date)} · Тем: {agenda.items.length} · {total} мин</p>
-        <div className="ra-wave" aria-hidden="true">{[14, 23, 16, 29, 48, 34, 57, 78, 60, 39, 68, 87, 67, 45, 28, 54, 35, 18, 30, 15].map((height, index) =>
-          <i key={index} style={{ height: `${height}%` }} />,
-        )}</div>
+        <p>
+          {formatDate(agenda.date)} · Тем: {agenda.items.length} · {total} мин
+        </p>
+        <div className="ra-wave" aria-hidden="true">
+          {[14, 23, 16, 29, 48, 34, 57, 78, 60, 39, 68, 87, 67, 45, 28, 54, 35, 18, 30, 15].map(
+            (height, index) => (
+              <i key={index} style={{ height: `${height}%` }} />
+            ),
+          )}
+        </div>
       </div>
-      <form onSubmit={save} className="ra-grid">
+      <form onSubmit={(e) => void save(e)} className="ra-grid">
         <div className="ra-stack">
           <fieldset className="ra-box" disabled={busy}>
             <legend>Данные встречи</legend>
             <div className="ra-meta-fields">
-              <label>Название<input required value={agenda.title} onChange={(event) => update({ title: event.currentTarget.value })} /></label>
-              <label>Дата<input type="date" required value={agenda.date} onChange={(event) => update({ date: event.currentTarget.value })} /></label>
-              <label>Бюджет, мин<input type="number" min="1" step="1" required value={agenda.budgetMinutes}
-                onChange={(event) => update({ budgetMinutes: event.currentTarget.value })} /></label>
+              <label>
+                Название
+                <input
+                  required
+                  value={agenda.title}
+                  onChange={(event) => update({ title: event.currentTarget.value })}
+                />
+              </label>
+              <label>
+                Дата
+                <input
+                  type="date"
+                  required
+                  value={agenda.date}
+                  onChange={(event) => update({ date: event.currentTarget.value })}
+                />
+              </label>
+              <label>
+                Бюджет, мин
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  required
+                  value={agenda.budgetMinutes}
+                  onChange={(event) => update({ budgetMinutes: event.currentTarget.value })}
+                />
+              </label>
             </div>
           </fieldset>
           <fieldset className="ra-box" disabled={busy}>
             <legend>Порядок обсуждения</legend>
-            {agenda.items.length === 0 && <p>Добавь первую тему вручную или выбери её из прошлых встреч.</p>}
+            {agenda.items.length === 0 && (
+              <p>Добавь первую тему вручную или выбери её из прошлых встреч.</p>
+            )}
             <ol className="ra-topics">
               {agenda.items.map((item, index) => (
-                <TopicEditor key={item.id} item={item} index={index} count={agenda.items.length}
-                  update={(patch) => updateItems((items) => items.map((topic) => topic.id === item.id ? { ...topic, ...patch } : topic))}
+                <TopicEditor
+                  key={item.id}
+                  item={item}
+                  index={index}
+                  count={agenda.items.length}
+                  meetingNames={meetingNames}
+                  update={(patch) =>
+                    updateItems((items) =>
+                      items.map((topic) => (topic.id === item.id ? { ...topic, ...patch } : topic)),
+                    )
+                  }
                   move={(delta) => updateItems((items) => moveTopic(items, item.id, delta))}
                   remove={() => updateItems((items) => items.filter((topic) => topic.id !== item.id))}
                 />
               ))}
             </ol>
             <div className="ra-actions">
-              <button type="button" className="ra-alt" onClick={() => addTopic()}>Добавить свою тему</button>
-              <button type="button" className="ra-alt" aria-expanded={picker} onClick={() => setPicker(!picker)}>
+              <button type="button" className="ra-alt" onClick={() => addTopic()}>
+                Добавить свою тему
+              </button>
+              <button
+                type="button"
+                className="ra-alt"
+                aria-expanded={picker}
+                onClick={() => setPicker(!picker)}
+              >
                 {picker ? 'Скрыть прошлые встречи' : 'Выбрать из прошлых встреч'}
               </button>
             </div>
-            {picker && <SourcePicker added={agenda.items} onAdd={addTopic} />}
+            {picker && <SourcePicker added={agenda.items} sources={sources} onAdd={addTopic} />}
           </fieldset>
         </div>
         <aside className="ra-box ra-summary" aria-label="Бюджет времени и действия">
           <h2>Бюджет времени</h2>
-          <p className="ra-budget"><strong>{total}</strong> / {budget || '—'} мин</p>
-          <progress aria-label="Использованное время" value={budget ? Math.min(total, budget) : 0} max={budget || 1} />
-          {over > 0 && <p className="ra-over" role="status">Превышение на {over} мин</p>}
+          <p className="ra-budget">
+            <strong>{total}</strong> / {budget || '—'} мин
+          </p>
+          <progress
+            aria-label="Использованное время"
+            value={budget ? Math.min(total, budget) : 0}
+            max={budget || 1}
+          />
+          {over > 0 && (
+            <p className="ra-over" role="status">
+              Превышение на {over} мин
+            </p>
+          )}
           <div className="ra-summary-actions">
-            <button type="submit" className="ra-button" disabled={busy || conflict}>Сохранить повестку</button>
-            <button type="button" className="ra-alt" onClick={copy}>Скопировать повестку</button>
-            <button type="button" className="ra-text-button" aria-expanded={preview} aria-controls="ra-preview"
-              onClick={() => setPreview(!preview)}>{preview ? 'Скрыть предпросмотр' : 'Показать предпросмотр'}</button>
+            <button type="submit" className="ra-button" disabled={busy || conflict}>
+              Сохранить повестку
+            </button>
+            <button type="button" className="ra-alt" onClick={() => void copy()}>
+              Скопировать повестку
+            </button>
+            <button
+              type="button"
+              className="ra-text-button"
+              aria-expanded={preview}
+              aria-controls="ra-preview"
+              onClick={() => setPreview(!preview)}
+            >
+              {preview ? 'Скрыть предпросмотр' : 'Показать предпросмотр'}
+            </button>
           </div>
           {error && <p role="alert">{error}</p>}
-          {conflict && <button type="button" className="ra-alt" onClick={reloadSaved} disabled={busy}>Загрузить сохранённую версию</button>}
+          {conflict && (
+            <button type="button" className="ra-alt" onClick={() => void reloadSaved()} disabled={busy}>
+              Загрузить сохранённую версию
+            </button>
+          )}
           {status && <p role="status">{status}</p>}
           {copyStatus && <p role="status">{copyStatus}</p>}
           <div id="ra-preview" hidden={!preview}>
-            <label>Текст повестки<textarea ref={previewRef} rows={10} value={text} readOnly /></label>
+            <label>
+              Текст повестки
+              <textarea ref={previewRef} rows={10} value={text} readOnly />
+            </label>
           </div>
         </aside>
       </form>
@@ -354,34 +641,58 @@ function AgendaEditor({ initial }: { initial: Agenda }) {
   )
 }
 
-function OpenAgenda({ id }: { id: string }) {
+function OpenAgenda({ id, host }: { id: string; host?: AgendaHostContext }) {
+  const services = host?.services
   const [agenda, setAgenda] = useState<Agenda | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
     let active = true
-    getAgenda(board.teamId, id).then((saved) => {
-      if (!active) return
-      if (saved) setAgenda(saved)
-      else setError('Эта повестка не найдена в данном браузере.')
-    }).catch(() => { if (active) setError('Не удалось открыть повестку.') })
-    return () => { active = false }
-  }, [id])
+    const promise = services ? services.getAgenda(id) : getLocalAgenda(board.teamId, id)
+    promise
+      .then((saved) => {
+        if (!active) return
+        if (saved) setAgenda(saved)
+        else setError('Эта повестка не найдена.')
+      })
+      .catch(() => {
+        if (active) setError('Не удалось открыть повестку.')
+      })
+    return () => {
+      active = false
+    }
+  }, [id, services])
 
-  if (agenda) return <AgendaEditor initial={agenda} />
-  if (error) return <><h1>Повестка встречи</h1><p role="alert">{error}</p><a href="/agendas">Все повестки</a></>
+  if (agenda) return <AgendaEditor initial={agenda} host={host} />
+  if (error) {
+    return (
+      <>
+        <h1>Повестка встречи</h1>
+        <p role="alert">{error}</p>
+        <SpaLink className="ra-back" href="/agendas" navigate={host?.navigate}>
+          ← Все повестки
+        </SpaLink>
+      </>
+    )
+  }
   return <p role="status">Загружаем повестку…</p>
 }
 
-function NewAgenda() {
+function NewAgenda({ host }: { host?: AgendaHostContext }) {
   const [initial] = useState(newAgenda)
-  return <AgendaEditor initial={initial} />
+  return <AgendaEditor initial={initial} host={host} />
 }
 
-export default function AgendaScreen({ id }: { id?: string }) {
+export default function AgendaScreen({ id, host }: { id?: string; host?: AgendaHostContext }) {
   return (
-    <Layout>
-      {id === 'new' ? <NewAgenda /> : id ? <OpenAgenda id={id} /> : <AgendaList />}
+    <Layout embedded={host?.embedded}>
+      {id === 'new' ? (
+        <NewAgenda host={host} />
+      ) : id ? (
+        <OpenAgenda id={id} host={host} />
+      ) : (
+        <AgendaList host={host} />
+      )}
     </Layout>
   )
 }

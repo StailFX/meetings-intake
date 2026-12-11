@@ -1,0 +1,243 @@
+import { AgendaConflict } from './agendaStorage'
+import type { Agenda } from './agendaModel'
+
+export type MeetingSummary = {
+  id: string
+  runId: string
+  title: string
+  meetingDate: string
+  timeZone: string
+  participants: string[]
+  mode: 'live' | 'manual'
+  phase: string
+  segmentCount: number
+  actionCount: number
+  publishedCount: number
+  questionCount: number
+}
+
+export type TaskItem = {
+  id: string
+  meetingId: string
+  meetingTitle?: string
+  runId?: string
+  title: string
+  assignee?: string | null
+  proposedBy?: string
+  dueDate?: string | null
+  quote?: string | null
+  status: 'todo' | 'in_progress' | 'done'
+  assignmentState?: 'pending' | 'accepted' | 'rejected'
+  revision: number
+  source?: { meetingId: string; segmentId: string } | null
+}
+
+export type QuestionItem = {
+  id: string
+  meetingId: string
+  meetingTitle?: string
+  runId?: string
+  text: string
+  quote?: string
+  status: 'open' | 'closed'
+  revision: number
+  source?: { meetingId: string; segmentId: string } | null
+}
+
+export type SourcePayload = {
+  meeting: {
+    id: string
+    runId: string
+    title: string
+    meetingDate: string
+    timeZone: string
+    sourceRevisionId?: string
+    participants: string[]
+    mode: string
+  }
+  segmentId: string | null
+  segments: { id: string; text: string; speaker?: string | null }[]
+  linkedTasks: TaskItem[]
+  linkedQuestions: QuestionItem[]
+}
+
+export type SyncEntity = 'run' | 'task' | 'question' | 'agenda'
+
+const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('replica-sync-v1')
+const listeners = new Map<SyncEntity, Set<() => void>>()
+
+function emitLocal(entity: SyncEntity) {
+  listeners.get(entity)?.forEach((fn) => fn())
+}
+
+channel?.addEventListener('message', (event: MessageEvent<{ entity?: SyncEntity }>) => {
+  if (event.data?.entity) emitLocal(event.data.entity)
+})
+
+export function notifyEntity(entity: SyncEntity) {
+  emitLocal(entity)
+  channel?.postMessage({ entity })
+}
+
+export function subscribeEntity(entity: SyncEntity, fn: () => void) {
+  let set = listeners.get(entity)
+  if (!set) {
+    set = new Set()
+    listeners.set(entity, set)
+  }
+  set.add(fn)
+  return () => {
+    set?.delete(fn)
+  }
+}
+
+let sessionPromise: Promise<void> | null = null
+
+export function ensureSession(): Promise<void> {
+  if (!sessionPromise) {
+    sessionPromise = fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' })
+      .then(async (res) => {
+        await res.text().catch(() => '')
+        if (!res.ok) throw new Error('Не удалось открыть сессию.')
+      })
+      .catch((err) => {
+        sessionPromise = null
+        throw err
+      })
+  }
+  return sessionPromise
+}
+
+async function apiJson<T>(path: string, body?: object): Promise<T> {
+  await ensureSession()
+  const init: RequestInit = { credentials: 'same-origin', cache: 'no-store' }
+  if (body !== undefined) {
+    init.method = 'POST'
+    init.headers = { 'Content-Type': 'application/json' }
+    init.body = JSON.stringify(body)
+  }
+  const response = await fetch('/api' + path, init)
+  const payload = await response.json().catch(() => null)
+  if (!response.ok || payload === null) {
+    const detail = typeof payload?.detail === 'string' ? payload.detail : `Ошибка запроса (${response.status}).`
+    const error = new Error(detail) as Error & { status?: number }
+    error.status = response.status
+    throw error
+  }
+  return payload as T
+}
+
+export const newRequestId = () =>
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+
+export function createApiServices(getActor: () => string) {
+  return {
+    async listMeetings(): Promise<MeetingSummary[]> {
+      const data = await apiJson<{ meetings: MeetingSummary[] }>('/runs')
+      return data.meetings
+    },
+    async listTasks(filters?: { meetingId?: string; assignee?: string }): Promise<TaskItem[]> {
+      const data = await apiJson<{ tasks: TaskItem[] }>('/tasks')
+      return data.tasks.filter(
+        (task) =>
+          (!filters?.meetingId || task.meetingId === filters.meetingId) &&
+          (!filters?.assignee || task.assignee === filters.assignee),
+      )
+    },
+    async getTask(taskId: string): Promise<TaskItem | null> {
+      try {
+        return await apiJson<TaskItem>('/tasks/' + encodeURIComponent(taskId))
+      } catch (error) {
+        if ((error as { status?: number })?.status === 404) return null
+        throw error
+      }
+    },
+    async updateTask(command: {
+      taskId: string
+      expectedRevision: number
+      requestId: string
+      patch: { assignmentState?: 'accepted' | 'rejected'; status?: 'todo' | 'in_progress' | 'done' }
+    }): Promise<TaskItem> {
+      const updated = await apiJson<TaskItem>('/tasks/' + encodeURIComponent(command.taskId), {
+        requestId: command.requestId,
+        expectedRevision: command.expectedRevision,
+        actor: getActor(),
+        patch: command.patch,
+      })
+      notifyEntity('task')
+      return updated
+    },
+    async listQuestions(): Promise<QuestionItem[]> {
+      const data = await apiJson<{ questions: QuestionItem[] }>('/questions')
+      return data.questions
+    },
+    async setQuestionStatus(command: {
+      questionId: string
+      expectedRevision: number
+      requestId: string
+      status: 'open' | 'closed'
+    }): Promise<QuestionItem> {
+      const updated = await apiJson<QuestionItem>(
+        '/questions/' + encodeURIComponent(command.questionId),
+        {
+          requestId: command.requestId,
+          expectedRevision: command.expectedRevision,
+          status: command.status,
+        },
+      )
+      notifyEntity('question')
+      return updated
+    },
+    async getSource(meetingId: string, segmentId?: string | null): Promise<SourcePayload> {
+      const base = '/sources/' + encodeURIComponent(meetingId)
+      const path = segmentId ? `${base}/segments/${encodeURIComponent(segmentId)}` : base
+      return apiJson<SourcePayload>(path)
+    },
+    async listAgendas(): Promise<Agenda[]> {
+      const data = await apiJson<{ agendas: Agenda[] }>('/agendas')
+      return data.agendas
+    },
+    async getAgenda(id: string): Promise<Agenda | undefined> {
+      try {
+        return await apiJson<Agenda>('/agendas/' + encodeURIComponent(id))
+      } catch (error) {
+        if ((error as { status?: number })?.status === 404) return undefined
+        throw error
+      }
+    },
+    async saveAgenda(draft: Agenda, expectedRevision: number): Promise<Agenda> {
+      try {
+        const saved = await apiJson<Agenda>('/agendas', {
+          requestId: newRequestId(),
+          expectedRevision,
+          id: draft.id,
+          teamId: draft.teamId || 'demo',
+          title: draft.title,
+          date: draft.date,
+          budgetMinutes: draft.budgetMinutes,
+          items: draft.items,
+        })
+        notifyEntity('agenda')
+        return saved
+      } catch (error) {
+        if ((error as { status?: number })?.status === 409) {
+          throw new AgendaConflict((error as Error).message)
+        }
+        throw error
+      }
+    },
+    async seedDemo(): Promise<void> {
+      await apiJson('/demo/seed', {})
+      notifyEntity('run')
+      notifyEntity('task')
+      notifyEntity('question')
+      notifyEntity('agenda')
+    },
+    subscribe: subscribeEntity,
+    notify: notifyEntity,
+  }
+}
+
+export type ApiServices = ReturnType<typeof createApiServices>

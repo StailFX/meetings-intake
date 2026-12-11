@@ -1,0 +1,400 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import AgendaScreen from './AgendaScreen'
+import { createApiServices } from './apiClient'
+import { RemoteSlot } from './RemoteSlot'
+import { SourcesScreen } from './SourcesScreen'
+import shellStyles from './shell.css?inline'
+
+type SectionKey = 'protocol' | 'board' | 'followup' | 'agenda' | 'sources'
+
+type ParsedRoute =
+  | { section: 'protocol'; route: string }
+  | { section: 'board'; route: string }
+  | { section: 'followup'; route: string }
+  | { section: 'agenda'; id?: string; route: string }
+  | { section: 'sources'; meetingId?: string; segmentId?: string; route: string }
+
+const NAV_ITEMS: { key: SectionKey; label: string; shortLabel: string; href: string; icon: string }[] = [
+  {
+    key: 'protocol',
+    label: 'Протокол',
+    shortLabel: 'Протокол',
+    href: '/protocols',
+    icon: 'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7m-7 4h5',
+  },
+  {
+    key: 'board',
+    label: 'Доска поручений',
+    shortLabel: 'Доска',
+    href: '/board',
+    icon: 'M3 5h18v14H3z M9 5v14m6-14v14',
+  },
+  {
+    key: 'followup',
+    label: 'Сводка',
+    shortLabel: 'Сводка',
+    href: '/followup',
+    icon: 'M4 4v16h17 M8 16v-5m5 5V7m5 9v-8',
+  },
+  {
+    key: 'agenda',
+    label: 'Повестка',
+    shortLabel: 'Повестка',
+    href: '/agendas',
+    icon: 'M4 5h16v15H4z M8 3v4m8-4v4M7 11h10m-10 4h7',
+  },
+  {
+    key: 'sources',
+    label: 'Реплики',
+    shortLabel: 'Реплики',
+    href: '/sources',
+    icon: 'M3 12h2m2-4v8m4-13v19m4-17v14m4-11v8m2-4h1',
+  },
+]
+
+const SUBTITLES: Record<SectionKey, string> = {
+  protocol: 'Разбор встречи',
+  board: 'Командная доска',
+  followup: 'Сроки и вопросы',
+  agenda: 'Повестка следующей встречи',
+  sources: 'Исходные реплики',
+}
+
+const ROLE_KEY = 'replica.shell.actor.v1'
+const DEFAULT_ROLES = ['Редактор', 'Анна', 'Олег']
+
+function decodePart(value: string) {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+function parseRoute(pathname: string): ParsedRoute {
+  const clean = pathname.replace(/\/+$/, '') || '/'
+  if (clean === '/' || clean === '/protocols' || clean.startsWith('/protocols/')) {
+    return { section: 'protocol', route: clean === '/' ? '/protocols' : clean }
+  }
+  if (clean === '/board' || clean.startsWith('/board/')) {
+    return { section: 'board', route: clean }
+  }
+  if (clean === '/followup' || clean.startsWith('/followup/')) {
+    return { section: 'followup', route: clean }
+  }
+  const agendaMatch = /^\/agendas(?:\/([^/]+))?$/.exec(clean)
+  if (agendaMatch) {
+    return { section: 'agenda', id: agendaMatch[1] ? decodePart(agendaMatch[1]) : undefined, route: clean }
+  }
+  const sourceSegMatch = /^\/sources\/([^/]+)\/segments\/([^/]+)$/.exec(clean)
+  if (sourceSegMatch) {
+    return {
+      section: 'sources',
+      meetingId: decodePart(sourceSegMatch[1]),
+      segmentId: decodePart(sourceSegMatch[2]),
+      route: clean,
+    }
+  }
+  const sourceMeetingMatch = /^\/sources\/([^/]+)$/.exec(clean)
+  if (sourceMeetingMatch) {
+    return {
+      section: 'sources',
+      meetingId: decodePart(sourceMeetingMatch[1]),
+      route: clean,
+    }
+  }
+  if (clean === '/sources') {
+    return { section: 'sources', route: clean }
+  }
+  return { section: 'protocol', route: '/protocols' }
+}
+
+function NavIcon({ path }: { path: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={path} />
+    </svg>
+  )
+}
+
+export default function Shell() {
+  const [pathname, setPathname] = useState(() => window.location.pathname)
+  const [actor, setActor] = useState<string>(() => {
+    try {
+      return sessionStorage.getItem(ROLE_KEY) || 'Анна'
+    } catch {
+      return 'Анна'
+    }
+  })
+  const [roles, setRoles] = useState<string[]>(DEFAULT_ROLES)
+  const [toast, setToast] = useState('')
+  const [seeding, setSeeding] = useState(false)
+  const actorRef = useRef(actor)
+  actorRef.current = actor
+
+  const services = useMemo(() => createApiServices(() => actorRef.current), [])
+
+  const showToast = useCallback((text: string) => {
+    setToast(text)
+    window.setTimeout(() => setToast((cur) => (cur === text ? '' : cur)), 2800)
+  }, [])
+
+  const navigate = useCallback((nextPath: string) => {
+    const url = new URL(nextPath, window.location.origin)
+    if (url.pathname + url.search !== window.location.pathname + window.location.search) {
+      window.history.pushState(null, '', url.pathname + url.search)
+    }
+    setPathname(url.pathname)
+    window.scrollTo({ top: 0, behavior: 'auto' })
+  }, [])
+
+  useEffect(() => {
+    const onPopState = () => setPathname(window.location.pathname)
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
+  const refreshRoles = useCallback(() => {
+    void services
+      .listMeetings()
+      .then((meetings) => {
+        const names = new Set(DEFAULT_ROLES)
+        for (const m of meetings) {
+          for (const p of m.participants) {
+            if (p.trim()) names.add(p.trim())
+          }
+        }
+        setRoles(Array.from(names))
+      })
+      .catch(() => {})
+  }, [services])
+
+  useEffect(() => {
+    refreshRoles()
+    const unsub = services.subscribe('run', refreshRoles)
+    return () => unsub()
+  }, [refreshRoles, services])
+
+  function changeActor(next: string) {
+    setActor(next)
+    try {
+      sessionStorage.setItem(ROLE_KEY, next)
+    } catch {
+      /* ignore storage restrictions */
+    }
+  }
+
+  async function handleSeedDemo() {
+    setSeeding(true)
+    try {
+      await services.seedDemo()
+      refreshRoles()
+      showToast('Демо-встречи, поручения, вопросы и повестка загружены в PostgreSQL.')
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Не удалось загрузить демо-данные.')
+    } finally {
+      setSeeding(false)
+    }
+  }
+
+  const parsed = parseRoute(pathname)
+  const activeNavRef = useRef<HTMLAnchorElement>(null)
+
+  useEffect(() => {
+    const current = NAV_ITEMS.find((item) => item.key === parsed.section)
+    document.title = current ? `${current.label} · Реплика` : 'Реплика'
+    activeNavRef.current?.scrollIntoView?.({ inline: 'center', block: 'nearest' })
+  }, [parsed.section])
+
+  function onNavClick(event: MouseEvent<HTMLAnchorElement>, href: string) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return
+    }
+    event.preventDefault()
+    navigate(href)
+  }
+
+  const moduleUrls = {
+    protocol: import.meta.env.VITE_PROTOCOL_MODULE_URL || '/modules/protocol/index.js',
+    board: import.meta.env.VITE_BOARD_MODULE_URL || '/modules/board/index.js',
+    followup: import.meta.env.VITE_FOLLOWUP_MODULE_URL || '/modules/followup/index.js',
+  }
+
+  return (
+    <div className="rs-shell">
+      <style>{shellStyles}</style>
+      <aside className="rs-side" aria-label="Навигация Реплики">
+        <div className="rs-brand-row">
+          <a
+            className="rs-brand"
+            href="/protocols"
+            onClick={(e) => onNavClick(e, '/protocols')}
+          >
+            <span className="rs-logo" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+            Реплика
+          </a>
+          <label className="rs-mobile-role">
+            <span>Роль</span>
+            <select
+              aria-label="Участник (мобильный)"
+              value={actor}
+              onChange={(e) => changeActor(e.target.value)}
+            >
+              {roles.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="rs-space">Рабочее пространство</div>
+        <nav className="rs-nav-list" aria-label="Разделы">
+          {NAV_ITEMS.map((item) => {
+            const active = parsed.section === item.key
+            return (
+              <a
+                key={item.key}
+                ref={active ? activeNavRef : undefined}
+                href={item.href}
+                className={`rs-nav-item${active ? ' rs-nav-on' : ''}`}
+                aria-label={item.label}
+                aria-current={active ? 'page' : undefined}
+                onClick={(e) => onNavClick(e, item.href)}
+              >
+                <NavIcon path={item.icon} />
+                <span className="rs-nav-full">{item.label}</span>
+                <span className="rs-nav-short" aria-hidden="true">{item.shortLabel}</span>
+              </a>
+            )
+          })}
+        </nav>
+
+        <div className="rs-side-foot">
+          <button
+            type="button"
+            className="rs-seed-side"
+            disabled={seeding}
+            onClick={() => void handleSeedDemo()}
+          >
+            {seeding ? 'Загружаем…' : '+ Демо-встречи из ТЗ'}
+          </button>
+          <span>PostgreSQL · GigaChat-Max</span>
+        </div>
+      </aside>
+
+      <div className="rs-right">
+        <header className="rs-top">
+          <div className="rs-crumb">
+            Команда / <strong>{SUBTITLES[parsed.section]}</strong>
+          </div>
+          <div className="rs-top-controls">
+            <label className="rs-role">
+              <span>Участник</span>
+              <select
+                aria-label="Участник"
+                value={actor}
+                onChange={(e) => changeActor(e.target.value)}
+              >
+                {roles.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </header>
+
+        <main className="rs-main">
+          {parsed.section === 'protocol' && (
+            <RemoteSlot
+              url={moduleUrls.protocol}
+              title="Протокол встречи"
+              mountKey={`protocol:${parsed.route}`}
+              context={{
+                basePath: '/',
+                route: parsed.route,
+                embedded: true,
+                navigate,
+                onChanged: services.notify,
+                services,
+              }}
+            />
+          )}
+
+          {parsed.section === 'board' && (
+            <RemoteSlot
+              url={moduleUrls.board}
+              title="Доска поручений"
+              mountKey={`board:${parsed.route}:${actor}`}
+              context={{
+                basePath: '/',
+                route: parsed.route,
+                actor,
+                embedded: true,
+                navigate,
+                services,
+              }}
+            />
+          )}
+
+          {parsed.section === 'followup' && (
+            <RemoteSlot
+              url={moduleUrls.followup}
+              title="Сводка"
+              mountKey="followup"
+              context={{
+                basePath: '/',
+                embedded: true,
+                navigate,
+                services,
+              }}
+            />
+          )}
+
+          {parsed.section === 'agenda' && (
+            <AgendaScreen
+              id={parsed.id}
+              host={{
+                embedded: true,
+                navigate,
+                services,
+              }}
+            />
+          )}
+
+          {parsed.section === 'sources' && (
+            <SourcesScreen
+              meetingId={parsed.meetingId}
+              segmentId={parsed.segmentId}
+              services={services}
+              navigate={navigate}
+              onSeedDemo={handleSeedDemo}
+            />
+          )}
+        </main>
+      </div>
+
+      {toast && (
+        <div role="status" className="rs-toast">
+          {toast}
+        </div>
+      )}
+    </div>
+  )
+}
