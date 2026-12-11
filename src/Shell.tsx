@@ -6,7 +6,7 @@ import { RemoteSlot } from './RemoteSlot'
 import { SourcesScreen } from './SourcesScreen'
 import shellStyles from './shell.css?inline'
 import { createSandboxServices } from './sandboxServices'
-import { sandbox, boardVersion, boardModuleUrl, CDN, RELEASE_VERSION, SERVER_WORKSPACE, readRoute, routeHref } from './releaseRuntime'
+import { sandbox, boardVersion, boardModuleUrl, CDN, RELEASE_VERSION, DEFAULT_BOARD_VERSION, SERVER_WORKSPACE, readRoute, routeHref } from './releaseRuntime'
 
 type SectionKey = 'meetings' | 'protocol' | 'board' | 'followup' | 'agenda' | 'sources'
 
@@ -242,7 +242,7 @@ export default function Shell() {
 
   const moduleUrls = {
     protocol: import.meta.env.VITE_PROTOCOL_MODULE_URL || (sandbox ? `${CDN}/meetings-protocol/f4-v1/index.js` : '/modules/protocol/index.js'),
-    board: sandbox ? boardModuleUrl(boardVersion, RELEASE_VERSION) : import.meta.env.VITE_BOARD_MODULE_URL || '/modules/board/index.js',
+    board: sandbox ? boardModuleUrl(boardVersion, DEFAULT_BOARD_VERSION) : import.meta.env.VITE_BOARD_MODULE_URL || '/modules/board/index.js',
     followup: import.meta.env.VITE_FOLLOWUP_MODULE_URL || (sandbox ? `${CDN}/meetings-followup/f4-v1/index.js` : '/modules/followup/index.js'),
   }
 

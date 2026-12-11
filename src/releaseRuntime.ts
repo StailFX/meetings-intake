@@ -1,16 +1,26 @@
 export const SERVER_WORKSPACE = 'https://replica.readmepls.ru'
-export const RELEASE_VERSION = 'f4-v2'
+export const RELEASE_VERSION = 'f4-v3'
+export const DEFAULT_BOARD_VERSION = 'f4-v2'
 export const CDN = 'https://static.brojs.ru'
 export let sandbox = false
-export let boardVersion: 'f4-v1' | 'f4-v2' = RELEASE_VERSION
+type BoardVersion = 'f4-v1' | 'f4-v2'
+export let boardVersion: BoardVersion = DEFAULT_BOARD_VERSION
+
+function requestedBoardVersion(requested: unknown): BoardVersion | undefined {
+  if (requested && typeof requested === 'object' && !Array.isArray(requested)) {
+    const feature = requested as Record<string, unknown>
+    requested = feature.on === true && feature.key === 'boardVersion' ? feature.value : undefined
+  }
+  return requested === 'f4-v1' || requested === 'f4-v2' ? requested : undefined
+}
 
 export function configureRelease(local: boolean, requested?: unknown) {
   sandbox = local
-  boardVersion = requested === 'f4-v1' || requested === 'f4-v2' ? requested : RELEASE_VERSION
+  boardVersion = requestedBoardVersion(requested) ?? DEFAULT_BOARD_VERSION
 }
 
-export function boardModuleUrl(requested: unknown, fallback: 'f4-v1' | 'f4-v2') {
-  const version = requested === 'f4-v1' || requested === 'f4-v2' ? requested : fallback
+export function boardModuleUrl(requested: unknown, fallback: BoardVersion) {
+  const version = requestedBoardVersion(requested) ?? fallback
   return `${CDN}/meetings-board/${version}/index.js`
 }
 
