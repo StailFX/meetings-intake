@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ApiServices, SourceListItem, SourcePayload } from './apiClient'
+import { routeHref } from './releaseRuntime'
 
 import { formatTime, uniqueQuoteRange, verifyEvidence, type QuoteRange } from './sourceEvidence'
 
@@ -242,7 +243,7 @@ export function SourcesScreen({
                             <span className="rs-pill rs-pill-lime">Выбранная реплика</span>
                           ) : (
                             <a className="rs-link-btn rs-seg-focus"
-                              href={`/sources/${encodeURIComponent(source.meeting.id)}/segments/${encodeURIComponent(seg.id)}`}>
+                              href={routeHref(`/sources/${encodeURIComponent(source.meeting.id)}/segments/${encodeURIComponent(seg.id)}`)}>
                               Ссылка на реплику
                             </a>
                           )}

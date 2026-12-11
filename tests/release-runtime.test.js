@@ -17,5 +17,7 @@ test('sandbox links retain their versioned Fire pathname and revision query', ()
   const location = { pathname: '/meetings-intake/f4-v2/preview.html', search: '', hash: '#/sources/m/segments/r%3As1?revisionId=r&quote=test' }
   expect(runtime.readRoute(location, true)).toBe('/sources/m/segments/r%3As1?revisionId=r&quote=test')
   expect(runtime.routeHref('/meetings/m', location, true)).toBe('/meetings-intake/f4-v2/preview.html#/meetings/m')
+  expect(runtime.routeHref('/sources/m/segments/r%3As1?revisionId=r&quote=test', location, true))
+    .toBe('/meetings-intake/f4-v2/preview.html#/sources/m/segments/r%3As1?revisionId=r&quote=test')
   expect(runtime.readRoute({ pathname: '/meetings/m', search: '?a=b' }, false)).toBe('/meetings/m?a=b')
 })
