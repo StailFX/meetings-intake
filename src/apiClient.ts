@@ -2,6 +2,7 @@ import { AgendaConflict } from './agendaStorage'
 import type { Agenda } from './agendaModel'
 
 export type MeetingSummary = {
+  sourceRevisionId?: string
   id: string
   runId: string
   title: string
@@ -145,7 +146,7 @@ export function createApiServices(getActor: () => string) {
     },
     async listSourceMeetings(): Promise<SourceListItem[]> {
       type ImportedSummary = Pick<MeetingSummary, 'id' | 'title' | 'meetingDate' | 'segmentCount'> &
-        Partial<Pick<MeetingSummary, 'timeZone' | 'participants'>>
+        { sourceRevisionId: string } & Partial<Pick<MeetingSummary, 'timeZone' | 'participants'>>
       const [runs, imports] = await Promise.all([
         apiJson<{ meetings: MeetingSummary[] }>('/runs'),
         apiJson<{ meetings: ImportedSummary[] }>('/meetings'),
@@ -155,7 +156,7 @@ export function createApiServices(getActor: () => string) {
         if (!byId.has(run.id)) byId.set(run.id, run)
       }
       for (const meeting of imports.meetings) {
-        const run = byId.get(meeting.id)
+        const run = runs.meetings.find(item => item.id === meeting.id && item.sourceRevisionId === meeting.sourceRevisionId)
         byId.set(meeting.id, {
           runId: null, mode: null, participants: [], timeZone: '', actionCount: 0,
           publishedCount: 0, questionCount: 0, phase: '', ...run, ...meeting,

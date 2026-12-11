@@ -18,7 +18,7 @@ const row = { id: 'm1', revision: 1, sourceRevisionId: 'r1', title: 'Пилот'
     speakerId: 'Анна', startMs: null, endMs: null }], sourceKind: 'text', schemaVersion: 1, normalizerVersion: 1, timingOrigin: null } }
 const { title, meetingDate, timeZone, participants, transcript } = row
 const input = { title, meetingDate, timeZone, participants, transcript }
-const summary = { id: row.id, title, meetingDate, updatedAt: row.updatedAt, segmentCount: 1 }
+const summary = { id: row.id, sourceRevisionId: row.sourceRevisionId, title, meetingDate, updatedAt: row.updatedAt, segmentCount: 1 }
 let api
 const oldFetch = global.fetch
 beforeEach(() => {
@@ -67,4 +67,20 @@ test('launches F2 using the canonical meeting, source revision and protocol rout
   expect(JSON.parse(global.fetch.mock.calls[1][1].body)).toMatchObject({
     meetingId: 'm1', sourceRevisionId: 'r1', requestId: 'import:r1:manual', transcript: row.transcript.original,
   })
+})
+
+test('public readers use shared revisions and preserve the reader contract', async () => {
+  global.fetch.mockResolvedValueOnce(Response.json({ meetings: [summary] })).mockResolvedValueOnce(Response.json(row))
+  expect(await api.listMeetings()).toEqual([row])
+  global.fetch.mockResolvedValueOnce(Response.json(row))
+  expect(await api.getSegment(row.id, 'r1:s1')).toMatchObject({ rawText: 'Анна: Готово', sourceRevisionId: 'r1' })
+  global.fetch.mockResolvedValueOnce(Response.json({detail:'Нет встречи'}, { status: 404 }))
+  expect(await api.getSegment('unknown', 'r1:s1')).toBeUndefined()
+})
+
+test('source list associates only a protocol of the current revision', async () => {
+  const client = load('apiClient', { './agendaStorage': {} }).createApiServices(() => 'Анна')
+  global.fetch.mockResolvedValueOnce(Response.json({ meetings: [{ ...summary, sourceRevisionId: 'old', runId: 'old-run' }] }))
+    .mockResolvedValueOnce(Response.json({meetings: [summary]}))
+  expect(await client.listSourceMeetings()).toMatchObject([{ id: row.id, runId: null, publishedCount: 0 }])
 })

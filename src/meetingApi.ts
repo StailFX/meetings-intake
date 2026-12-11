@@ -2,7 +2,7 @@ import { apiJson } from './apiClient'
 import * as local from './meetingStorage'
 import type { MeetingInput, SavedMeeting } from './meetingStorage'
 
-export type MeetingSummary = Pick<SavedMeeting, 'id' | 'title' | 'meetingDate' | 'updatedAt'> & { segmentCount: number }
+export type MeetingSummary = Pick<SavedMeeting, 'id' | 'title' | 'meetingDate' | 'updatedAt' | 'sourceRevisionId'> & { segmentCount: number }
 export interface MeetingAccess {
   list(): Promise<MeetingSummary[]>
   get(id: string, revision?: string): Promise<SavedMeeting | undefined>
@@ -16,7 +16,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isSummary(value: unknown): value is MeetingSummary {
   return isRecord(value) && typeof value.id === 'string' && typeof value.title === 'string'
     && typeof value.meetingDate === 'string' && typeof value.updatedAt === 'string'
-    && typeof value.segmentCount === 'number' && Number.isInteger(value.segmentCount) && value.segmentCount >= 0
+    && typeof value.sourceRevisionId === 'string' && typeof value.segmentCount === 'number' && Number.isInteger(value.segmentCount) && value.segmentCount >= 0
 }
 
 function checkedMeeting(data: unknown, id?: string, revision?: string): SavedMeeting {
@@ -52,8 +52,8 @@ export const sharedMeetings: MeetingAccess = {
 
 export const localMeetings: MeetingAccess = {
   async list() {
-    return (await local.listMeetings()).map(({ id, title, meetingDate, updatedAt, transcript }) =>
-      ({ id, title, meetingDate, updatedAt, segmentCount: transcript.segments.length }))
+    return (await local.listMeetings()).map(({ id, title, meetingDate, updatedAt, sourceRevisionId, transcript }) =>
+      ({ id, title, meetingDate, updatedAt, sourceRevisionId, segmentCount: transcript.segments.length }))
   },
   get: local.getMeeting,
   save: local.saveMeeting,
@@ -80,4 +80,30 @@ export async function protocolHref(meeting: SavedMeeting, mode: 'manual' | 'live
   const url = new URL(standaloneUrl || '/', location.origin)
   url.searchParams.set('runId', body.runId)
   return url.href
+}
+
+
+// Public readers resolve the same immutable revisions as the shell.
+export async function getMeeting(id: string, revision?: string) {
+  try {
+    return await sharedMeetings.get(id, revision)
+  } catch (issue) {
+    if ((issue as { status?: number }).status === 404) return undefined
+    throw issue
+  }
+}
+
+export async function getSegment(meetingId: string, segmentId: string) {
+  const match = /^([^:]+):s[1-9]\d*$/.exec(segmentId)
+  if (!match) return undefined
+  const meeting = await getMeeting(meetingId, match[1])
+  const segment = meeting?.transcript.segments.find(item => item.id === segmentId)
+  return segment && { ...segment, meetingId, sourceRevisionId: match[1] }
+}
+
+export async function listMeetings(): Promise<SavedMeeting[]> {
+  const summaries = await sharedMeetings.list()
+  return Promise.all(summaries.map(async ({ id, sourceRevisionId }) =>
+    checkedMeeting(await apiJson('/meetings/' + encodeURIComponent(id) + '?' +
+      new URLSearchParams({ sourceRevisionId })), id, sourceRevisionId)))
 }
