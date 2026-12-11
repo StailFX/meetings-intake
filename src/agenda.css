@@ -1,0 +1,176 @@
+.replica-agenda {
+  --ra-ink: #172e29;
+  --ra-muted: #526961;
+  --ra-paper: #f6f7f1;
+  --ra-line: #d5dfd4;
+  --ra-pine: #103f36;
+  --ra-lime: #d8f6a2;
+  display: grid;
+  grid-template-columns: 215px minmax(0, 1fr);
+  min-height: 100vh;
+  margin: -8px;
+  background: var(--ra-paper);
+  color: var(--ra-ink);
+  font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.replica-agenda *, .replica-agenda *::before, .replica-agenda *::after { box-sizing: border-box; }
+.replica-agenda :is(button, input, textarea) { font: inherit; }
+.replica-agenda :is(button, input, textarea, a):focus-visible {
+  outline: 3px solid #3779c0;
+  outline-offset: 3px;
+}
+.replica-agenda a { color: inherit; }
+.replica-agenda h1, .replica-agenda h2 { margin: 0; line-height: 1.15; }
+.replica-agenda h1 { font-size: clamp(32px, 4vw, 52px); letter-spacing: -.055em; font-weight: 690; }
+.replica-agenda h2 { font-size: 22px; letter-spacing: -.035em; }
+.replica-agenda p { margin: 8px 0; }
+.replica-agenda .ra-nav { background: #123a32; color: white; padding: 32px 16px; }
+.replica-agenda .ra-brand {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 0 10px;
+  color: white;
+  font-size: 25px;
+  font-weight: 730;
+  letter-spacing: -.05em;
+  text-decoration: none;
+}
+.replica-agenda .ra-brand span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  color: var(--ra-pine);
+  background: var(--ra-lime);
+  font-size: 16px;
+}
+.replica-agenda .ra-nav nav { margin-top: 40px; }
+.replica-agenda .ra-nav nav a {
+  display: block;
+  padding: 11px 14px;
+  border-radius: 9px;
+  background: #d9f3ae;
+  color: #12382d;
+  font-weight: 650;
+  text-decoration: none;
+}
+.replica-agenda .ra-workspace { min-width: 0; }
+.replica-agenda .ra-top {
+  padding: 20px clamp(18px, 4vw, 58px);
+  border-bottom: 1px solid var(--ra-line);
+  background: #fcfdf9;
+  color: var(--ra-muted);
+  font-size: 13px;
+}
+.replica-agenda .ra-top span { margin: 0 5px; }
+.replica-agenda .ra-main { max-width: 1330px; margin: auto; padding: 26px clamp(16px, 4vw, 58px) 42px; }
+.replica-agenda .ra-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px; }
+.replica-agenda .ra-back { display: inline-block; margin-bottom: 10px; font-size: 13px; font-weight: 650; color: var(--ra-pine); }
+.replica-agenda .ra-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin: 20px 0;
+  padding: 26px 30px;
+  border-radius: 18px;
+  background: var(--ra-pine);
+  color: white;
+}
+.replica-agenda .ra-hero h2, .replica-agenda .ra-hero p { max-width: 72%; overflow-wrap: anywhere; }
+.replica-agenda .ra-hero h2 { font-size: clamp(26px, 3.4vw, 42px); }
+.replica-agenda .ra-hero p { color: #def0df; font-size: 13px; margin-bottom: 0; }
+.replica-agenda .ra-wave {
+  display: flex;
+  position: absolute;
+  inset: 12% 5% 12% auto;
+  z-index: -1;
+  width: 23%;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(2px, .4vw, 5px);
+}
+.replica-agenda .ra-wave i { flex: 0 1 5px; background: #b9df87; border-radius: 6px; }
+.replica-agenda .ra-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(245px, .46fr); gap: 18px; align-items: start; }
+.replica-agenda .ra-stack { display: grid; gap: 18px; min-width: 0; }
+.replica-agenda .ra-box { min-width: 0; margin: 0; padding: 20px; border: 1px solid var(--ra-line); border-radius: 15px; background: white; }
+.replica-agenda legend { padding: 0 5px; font-size: 19px; font-weight: 680; }
+.replica-agenda .ra-meta-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(135px, .55fr) 92px; gap: 10px; }
+.replica-agenda label { display: grid; gap: 4px; color: var(--ra-muted); font-size: 13px; min-width: 0; }
+.replica-agenda :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid #aebeb0;
+  border-radius: 7px;
+  color: var(--ra-ink);
+  background: white;
+}
+.replica-agenda textarea { resize: vertical; }
+.replica-agenda :is(.ra-button, .ra-alt, .ra-text-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+}
+.replica-agenda .ra-button { color: white; background: var(--ra-pine); }
+.replica-agenda .ra-alt { color: var(--ra-pine); border-color: var(--ra-line); background: white; }
+.replica-agenda .ra-alt:hover:enabled { background: #f1f5e9; }
+.replica-agenda .ra-text-button { color: var(--ra-pine); background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+.replica-agenda button:disabled { opacity: .48; cursor: default; }
+.replica-agenda .ra-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.replica-agenda .ra-list, .replica-agenda .ra-topics { margin: 0 0 14px; padding: 0; list-style: none; }
+.replica-agenda .ra-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 0; border-top: 1px solid var(--ra-line); }
+.replica-agenda .ra-list li:first-child { border-top: 0; }
+.replica-agenda .ra-list span, .replica-agenda .ra-source { display: block; color: var(--ra-muted); font-size: 12px; }
+.replica-agenda .ra-agenda-link { font-weight: 680; text-underline-offset: 3px; }
+.replica-agenda .ra-topic { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: start; gap: 8px 10px; padding: 13px 0; border-bottom: 1px solid var(--ra-line); }
+.replica-agenda .ra-number { align-self: start; padding: 3px 4px; border-radius: 7px; background: #eff3ea; color: var(--ra-muted); text-align: center; font-size: 12px; font-weight: 650; }
+.replica-agenda .ra-topic-fields { display: grid; grid-template-columns: minmax(0, 1fr) 85px; gap: 6px 10px; }
+.replica-agenda .ra-topic-fields > :first-child, .replica-agenda .ra-source { grid-column: 1 / -1; }
+.replica-agenda .ra-topic-fields > :first-child input { font-weight: 650; }
+.replica-agenda .ra-topic-actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: 5px; }
+.replica-agenda .ra-topic-actions button { padding: 6px 8px; }
+.replica-agenda .ra-delete { color: #933d34; }
+.replica-agenda .ra-picker { margin-top: 14px; padding: 12px; border-radius: 12px; background: #f1f5e9; }
+.replica-agenda .ra-picker .ra-list { margin-bottom: 0; }
+.replica-agenda .ra-summary-actions { display: grid; gap: 8px; margin-top: 16px; }
+.replica-agenda .ra-budget { margin: 10px 0; font-size: 16px; }
+.replica-agenda .ra-budget strong { font-size: 42px; line-height: 1; letter-spacing: -.06em; }
+.replica-agenda progress { width: 100%; height: 8px; border: 0; border-radius: 9px; overflow: hidden; background: #d9e4ce; vertical-align: middle; }
+.replica-agenda progress::-webkit-progress-bar { background: #d9e4ce; }
+.replica-agenda progress::-webkit-progress-value { background: #51804c; }
+.replica-agenda progress::-moz-progress-bar { background: #51804c; }
+.replica-agenda .ra-over { padding: 6px 9px; border-radius: 8px; background: #fff0d6; color: #795214; font-weight: 650; }
+.replica-agenda [role="alert"] { color: #933d34; }
+.replica-agenda #ra-preview { margin-top: 11px; }
+
+@media (max-width: 1060px) {
+  .replica-agenda { grid-template-columns: 165px minmax(0, 1fr); }
+  .replica-agenda .ra-meta-fields { grid-template-columns: minmax(0, 1fr) 100px; }
+  .replica-agenda .ra-meta-fields > :first-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 805px) {
+  .replica-agenda { display: block; }
+  .replica-agenda .ra-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; }
+  .replica-agenda .ra-nav nav { margin-top: 0; }
+  .replica-agenda .ra-top { padding: 10px 16px; }
+  .replica-agenda .ra-hero { padding: 19px; }
+  .replica-agenda .ra-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 390px) {
+  .replica-agenda .ra-topic-fields { grid-template-columns: minmax(0, 1fr) 70px; }
+  .replica-agenda .ra-box { padding: 13px; }
+}
