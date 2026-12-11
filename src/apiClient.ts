@@ -44,19 +44,24 @@ export type QuestionItem = {
   source?: { meetingId: string; segmentId: string } | null
 }
 
+export type SourceListItem = Omit<MeetingSummary, 'runId' | 'mode'> & {
+  runId: string | null
+  mode: MeetingSummary['mode'] | null
+}
+
 export type SourcePayload = {
   meeting: {
     id: string
-    runId: string
+    runId: string | null
     title: string
     meetingDate: string
     timeZone: string
     sourceRevisionId?: string
     participants: string[]
-    mode: string
+    mode: string | null
   }
   segmentId: string | null
-  segments: { id: string; text: string; speaker?: string | null }[]
+  segments: { id: string; text: string; speaker?: string | null; startMs?: number | null; endMs?: number | null }[]
   linkedTasks: TaskItem[]
   linkedQuestions: QuestionItem[]
 }
@@ -137,6 +142,26 @@ export function createApiServices(getActor: () => string) {
     async listMeetings(): Promise<MeetingSummary[]> {
       const data = await apiJson<{ meetings: MeetingSummary[] }>('/runs')
       return data.meetings
+    },
+    async listSourceMeetings(): Promise<SourceListItem[]> {
+      type ImportedSummary = Pick<MeetingSummary, 'id' | 'title' | 'meetingDate' | 'segmentCount'> &
+        Partial<Pick<MeetingSummary, 'timeZone' | 'participants'>>
+      const [runs, imports] = await Promise.all([
+        apiJson<{ meetings: MeetingSummary[] }>('/runs'),
+        apiJson<{ meetings: ImportedSummary[] }>('/meetings'),
+      ])
+      const byId = new Map<string, SourceListItem>()
+      for (const run of runs.meetings) {
+        if (!byId.has(run.id)) byId.set(run.id, run)
+      }
+      for (const meeting of imports.meetings) {
+        const run = byId.get(meeting.id)
+        byId.set(meeting.id, {
+          runId: null, mode: null, participants: [], timeZone: '', actionCount: 0,
+          publishedCount: 0, questionCount: 0, phase: '', ...run, ...meeting,
+        })
+      }
+      return [...byId.values()].sort((a, b) => b.meetingDate.localeCompare(a.meetingDate))
     },
     async listTasks(filters?: { meetingId?: string; assignee?: string }): Promise<TaskItem[]> {
       const data = await apiJson<{ tasks: TaskItem[] }>('/tasks')

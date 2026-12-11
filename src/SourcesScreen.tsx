@@ -1,62 +1,63 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ApiServices, MeetingSummary, SourcePayload } from './apiClient'
+import type { ApiServices, SourceListItem, SourcePayload } from './apiClient'
+
+import { formatTime, uniqueQuoteRange, verifyEvidence, type QuoteRange } from './sourceEvidence'
 
 const formatDate = (date?: string | null) =>
   date ? date.split('-').reverse().join('.') : 'Дата не указана'
 
-function renderHighlighted(text: string, quotes: string[]) {
-  const match = quotes.find((q) => q && text.includes(q))
-  if (!match) return text
-  const index = text.indexOf(match)
-  return (
-    <>
-      {text.slice(0, index)}
-      <mark className="rs-mark">{text.slice(index, index + match.length)}</mark>
-      {text.slice(index + match.length)}
-    </>
-  )
+function renderHighlighted(text: string, range?: QuoteRange) {
+  if (!range) return text
+  const [start, end] = range
+  return <>{text.slice(0, start)}<mark className="rs-mark">{text.slice(start, end)}</mark>{text.slice(end)}</>
 }
 
 export function SourcesScreen({
   meetingId,
   segmentId,
+  search = window.location.search,
   services,
   navigate,
   onSeedDemo,
 }: {
   meetingId?: string
   segmentId?: string
+  search?: string
   services: ApiServices
   navigate: (path: string) => void
   onSeedDemo: () => Promise<void>
 }) {
-  const [meetings, setMeetings] = useState<MeetingSummary[] | null>(null)
-  const [source, setSource] = useState<SourcePayload | null>(null)
+  const [meetings, setMeetings] = useState<SourceListItem[] | null>(null)
+  const [payload, setSource] = useState<SourcePayload | null>(null)
   const [error, setError] = useState('')
   const [seeding, setSeeding] = useState(false)
   const activeRef = useRef<HTMLElement>(null)
 
+  const generation = useRef(0)
+  const evidence = payload && meetingId ? verifyEvidence(payload, meetingId, segmentId, search) : {}
+  const source = payload && !evidence.error ? payload : null
   const load = useCallback(async () => {
+    const current = ++generation.current
     setError('')
     try {
       if (meetingId) {
         setSource(null)
         const payload = await services.getSource(meetingId, segmentId ?? null)
-        setSource(payload)
+        if (generation.current === current) setSource(payload)
       } else {
         setSource(null)
-        const list = await services.listMeetings()
-        setMeetings(list)
+        const list = await services.listSourceMeetings()
+        if (generation.current === current) setMeetings(list)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось загрузить исходные реплики.')
+      if (generation.current === current) setError(err instanceof Error ? err.message : 'Не удалось загрузить исходные реплики.')
     }
   }, [meetingId, segmentId, services])
 
   useEffect(() => {
     void load()
     const unsub = services.subscribe('run', () => void load())
-    return () => unsub()
+    return () => { generation.current++; unsub() }
   }, [load, services])
 
   useEffect(() => {
@@ -131,10 +132,10 @@ export function SourcesScreen({
         {meetings && meetings.length > 0 && (
           <ul className="rs-meeting-grid">
             {meetings.map((meeting) => (
-              <li key={meeting.runId} className="rs-card rs-meeting-card">
+              <li key={meeting.id} className="rs-card rs-meeting-card">
                 <div className="rs-meeting-top">
                   <span className="rs-pill">
-                    {meeting.mode === 'live' ? 'GigaChat' : 'Ручной разбор'}
+                    {meeting.mode === 'live' ? 'GigaChat' : meeting.mode === 'manual' ? 'Ручной разбор' : 'Импорт'}
                   </span>
                   <span className="rs-muted">{formatDate(meeting.meetingDate)}</span>
                 </div>
@@ -156,9 +157,9 @@ export function SourcesScreen({
                   <button
                     type="button"
                     className="rs-btn rs-btn-alt"
-                    onClick={() => navigate(`/protocols/${encodeURIComponent(meeting.runId)}`)}
+                    onClick={() => navigate(meeting.runId ? `/protocols/${encodeURIComponent(meeting.runId)}` : `/meetings/${encodeURIComponent(meeting.id)}`)}
                   >
-                    К протоколу →
+                    {meeting.runId ? 'К протоколу →' : 'Открыть встречу →'}
                   </button>
                 </div>
               </li>
@@ -177,10 +178,10 @@ export function SourcesScreen({
         </button>
       </div>
 
-      {error && (
+      {(error || evidence.error) && (
         <div className="rs-card rs-error" role="alert">
           <h2>Реплика недоступна</h2>
-          <p>{error}</p>
+          <p>{error || evidence.error}</p>
           <div className="rs-row-actions">
             <button type="button" className="rs-btn rs-btn-alt" onClick={() => navigate('/sources')}>
               К списку встреч
@@ -192,7 +193,7 @@ export function SourcesScreen({
         </div>
       )}
 
-      {!source && !error && (
+      {!source && !error && !evidence.error && (
         <p role="status" className="rs-card">
           Загружаем реплики встречи…
         </p>
@@ -204,7 +205,7 @@ export function SourcesScreen({
             <p className="rs-eyebrow rs-eyebrow-light">Источники · {formatDate(source.meeting.meetingDate)}</p>
             <h1>{source.meeting.title}</h1>
             <p className="rs-hero-meta">
-              {source.meeting.timeZone} · Редакция {source.meeting.sourceRevisionId?.slice(0, 8) || 'r1'} ·{' '}
+              {source.meeting.timeZone} · Редакция {source.meeting.sourceRevisionId?.slice(0, 8) || 'не указана'} ·{' '}
               {source.segments.length} реплик · Аудиозапись не приложена
             </p>
           </div>
@@ -218,12 +219,11 @@ export function SourcesScreen({
               <ol className="rs-segments">
                 {source.segments.map((seg, idx) => {
                   const isSelected = seg.id === source.segmentId
-                  const quotes = isSelected
-                    ? [
-                        ...source.linkedTasks.map((t) => t.quote || ''),
-                        ...source.linkedQuestions.map((q) => q.quote || ''),
-                      ]
-                    : []
+                  const linkedRange = isSelected && !evidence.range
+                    ? [...source.linkedTasks, ...source.linkedQuestions]
+                      .filter((item) => item.source?.segmentId === seg.id && item.meetingId === source.meeting.id)
+                      .map((item) => uniqueQuoteRange(seg.text, item.quote)).find(Boolean)
+                    : undefined
                   return (
                     <li key={seg.id}>
                       <article
@@ -234,24 +234,20 @@ export function SourcesScreen({
                           <span className="rs-stamp">
                             #{String(idx + 1).padStart(2, '0')} · {seg.id}
                           </span>
-                          {seg.speaker && <strong>{seg.speaker}</strong>}
+                          <strong>{seg.speaker || 'Говорящий неизвестен'}</strong>
+                          {seg.startMs != null && seg.endMs != null
+                            ? <span>{formatTime(seg.startMs)}–{formatTime(seg.endMs)}</span>
+                            : <span>Без таймкода</span>}
                           {isSelected ? (
                             <span className="rs-pill rs-pill-lime">Выбранная реплика</span>
                           ) : (
-                            <button
-                              type="button"
-                              className="rs-link-btn rs-seg-focus"
-                              onClick={() =>
-                                navigate(
-                                  `/sources/${encodeURIComponent(source.meeting.id)}/segments/${encodeURIComponent(seg.id)}`,
-                                )
-                              }
-                            >
+                            <a className="rs-link-btn rs-seg-focus"
+                              href={`/sources/${encodeURIComponent(source.meeting.id)}/segments/${encodeURIComponent(seg.id)}`}>
                               Ссылка на реплику
-                            </button>
+                            </a>
                           )}
                         </div>
-                        <p className="rs-segment-text">{renderHighlighted(seg.text, quotes)}</p>
+                        <p className="rs-segment-text">{renderHighlighted(seg.text, isSelected ? evidence.range ?? linkedRange : undefined)}</p>
                       </article>
                     </li>
                   )
@@ -317,10 +313,10 @@ export function SourcesScreen({
                     type="button"
                     className="rs-btn rs-btn-alt"
                     onClick={() =>
-                      navigate(`/protocols/${encodeURIComponent(source.meeting.runId)}`)
+                      navigate(source.meeting.runId ? `/protocols/${encodeURIComponent(source.meeting.runId)}` : `/meetings/${encodeURIComponent(source.meeting.id)}`)
                     }
                   >
-                    Открыть протокол →
+                    {source.meeting.runId ? 'Открыть протокол →' : 'Открыть встречу →'}
                   </button>
                 </div>
               </section>

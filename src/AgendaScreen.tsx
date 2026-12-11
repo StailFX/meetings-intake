@@ -22,13 +22,18 @@ import {
 } from './agendaStorage'
 import styles from './agenda.css?inline'
 
+type MeetingItemSource = {
+  source?: { meetingId: string; segmentId: string } | null
+  sourceRevisionId?: string
+}
+
 export type AgendaHostServices = {
   listAgendas: () => Promise<Agenda[]>
   getAgenda: (id: string) => Promise<Agenda | undefined>
   saveAgenda: (draft: Agenda, expectedRevision: number) => Promise<Agenda>
   listMeetings: () => Promise<{ id: string; title: string }[]>
-  listTasks: () => Promise<{ id: string; meetingId: string; title: string; assignee?: string | null; status: string }[]>
-  listQuestions: () => Promise<{ id: string; meetingId: string; text: string; status: string }[]>
+  listTasks: () => Promise<({ id: string; meetingId: string; title: string; assignee?: string | null; status: string } & MeetingItemSource)[]>
+  listQuestions: () => Promise<({ id: string; meetingId: string; text: string; status: string } & MeetingItemSource)[]>
   subscribe?: (entity: 'run' | 'task' | 'question' | 'agenda', fn: () => void) => () => void
 }
 
@@ -212,9 +217,9 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
             ))}
           </ul>
         )}
-        <button type="button" className="ra-alt" onClick={() => void openDemo()} disabled={openingDemo}>
+        {!services && <button type="button" className="ra-alt" onClick={() => void openDemo()} disabled={openingDemo}>
           Открыть пример из ТЗ
-        </button>
+        </button>}
       </section>
     </>
   )
@@ -275,13 +280,14 @@ type TopicEditorProps = {
   item: AgendaItem
   index: number
   count: number
+  sourceHref?: string
   meetingNames: Map<string, string>
   update: (patch: Partial<AgendaItem>) => void
   move: (delta: -1 | 1) => void
   remove: () => void
 }
 
-function TopicEditor({ item, index, count, meetingNames, update, move, remove }: TopicEditorProps) {
+function TopicEditor({ item, index, count, meetingNames, sourceHref, update, move, remove }: TopicEditorProps) {
   const title = item.title.trim() || `Тема ${index + 1}`
   return (
     <li className="ra-topic">
@@ -296,7 +302,8 @@ function TopicEditor({ item, index, count, meetingNames, update, move, remove }:
         {item.ref && (
           <span className="ra-source">
             Из встречи «{meetingNames.get(item.ref.meetingId) ?? item.ref.meetingId}» ·{' '}
-            {item.ref.kind === 'question' ? 'вопрос' : 'поручение'}
+            {item.ref.kind === 'question' ? 'вопрос' : 'поручение'}{' '}
+            {sourceHref && <a href={sourceHref} target="_blank" rel="noreferrer">Открыть исходную реплику</a>}
           </span>
         )}
         <label>
@@ -354,6 +361,9 @@ function TopicEditor({ item, index, count, meetingNames, update, move, remove }:
 function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostContext }) {
   const services = host?.services
   const [agenda, setAgenda] = useState(initial)
+  const [sourceLinks, setSourceLinks] = useState(new Map<string, string>())
+  const [sourceError, setSourceError] = useState(false)
+  const [sourceAttempt, setSourceAttempt] = useState(0)
   const [sources, setSources] = useState<AgendaSource[]>(() => (services ? [] : defaultSources))
   const [meetingNames, setMeetingNames] = useState<Map<string, string>>(() =>
     services ? new Map() : defaultMeetingNames,
@@ -374,14 +384,27 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
   useEffect(() => {
     if (!services) return
     let active = true
+    let latest = 0
     async function loadSources() {
+      const generation = ++latest
+      setSourceError(false)
       try {
         const [meetings, tasks, questions] = await Promise.all([
           services!.listMeetings(),
           services!.listTasks(),
           services!.listQuestions(),
         ])
-        if (!active) return
+        if (!active || generation !== latest) return
+        const links = new Map<string, string>()
+        for (const [kind, items] of [['task', tasks], ['question', questions]] as const) {
+          for (const item of items) {
+            if (item.source?.meetingId !== item.meetingId || !item.source.segmentId) continue
+            const path = `/sources/${encodeURIComponent(item.meetingId)}/segments/${encodeURIComponent(item.source.segmentId)}`
+            const revision = item.sourceRevisionId ? `?revisionId=${encodeURIComponent(item.sourceRevisionId)}` : ''
+            links.set(sourceKey({ kind, meetingId: item.meetingId, id: item.id }), path + revision)
+          }
+        }
+        setSourceLinks(links)
         setMeetingNames(new Map(meetings.map((m) => [m.id, m.title])))
         setSources(
           listAgendaSources({
@@ -391,7 +414,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
           }),
         )
       } catch {
-        /* keep current sources if offline */
+        if (active && generation === latest) setSourceError(true)
       }
     }
     void loadSources()
@@ -404,7 +427,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
       active = false
       unsubs.forEach((fn) => fn?.())
     }
-  }, [services])
+  }, [services, sourceAttempt])
 
   function update(patch: Partial<Agenda>) {
     setStatus('')
@@ -563,6 +586,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
                   index={index}
                   count={agenda.items.length}
                   meetingNames={meetingNames}
+                  sourceHref={item.ref ? sourceLinks.get(sourceKey(item.ref)) : undefined}
                   update={(patch) =>
                     updateItems((items) =>
                       items.map((topic) => (topic.id === item.id ? { ...topic, ...patch } : topic)),
@@ -586,7 +610,10 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
                 {picker ? 'Скрыть прошлые встречи' : 'Выбрать из прошлых встреч'}
               </button>
             </div>
-            {picker && <SourcePicker added={agenda.items} sources={sources} onAdd={addTopic} />}
+            {picker && sourceError && <p role="alert">Не удалось загрузить вопросы и поручения.{' '}
+              <button type="button" className="ra-alt" onClick={() => setSourceAttempt((attempt) => attempt + 1)}>Повторить</button>
+            </p>}
+            {picker && !sourceError && <SourcePicker added={agenda.items} sources={sources} onAdd={addTopic} />}
           </fieldset>
         </div>
         <aside className="ra-box ra-summary" aria-label="Бюджет времени и действия">
