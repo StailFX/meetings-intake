@@ -1,5 +1,5 @@
 export const SERVER_WORKSPACE = 'https://replica.readmepls.ru'
-export const RELEASE_VERSION = 'f4-v1'
+export const RELEASE_VERSION = 'f4-v2'
 export const CDN = 'https://static.brojs.ru'
 export let sandbox = false
 export let boardVersion: 'f4-v1' | 'f4-v2' = RELEASE_VERSION
