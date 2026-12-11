@@ -1,15 +1,15 @@
-import { useState, useEffect, useRef, type FormEvent, type ReactNode } from 'react'
+import { useState, useEffect, useRef, useContext, type FormEvent, type ReactNode } from 'react'
 import sample from '../fixtures/agenda_sample.json'
 import board from '../fixtures/team_board_sample.json'
-import { agendaText, formatDate, isPositiveMinutes, listAgendaSources, moveTopic, sourceKey, totalMinutes, validationError, type Agenda, type AgendaItem, type AgendaSource } from './agendaModel'
-import { AgendaConflict, getAgenda, listAgendas, saveAgenda } from './agendaStorage'
+import { agendaText, formatDate, isPositiveMinutes, moveTopic, sourceKey, totalMinutes, validationError, type Agenda, type AgendaItem, type AgendaSource } from './agendaModel'
+import { AgendaConflict } from './agendaStorage'
+import { agendaPreviewServices, AgendaServiceContext, type AgendaServices } from './agendaServices'
 import styles from './agenda.css?inline'
 
-const sources = listAgendaSources(board)
 const meetingNames = new Map(board.meetings.map((meeting) => [meeting.id, meeting.title]))
 
-function agendaLink(id: string) {
-  return `/agendas/${encodeURIComponent(id)}`
+function agendaLink(services: AgendaServices, id?: string) {
+  return services.agendaHref?.(id) ?? (id ? `/agendas/${encodeURIComponent(id)}` : '/agendas')
 }
 
 function dateToday() {
@@ -17,10 +17,10 @@ function dateToday() {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
 }
 
-function newAgenda(): Agenda {
+function newAgenda(teamId: string): Agenda {
   return {
     id: crypto.randomUUID(),
-    teamId: board.teamId,
+    teamId,
     revision: 0,
     title: '',
     date: dateToday(),
@@ -68,30 +68,31 @@ function Layout({ children }: { children: ReactNode }) {
 }
 
 function AgendaList() {
+  const services = useContext(AgendaServiceContext)
   const [agendas, setAgendas] = useState<Agenda[] | null>(null)
   const [error, setError] = useState('')
   const [openingDemo, setOpeningDemo] = useState(false)
 
   function load() {
     setError('')
-    listAgendas(board.teamId).then(setAgendas).catch(() => setError('Не удалось загрузить повестки.'))
+    services.listAgendas(services.teamId).then(setAgendas).catch(() => setError('Не удалось загрузить повестки.'))
   }
 
-  useEffect(load, [])
+  useEffect(load, [services])
 
   async function openDemo() {
     setOpeningDemo(true)
     setError('')
     try {
       const demo = demoAgenda()
-      if (!await getAgenda(demo.teamId, demo.id)) {
+      if (!await services.getAgenda(demo.teamId, demo.id)) {
         try {
-          await saveAgenda(demo, 0)
+          await services.saveAgenda(demo, 0)
         } catch (error) {
           if (!(error instanceof AgendaConflict)) throw error
         }
       }
-      window.location.assign(agendaLink(demo.id))
+      window.location.assign(agendaLink(services, demo.id))
     } catch {
       setError('Не удалось открыть пример.')
       setOpeningDemo(false)
@@ -102,7 +103,7 @@ function AgendaList() {
     <>
       <div className="ra-heading">
         <h1>Повестки встреч</h1>
-        <a className="ra-button" href="/agendas/new">Создать повестку</a>
+        <a className="ra-button" href={agendaLink(services, 'new')}>Создать повестку</a>
       </div>
       <section className="ra-box">
         <h2>Сохранённые повестки</h2>
@@ -113,32 +114,49 @@ function AgendaList() {
           <ul className="ra-list">
             {agendas.map((agenda) => (
               <li key={agenda.id}>
-                <a className="ra-agenda-link" href={agendaLink(agenda.id)}>{agenda.title}</a>
+                <a className="ra-agenda-link" href={agendaLink(services, agenda.id)}>{agenda.title}</a>
                 <span>{formatDate(agenda.date)} · {totalMinutes(agenda.items)} мин</span>
               </li>
             ))}
           </ul>
         )}
-        <button type="button" className="ra-alt" onClick={openDemo} disabled={openingDemo}>
-          Открыть пример из ТЗ
-        </button>
+        {services === agendaPreviewServices && <button type="button" className="ra-alt" onClick={openDemo} disabled={openingDemo}>
+          Открыть пример повестки
+        </button>}
       </section>
     </>
   )
 }
 
 function SourcePicker({ added, onAdd }: { added: AgendaItem[]; onAdd: (source: AgendaSource) => void }) {
+  const services = useContext(AgendaServiceContext)
   const [search, setSearch] = useState('')
+  const [sources, setSources] = useState<readonly AgendaSource[] | null>(null)
+  const [error, setError] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    let active = true
+    services.listCandidates(services.teamId).then((candidates) => {
+      if (active) setSources(candidates)
+    }).catch(() => { if (active) setError(true) })
+    return () => { active = false }
+  }, [services, attempt])
+
   const existing = new Set(added.flatMap((item) => item.ref ? [sourceKey(item.ref)] : []))
   const query = search.trim().toLocaleLowerCase('ru')
-  const results = sources.filter((source) => `${source.title} ${source.meeting}`.toLocaleLowerCase('ru').includes(query))
+  const results = sources?.filter((source) => `${source.title} ${source.meeting}`.toLocaleLowerCase('ru').includes(query)) ?? []
 
   return (
     <div className="ra-picker">
       <label>Поиск по теме или встрече
         <input type="search" value={search} onChange={(event) => setSearch(event.currentTarget.value)} />
       </label>
-      {results.length === 0 && <p>Подходящих вопросов или поручений нет.</p>}
+      {error && <p role="alert">Не удалось загрузить темы. <button className="ra-alt" type="button" onClick={() => {
+        setError(false)
+        setAttempt((number) => number + 1)
+      }}>Повторить</button></p>}
+      {!sources && !error && <p role="status">Загружаем вопросы и поручения…</p>}
+      {sources && results.length === 0 && <p>Подходящих вопросов или поручений нет.</p>}
       <ul className="ra-list">
         {results.map((source) => {
           const alreadyAdded = existing.has(sourceKey(source.ref))
@@ -167,7 +185,9 @@ type TopicEditorProps = {
 }
 
 function TopicEditor({ item, index, count, update, move, remove }: TopicEditorProps) {
+  const services = useContext(AgendaServiceContext)
   const title = item.title.trim() || `Тема ${index + 1}`
+  const href = item.ref ? services.sourceHref?.(item.ref) : undefined
   return (
     <li className="ra-topic">
       <span className="ra-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
@@ -175,7 +195,10 @@ function TopicEditor({ item, index, count, update, move, remove }: TopicEditorPr
         <label>Тема
           <input required value={item.title} onChange={(event) => update({ title: event.currentTarget.value })} />
         </label>
-        {item.ref && <span className="ra-source">Из встречи «{meetingNames.get(item.ref.meetingId) ?? item.ref.meetingId}» · {item.ref.kind === 'question' ? 'вопрос' : 'поручение'}</span>}
+        {item.ref && <span className="ra-source">
+          Из встречи «{item.sourceMeetingTitle ?? (services === agendaPreviewServices ? meetingNames.get(item.ref.meetingId) : undefined) ?? item.ref.meetingId}» · {item.ref.kind === 'question' ? 'вопрос' : 'поручение'}
+          {href && <> · <a href={href}>Открыть источник</a></>}
+        </span>}
         <label>Ведущий
           <input value={item.lead} placeholder="Не назначен" onChange={(event) => update({ lead: event.currentTarget.value })} />
         </label>
@@ -193,6 +216,7 @@ function TopicEditor({ item, index, count, update, move, remove }: TopicEditorPr
 }
 
 function AgendaEditor({ initial }: { initial: Agenda }) {
+  const services = useContext(AgendaServiceContext)
   const [agenda, setAgenda] = useState(initial)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
@@ -226,6 +250,7 @@ function AgendaEditor({ initial }: { initial: Agenda }) {
       lead: source?.lead ?? '',
       minutes: '5',
       ref: source?.ref ?? null,
+      sourceMeetingTitle: source?.meeting || undefined,
     }
     const ref = item.ref
     updateItems((items) => ref && items.some((other) => other.ref && sourceKey(other.ref) === sourceKey(ref))
@@ -241,14 +266,17 @@ function AgendaEditor({ initial }: { initial: Agenda }) {
     if (validation) return
     setBusy(true)
     try {
-      const saved = await saveAgenda(agenda, agenda.revision)
+      const saved = await services.saveAgenda(agenda, agenda.revision)
       setAgenda(saved)
-      if (initial.revision === 0) history.replaceState(null, '', agendaLink(saved.id))
+      if (initial.revision === 0) history.replaceState(null, '', agendaLink(services, saved.id))
       setConflict(false)
       setStatus('Повестка сохранена.')
     } catch (error) {
-      setConflict(error instanceof AgendaConflict)
-      setError(error instanceof AgendaConflict ? error.message : 'Не удалось сохранить повестку.')
+      const conflicted = error instanceof AgendaConflict || services.isConflict?.(error) === true
+      setConflict(conflicted)
+      setError(conflicted
+        ? 'У повестки уже есть более новая версия. Твои правки остаются в форме.'
+        : 'Не удалось сохранить повестку.')
     } finally {
       setBusy(false)
     }
@@ -257,7 +285,7 @@ function AgendaEditor({ initial }: { initial: Agenda }) {
   async function reloadSaved() {
     setBusy(true)
     try {
-      const saved = await getAgenda(agenda.teamId, agenda.id)
+      const saved = await services.getAgenda(agenda.teamId, agenda.id)
       if (!saved) throw new Error('Missing agenda')
       setAgenda(saved)
       setConflict(false)
@@ -289,7 +317,7 @@ function AgendaEditor({ initial }: { initial: Agenda }) {
 
   return (
     <>
-      <a className="ra-back" href="/agendas">← Все повестки</a>
+      <a className="ra-back" href={agendaLink(services)}>← Все повестки</a>
       <h1>Повестка встречи</h1>
       <div className="ra-hero">
         <h2>{agenda.title.trim() || 'Новая повестка'}</h2>
@@ -355,33 +383,40 @@ function AgendaEditor({ initial }: { initial: Agenda }) {
 }
 
 function OpenAgenda({ id }: { id: string }) {
+  const services = useContext(AgendaServiceContext)
   const [agenda, setAgenda] = useState<Agenda | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
     let active = true
-    getAgenda(board.teamId, id).then((saved) => {
+    services.getAgenda(services.teamId, id).then((saved) => {
       if (!active) return
       if (saved) setAgenda(saved)
       else setError('Эта повестка не найдена в данном браузере.')
     }).catch(() => { if (active) setError('Не удалось открыть повестку.') })
     return () => { active = false }
-  }, [id])
+  }, [id, services])
 
   if (agenda) return <AgendaEditor initial={agenda} />
-  if (error) return <><h1>Повестка встречи</h1><p role="alert">{error}</p><a href="/agendas">Все повестки</a></>
+  if (error) return <><h1>Повестка встречи</h1><p role="alert">{error}</p><a href={agendaLink(services)}>Все повестки</a></>
   return <p role="status">Загружаем повестку…</p>
 }
 
 function NewAgenda() {
-  const [initial] = useState(newAgenda)
+  const { teamId } = useContext(AgendaServiceContext)
+  const [initial] = useState(() => newAgenda(teamId))
   return <AgendaEditor initial={initial} />
 }
 
-export default function AgendaScreen({ id }: { id?: string }) {
+export default function AgendaScreen({ id, services = agendaPreviewServices }: { id?: string; services?: AgendaServices }) {
+  const content = id === 'new' ? <NewAgenda /> : id ? <OpenAgenda key={id} id={id} /> : <AgendaList />
   return (
-    <Layout>
-      {id === 'new' ? <NewAgenda /> : id ? <OpenAgenda id={id} /> : <AgendaList />}
-    </Layout>
+    <AgendaServiceContext.Provider value={services}>
+      {services === agendaPreviewServices ? <Layout>{content}</Layout> :
+        <div className="replica-agenda replica-agenda-embedded" key={services.teamId}>
+          <style>{styles}</style>
+          <div className="ra-main">{content}</div>
+        </div>}
+    </AgendaServiceContext.Provider>
   )
 }

@@ -10,6 +10,7 @@ export type AgendaItem = {
   lead: string
   minutes: string
   ref: SourceRef | null
+  sourceMeetingTitle?: string
 }
 
 export type Agenda = {
