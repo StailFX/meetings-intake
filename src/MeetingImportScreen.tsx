@@ -1,13 +1,13 @@
 /// <reference types="vite/client" />
 
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import type { SavedMeeting } from './meetingStorage'
 import { sharedMeetings, localMeetings, protocolHref, type MeetingAccess, type MeetingSummary } from './meetingApi'
 import { parseText, readTranscriptFile, type ParsedTranscript } from './transcriptImport'
 import styles from './meetingImport.css?inline'
 import { sandbox, SERVER_WORKSPACE, routeHref } from './releaseRuntime'
 
-type ImportRoute = { meetingId?: string; segmentId?: string; shared?: boolean; navigate?: (path: string) => void }
+type ImportRoute = { meetingId?: string; segmentId?: string; shared?: boolean; embedded?: boolean; navigate?: (path: string) => void }
 type Field = 'title' | 'meetingDate' | 'timeZone' | 'transcript'
 type Errors = Partial<Record<Field, string>>
 
@@ -32,27 +32,44 @@ function today() {
   return `${part('year')}-${part('month')}-${part('day')}`
 }
 
-function MeetingList({ meetings }: { meetings: MeetingSummary[] | null }) {
-  if (!meetings) return <p role="status">Загрузка встреч…</p>
-  if (!meetings.length) return <p>Пока нет сохранённых встреч.</p>
-  return <ul className="ri-list">{meetings.map((meeting) => (
-    <li key={meeting.id}><a href={meetingHref(meeting.id)}>{meeting.title}</a>
-      <span>{meeting.meetingDate} · {meeting.segmentCount} репл.</span></li>
-  ))}</ul>
+function spaClick(path: string, navigate?: (path: string) => void) {
+  if (!navigate) return undefined
+  return (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    navigate(path)
+  }
 }
 
-function SegmentPreview({ transcript, meetingId }: { transcript: ParsedTranscript; meetingId?: string }) {
+function MeetingList({ meetings, navigate }: { meetings: MeetingSummary[] | null; navigate?: (path: string) => void }) {
+  if (!meetings) return <p role="status">Загрузка встреч…</p>
+  if (!meetings.length) return <p className="ri-muted">Пока нет сохранённых встреч.</p>
+  return <ul className="ri-list">{meetings.map((meeting) => {
+    const path = `/meetings/${encodeURIComponent(meeting.id)}`
+    return (
+      <li key={meeting.id}>
+        <a href={meetingHref(meeting.id)} onClick={spaClick(path, navigate)}>{meeting.title}</a>
+        <span>{meeting.meetingDate} · {meeting.segmentCount} репл.</span>
+      </li>
+    )
+  })}</ul>
+}
+
+function SegmentPreview({ transcript, meetingId, navigate }: { transcript: ParsedTranscript; meetingId?: string; navigate?: (path: string) => void }) {
   const [offset, setOffset] = useState(0)
   const count = transcript.segments.length
   return <>
-    <p>Реплики {offset + 1}–{Math.min(count, offset + 50)} из {count}.</p>
-    <ol className="ri-segments" start={offset + 1}>{transcript.segments.slice(offset, offset + 50).map((segment) => (
-      <li key={segment.id}>
-        {segment.startMs !== null && <small>{segment.startMs / 1000}–{(segment.endMs ?? segment.startMs) / 1000} с</small>}
-        <p>{segment.rawText}</p>
-        {meetingId && <a href={segmentHref(meetingId, segment.id)}>Открыть реплику {segment.ordinal + 1}</a>}
-      </li>
-    ))}</ol>
+    <p className="ri-muted">Реплики {offset + 1}–{Math.min(count, offset + 50)} из {count}.</p>
+    <ol className="ri-segments" start={offset + 1}>{transcript.segments.slice(offset, offset + 50).map((segment) => {
+      const segPath = meetingId ? `/sources/${encodeURIComponent(meetingId)}/segments/${encodeURIComponent(segment.id)}` : ''
+      return (
+        <li key={segment.id}>
+          {segment.startMs !== null && <small>{segment.startMs / 1000}–{(segment.endMs ?? segment.startMs) / 1000} с</small>}
+          <p>{segment.rawText}</p>
+          {meetingId && <a href={segmentHref(meetingId, segment.id)} onClick={spaClick(segPath, navigate)}>Открыть реплику {segment.ordinal + 1}</a>}
+        </li>
+      )
+    })}</ol>
     {meetingId && count > 50 && <nav className="ri-actions" aria-label="Страницы расшифровки">
       <button type="button" disabled={offset === 0} onClick={() => setOffset(offset - 50)}>Предыдущие 50</button>
       <button type="button" disabled={offset + 50 >= count} onClick={() => setOffset(offset + 50)}>Следующие 50</button>
@@ -100,41 +117,42 @@ function SavedMeetingView({ meeting: initial, access, navigate }: { meeting: Sav
     finally { setBusy(false) }
   }
   if (editing) return <>
-    <h1>Новая редакция расшифровки</h1>
-    <p>Прежние ссылки на реплики сохранятся.</p>
+    <header className="ri-pagehead">
+      <p className="ri-eyebrow">Реплика / Импорт</p>
+      <h1>Новая редакция расшифровки</h1>
+      <p className="ri-muted">Прежние ссылки на реплики сохранятся.</p>
+    </header>
     <MeetingForm access={access} previous={meeting} onCancel={() => setEditing(false)} onSaved={(saved) => {
       setMeeting(saved); setParticipantInput(saved.participants.join(', ')); setProtocol(undefined); setError(''); setEditing(false)
     }} />
   </>
   return <>
-    <p><a href={routeHref('/meetings')}>Все встречи</a></p>
-    <h1>{meeting.title}</h1>
-    <p>{meeting.meetingDate} · {meeting.timeZone} · Редакция {meeting.revision}</p>
+    <p className="ri-back"><a href={routeHref('/meetings')} onClick={spaClick('/meetings', navigate)}>Все встречи</a></p>
+    <header className="ri-pagehead">
+      <h1>{meeting.title}</h1>
+      <p className="ri-muted">{meeting.meetingDate} · {meeting.timeZone} · Редакция {meeting.revision}</p>
+    </header>
     <section className="ri-card" aria-label="Протокол">
       <h2>Протокол встречи</h2>
-      {sandbox ? <p><a href={SERVER_WORKSPACE + '/meetings'} target="_blank" rel="noreferrer">Открыть серверный импорт и разбор</a></p> : meeting.participants.length > 0 ? <>
+      {sandbox ? <p><a href={SERVER_WORKSPACE + '/meetings'} target="_blank" rel="noreferrer">Открыть серверный импорт и разбор</a></p> : meeting.participants.length > 0 ? <div className="ri-protocol-controls">
         <label>Способ разбора <select disabled={busy} value={mode} onChange={(event) => {
           setMode(event.currentTarget.value === 'live' ? 'live' : 'manual'); setProtocol(undefined)
         }}><option value="manual">Ручной</option><option value="live">GigaChat</option></select></label>
-        <button type="button" disabled={busy} onClick={send}>Подготовить черновик протокола</button>
-      </> : <form onSubmit={saveParticipants}>
-        <p>Добавьте участников, чтобы подготовить протокол.</p>
+        <button type="button" className="ri-primary" disabled={busy} onClick={send}>Подготовить черновик протокола</button>
+      </div> : <form className="ri-stack" onSubmit={saveParticipants}>
+        <p className="ri-muted">Добавьте участников, чтобы подготовить протокол.</p>
         <label>Участники для протокола <input required disabled={busy} value={participantInput} onChange={(event) => setParticipantInput(event.currentTarget.value)} /></label>
-        <button type="submit" disabled={busy}>Сохранить участников</button>
+        <div className="ri-actions"><button type="submit" disabled={busy}>Сохранить участников</button></div>
       </form>}
       {busy && <p role="status">Подготавливаем протокол…</p>}
       {error && <p role="alert">{error}</p>}
       {protocol && (
-        <p>
+        <p className="ri-protocol-link">
           <a
             href={protocol.startsWith('/') ? routeHref(protocol) : protocol}
             onClick={
               navigate && protocol.startsWith('/')
-                ? (event) => {
-                    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-                    event.preventDefault()
-                    navigate(protocol)
-                  }
+                ? spaClick(protocol, navigate)
                 : undefined
             }
           >
@@ -143,7 +161,13 @@ function SavedMeetingView({ meeting: initial, access, navigate }: { meeting: Sav
         </p>
       )}
     </section>
-    <section className="ri-card"><h2>Расшифровка</h2><button type="button" disabled={busy} onClick={() => setEditing(true)}>Новая редакция расшифровки</button><SegmentPreview key={meeting.sourceRevisionId} transcript={meeting.transcript} meetingId={meeting.id} /></section>
+    <section className="ri-card">
+      <div className="ri-card-head">
+        <h2>Расшифровка</h2>
+        <button type="button" disabled={busy} onClick={() => setEditing(true)}>Новая редакция расшифровки</button>
+      </div>
+      <SegmentPreview key={meeting.sourceRevisionId} transcript={meeting.transcript} meetingId={meeting.id} navigate={navigate} />
+    </section>
   </>
 }
 
@@ -210,8 +234,10 @@ function MeetingForm({ onSaved, access, previous, onCancel }: {
       <fieldset disabled={busy}>
         <legend>{previous ? 'Обновление встречи' : 'Новая встреча'}</legend>
         <label>Название <input maxLength={200} required value={title} {...errorAttr('title')} onChange={(e) => { setTitle(e.currentTarget.value); update('title') }} />{fieldError('title')}</label>
-        <label>Дата встречи <input type="date" required value={meetingDate} {...errorAttr('meetingDate')} onChange={(e) => { setMeetingDate(e.currentTarget.value); update('meetingDate') }} />{fieldError('meetingDate')}</label>
-        <label>Часовой пояс <input required value={timeZone} {...errorAttr('timeZone')} onChange={(e) => { setTimeZone(e.currentTarget.value); update('timeZone') }} />{fieldError('timeZone')}</label>
+        <div className="ri-grid-2">
+          <label>Дата встречи <input type="date" required value={meetingDate} {...errorAttr('meetingDate')} onChange={(e) => { setMeetingDate(e.currentTarget.value); update('meetingDate') }} />{fieldError('meetingDate')}</label>
+          <label>Часовой пояс <input required value={timeZone} {...errorAttr('timeZone')} onChange={(e) => { setTimeZone(e.currentTarget.value); update('timeZone') }} />{fieldError('timeZone')}</label>
+        </div>
         <label>Участники для протокола <input value={participants} placeholder="Анна, Олег" onChange={(e) => { setParticipants(e.currentTarget.value); update('transcript') }} /></label>
         <label>Ввод расшифровки <select value={source} onChange={(e) => { setSource(e.currentTarget.value === 'file' ? 'file' : 'text'); update('transcript') }}>
           <option value="text">Вставить текст</option><option value="file">Загрузить TXT или JSON Glossa</option>
@@ -239,9 +265,13 @@ function MeetingIndex({ access, navigate }: { access: MeetingAccess; navigate?: 
     return () => { stale = true }
   }, [access])
   return <>
-    <h1>Встречи</h1>
+    <header className="ri-pagehead">
+      <p className="ri-eyebrow">Реплика / Импорт</p>
+      <h1>Встречи</h1>
+      <p className="ri-muted">Загрузите расшифровку текстом или файлом и перейдите к разбору протокола.</p>
+    </header>
     <MeetingForm access={access} onSaved={(meeting) => navigate ? navigate(`/meetings/${encodeURIComponent(meeting.id)}`) : location.assign(meetingHref(meeting.id))} />
-    <section className="ri-card"><h2>Сохранённые встречи</h2>{error ? <p role="alert">{error}</p> : <MeetingList meetings={meetings} />}</section>
+    <section className="ri-card"><h2>Сохранённые встречи</h2>{error ? <p role="alert">{error}</p> : <MeetingList meetings={meetings} navigate={navigate} />}</section>
   </>
 }
 
@@ -263,7 +293,7 @@ function SavedRoute({ meetingId, segmentId, access, navigate }: { meetingId: str
     return () => { stale = true }
   }, [meetingId, segmentId, access])
 
-  if (error) return <><a href={routeHref('/meetings')}>Все встречи</a><p role="alert">{error}</p></>
+  if (error) return <><p className="ri-back"><a href={routeHref('/meetings')} onClick={spaClick('/meetings', navigate)}>Все встречи</a></p><p role="alert">{error}</p></>
   if (!saved) return <p role="status">Загрузка встречи…</p>
   if (!segmentId) return <SavedMeetingView meeting={saved} access={access} navigate={navigate} />
   const segments = saved.transcript.segments
@@ -272,22 +302,44 @@ function SavedRoute({ meetingId, segmentId, access, navigate }: { meetingId: str
   const position = segments.findIndex((item) => item.id === segment.id)
   const before = segments[position - 1]
   const after = segments[position + 1]
+  const savedMeetingPath = `/meetings/${encodeURIComponent(saved.id)}`
   return <>
-    <a href={meetingHref(saved.id)}>К встрече</a>
+    <p className="ri-back"><a href={meetingHref(saved.id)} onClick={spaClick(savedMeetingPath, navigate)}>К встрече</a></p>
     <h1>Исходная реплика</h1>
     <section className="ri-card">
       <h2>{saved.title}</h2>
-      {segment.startMs !== null && <p>{segment.startMs / 1000}–{(segment.endMs ?? segment.startMs) / 1000} с</p>}
-      {before && <p>Перед репликой: {before.rawText}</p>}
+      {segment.startMs !== null && <p className="ri-muted">{segment.startMs / 1000}–{(segment.endMs ?? segment.startMs) / 1000} с</p>}
+      {before && <p className="ri-muted">Перед репликой: {before.rawText}</p>}
       <blockquote>{segment.rawText}</blockquote>
-      {after && <p>После реплики: {after.rawText}</p>}
+      {after && <p className="ri-muted">После реплики: {after.rawText}</p>}
     </section>
   </>
 }
 
-export default function MeetingImportScreen({ meetingId, segmentId, shared = false, navigate }: ImportRoute) {
+export default function MeetingImportScreen({ meetingId, segmentId, shared = false, embedded = false, navigate }: ImportRoute) {
   const access = shared ? sharedMeetings : localMeetings
-  return <main className="replica-import"><style>{styles}</style>
-    {meetingId ? <SavedRoute access={access} key={JSON.stringify([meetingId, segmentId, shared])} meetingId={meetingId} segmentId={segmentId} navigate={navigate} /> : <MeetingIndex access={access} navigate={navigate} />}
-  </main>
+  const content = (
+    <>
+      <style>{styles}</style>
+      {meetingId ? (
+        <SavedRoute
+          access={access}
+          key={JSON.stringify([meetingId, segmentId, shared])}
+          meetingId={meetingId}
+          segmentId={segmentId}
+          navigate={navigate}
+        />
+      ) : (
+        <MeetingIndex access={access} navigate={navigate} />
+      )}
+    </>
+  )
+  if (embedded) {
+    return (
+      <section className="replica-import" aria-label="Импорт и список встреч">
+        {content}
+      </section>
+    )
+  }
+  return <main className="replica-import">{content}</main>
 }

@@ -377,7 +377,7 @@ export default function Shell() {
             <p>Используйте только синтетические данные: этот origin общий для приложений курса. Импорт и повестка хранятся в IndexedDB этого браузера, отдельно от серверных данных.</p>
             <a href={SERVER_WORKSPACE} target="_blank" rel="noreferrer">Открыть защищённое серверное пространство</a>
           </aside>}
-          {parsed.section === 'meetings' && <MeetingImportScreen shared={!sandbox} meetingId={parsed.meetingId} navigate={navigate} />}
+          {parsed.section === 'meetings' && <MeetingImportScreen embedded shared={!sandbox} meetingId={parsed.meetingId} navigate={navigate} />}
           {parsed.section === 'protocol' && sandbox && <section className="rs-card">
             <h1>Протокол встречи</h1><p>Разбор, публикация поручений и GigaChat работают в защищённом серверном пространстве.</p>
             <a href={SERVER_WORKSPACE + '/protocols'} target="_blank" rel="noreferrer">Открыть серверный протокол</a>
