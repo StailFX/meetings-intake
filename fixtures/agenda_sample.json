@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-14",
+  "title": "Планёрка с клиентом",
+  "budgetMinutes": 20,
+  "items": [
+    {
+      "id": "i1",
+      "title": "Согласовать язык второй версии",
+      "lead": "Анна",
+      "minutes": 8,
+      "ref": {
+        "kind": "question",
+        "id": "q1",
+        "meetingId": "m1"
+      }
+    },
+    {
+      "id": "i2",
+      "title": "Решить, кто проверит договор",
+      "lead": "Олег",
+      "minutes": 7,
+      "ref": {
+        "kind": "task",
+        "id": "t2",
+        "meetingId": "m2"
+      }
+    },
+    {
+      "id": "i3",
+      "title": "Назначить дату следующего показа",
+      "lead": null,
+      "minutes": 5,
+      "ref": null
+    }
+  ],
+  "expected": {
+    "totalMinutes": 20,
+    "afterReorder": [
+      "i2",
+      "i1",
+      "i3"
+    ],
+    "afterAddingFiveMinutes": {
+      "totalMinutes": 25,
+      "overBy": 5
+    }
+  }
+}

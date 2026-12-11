@@ -1,0 +1,88 @@
+{
+  "case": "Срок и источник после импорта JSON Glossa",
+  "input": {
+    "requestId": "req-1",
+    "meetingId": "m1",
+    "revisionId": "r1",
+    "meetingDate": "2026-12-09",
+    "timeZone": "Europe/Moscow",
+    "glossa": {
+      "words": [
+        {
+          "word": "Смету",
+          "start": 0,
+          "end": 0.31
+        },
+        {
+          "word": "к",
+          "start": 0.32,
+          "end": 0.4
+        },
+        {
+          "word": "пятнице.",
+          "start": 0.41,
+          "end": 1.04
+        },
+        {
+          "word": "Договор?",
+          "start": 2.4,
+          "end": 3
+        }
+      ]
+    }
+  },
+  "expected": {
+    "sourceKind": "glossa-json",
+    "timingOrigin": "unknown",
+    "segments": [
+      {
+        "id": "r1-s1",
+        "ordinal": 0,
+        "rawText": "Смету к пятнице.",
+        "speakerId": null,
+        "startMs": 0,
+        "endMs": 1040,
+        "firstWord": 0,
+        "endWordExclusive": 3
+      },
+      {
+        "id": "r1-s2",
+        "ordinal": 1,
+        "rawText": "Договор?",
+        "speakerId": null,
+        "startMs": 2400,
+        "endMs": 3000,
+        "firstWord": 3,
+        "endWordExclusive": 4
+      }
+    ],
+    "evidence": {
+      "meetingId": "m1",
+      "revisionId": "r1",
+      "segmentId": "r1-s1",
+      "start": 6,
+      "end": 15,
+      "quote": "к пятнице"
+    },
+    "calendarCandidate": "2026-12-11",
+    "confirmedAssignee": null,
+    "publishedTasks": 0
+  },
+  "invalidCases": [
+    {
+      "words": [
+        {
+          "word": "Срок",
+          "start": 1,
+          "end": 0.5
+        }
+      ],
+      "error": "invalid_word_range",
+      "wordIndex": 0
+    },
+    {
+      "words": [],
+      "error": "empty_transcript"
+    }
+  ]
+}
