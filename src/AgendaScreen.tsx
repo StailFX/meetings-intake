@@ -689,7 +689,7 @@ export default function AgendaScreen({ id, host }: { id?: string; host?: AgendaH
       {id === 'new' ? (
         <NewAgenda host={host} />
       ) : id ? (
-        <OpenAgenda id={id} host={host} />
+        <OpenAgenda key={id} id={id} host={host} />
       ) : (
         <AgendaList host={host} />
       )}
