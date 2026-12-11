@@ -358,7 +358,7 @@ export default function Shell() {
               title="Протокол встречи"
               mountKey={`protocol:${parsed.route}`}
               context={{
-                basePath: '/',
+                basePath: sandbox ? routeHref('') : '/',
                 route: parsed.route,
                 embedded: true,
                 navigate,
@@ -374,7 +374,7 @@ export default function Shell() {
               title="Доска поручений"
               mountKey={`board:${parsed.route}:${actor}`}
               context={{
-                basePath: '/',
+                basePath: sandbox ? routeHref('') : '/',
                 route: parsed.route,
                 actor,
                 embedded: true,
@@ -390,7 +390,7 @@ export default function Shell() {
               title="Сводка"
               mountKey="followup"
               context={{
-                basePath: '/',
+                basePath: sandbox ? routeHref('') : '/',
                 embedded: true,
                 navigate,
                 services,

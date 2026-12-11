@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import sample from '../fixtures/agenda_sample.json'
+import { routeHref } from './releaseRuntime'
 import board from '../fixtures/team_board_sample.json'
 import {
   agendaText,
@@ -108,7 +109,7 @@ function SpaLink({
     navigate(href)
   }
   return (
-    <a className={className} href={href} onClick={onClick}>
+    <a className={className} href={routeHref(href)} onClick={onClick}>
       {children}
     </a>
   )
@@ -303,7 +304,7 @@ function TopicEditor({ item, index, count, meetingNames, sourceHref, update, mov
           <span className="ra-source">
             Из встречи «{meetingNames.get(item.ref.meetingId) ?? item.ref.meetingId}» ·{' '}
             {item.ref.kind === 'question' ? 'вопрос' : 'поручение'}{' '}
-            {sourceHref && <a href={sourceHref} target="_blank" rel="noreferrer">Открыть исходную реплику</a>}
+            {sourceHref && <a href={routeHref(sourceHref)} target="_blank" rel="noreferrer">Открыть исходную реплику</a>}
           </span>
         )}
         <label>
