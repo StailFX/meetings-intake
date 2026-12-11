@@ -109,8 +109,8 @@ export async function saveMeeting(input: MeetingInput, requestId: string, meetin
       ...snapshot, ...pointer, updatedAt,
       transcript: {
         ...snapshot.transcript,
-        segments: snapshot.transcript.segments.map((segment) => ({
-          ...segment, id: `${sourceRevisionId}:${segment.id}`,
+        segments: snapshot.transcript.segments.map((segment, index) => ({
+          ...segment, id: `${sourceRevisionId}:s${index + 1}`,
         })),
       },
     }
