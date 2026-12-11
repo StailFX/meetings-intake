@@ -5,14 +5,15 @@ import type { SavedMeeting } from './meetingStorage'
 import { sharedMeetings, localMeetings, protocolHref, type MeetingAccess, type MeetingSummary } from './meetingApi'
 import { parseText, readTranscriptFile, type ParsedTranscript } from './transcriptImport'
 import styles from './meetingImport.css?inline'
+import { sandbox, SERVER_WORKSPACE, routeHref } from './releaseRuntime'
 
-type ImportRoute = { meetingId?: string; segmentId?: string; shared?: boolean }
+type ImportRoute = { meetingId?: string; segmentId?: string; shared?: boolean; navigate?: (path: string) => void }
 type Field = 'title' | 'meetingDate' | 'timeZone' | 'transcript'
 type Errors = Partial<Record<Field, string>>
 
-const meetingHref = (id: string) => `/meetings/${encodeURIComponent(id)}`
+const meetingHref = (id: string) => routeHref(`/meetings/${encodeURIComponent(id)}`)
 const segmentHref = (id: string, segmentId: string) =>
-  `/sources/${encodeURIComponent(id)}/segments/${encodeURIComponent(segmentId)}`
+  routeHref(`/sources/${encodeURIComponent(id)}/segments/${encodeURIComponent(segmentId)}`)
 
 function message(error: unknown) {
   return error instanceof DOMException && error.name === 'QuotaExceededError'
@@ -69,6 +70,7 @@ function SavedMeetingView({ meeting: initial, access }: { meeting: SavedMeeting;
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function send() {
+    if (sandbox) { setError('Серверный разбор доступен в защищённом пространстве.'); return }
     if (busy) return
     setBusy(true)
     setError('')
@@ -105,12 +107,12 @@ function SavedMeetingView({ meeting: initial, access }: { meeting: SavedMeeting;
     }} />
   </>
   return <>
-    <p><a href="/meetings">Все встречи</a></p>
+    <p><a href={routeHref('/meetings')}>Все встречи</a></p>
     <h1>{meeting.title}</h1>
     <p>{meeting.meetingDate} · {meeting.timeZone} · Редакция {meeting.revision}</p>
     <section className="ri-card" aria-label="Протокол">
       <h2>Протокол встречи</h2>
-      {meeting.participants.length > 0 ? <>
+      {sandbox ? <p><a href={SERVER_WORKSPACE + '/meetings'} target="_blank" rel="noreferrer">Открыть серверный импорт и разбор</a></p> : meeting.participants.length > 0 ? <>
         <label>Способ разбора <select disabled={busy} value={mode} onChange={(event) => {
           setMode(event.currentTarget.value === 'live' ? 'live' : 'manual'); setProtocol(undefined)
         }}><option value="manual">Ручной</option><option value="live">GigaChat</option></select></label>
@@ -210,7 +212,7 @@ function MeetingForm({ onSaved, access, previous, onCancel }: {
   </>
 }
 
-function MeetingIndex({ access }: { access: MeetingAccess }) {
+function MeetingIndex({ access, navigate }: { access: MeetingAccess; navigate?: (path: string) => void }) {
   const [meetings, setMeetings] = useState<MeetingSummary[] | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -221,7 +223,7 @@ function MeetingIndex({ access }: { access: MeetingAccess }) {
   }, [access])
   return <>
     <h1>Встречи</h1>
-    <MeetingForm access={access} onSaved={(meeting) => location.assign(meetingHref(meeting.id))} />
+    <MeetingForm access={access} onSaved={(meeting) => navigate ? navigate(`/meetings/${encodeURIComponent(meeting.id)}`) : location.assign(meetingHref(meeting.id))} />
     <section className="ri-card"><h2>Сохранённые встречи</h2>{error ? <p role="alert">{error}</p> : <MeetingList meetings={meetings} />}</section>
   </>
 }
@@ -244,7 +246,7 @@ function SavedRoute({ meetingId, segmentId, access }: { meetingId: string; segme
     return () => { stale = true }
   }, [meetingId, segmentId, access])
 
-  if (error) return <><a href="/meetings">Все встречи</a><p role="alert">{error}</p></>
+  if (error) return <><a href={routeHref('/meetings')}>Все встречи</a><p role="alert">{error}</p></>
   if (!saved) return <p role="status">Загрузка встречи…</p>
   if (!segmentId) return <SavedMeetingView meeting={saved} access={access} />
   const segments = saved.transcript.segments
@@ -266,9 +268,9 @@ function SavedRoute({ meetingId, segmentId, access }: { meetingId: string; segme
   </>
 }
 
-export default function MeetingImportScreen({ meetingId, segmentId, shared = false }: ImportRoute) {
+export default function MeetingImportScreen({ meetingId, segmentId, shared = false, navigate }: ImportRoute) {
   const access = shared ? sharedMeetings : localMeetings
   return <main className="replica-import"><style>{styles}</style>
-    {meetingId ? <SavedRoute access={access} key={JSON.stringify([meetingId, segmentId, shared])} meetingId={meetingId} segmentId={segmentId} /> : <MeetingIndex access={access} />}
+    {meetingId ? <SavedRoute access={access} key={JSON.stringify([meetingId, segmentId, shared])} meetingId={meetingId} segmentId={segmentId} /> : <MeetingIndex access={access} navigate={navigate} />}
   </main>
 }

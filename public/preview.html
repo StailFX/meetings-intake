@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Реплика · BroJS песочница</title></head>
+<body>
+  <div id="app"></div>
+  <script src="https://static.brojs.ru/fire.app/1.8.4/index.js"></script>
+  <script>
+    const query = new URLSearchParams(location.search)
+    const ownVersion = location.pathname.split('/')[2]
+    const requested = query.get('shellVersion') || ownVersion
+    const version = requested === 'f4-v2' ? 'f4-v2' : 'f4-v1'
+    const boardVersion = query.get('boardVersion') === 'f4-v1' ? 'f4-v1'
+      : query.get('boardVersion') === 'f4-v2' ? 'f4-v2' : version
+    fireapp({
+      apps: { 'meetings-intake': { name: 'meetings-intake', version } },
+      navigations: { 'meetings-intake.main': location.pathname },
+      config: { baseUrl: 'https://static.brojs.ru' },
+      features: { 'meetings-intake': { boardVersion } }
+    })
+  </script>
+</body>
+</html>

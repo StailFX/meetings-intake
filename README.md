@@ -9,3 +9,15 @@
 Рабочая база — ветка `develop`. Для задачи создайте свою ветку и откройте pull request в develop. Общие контракты согласуйте с владельцем оболочки; секреты сервиса агента остаются на сервере.
 
 [ТЗ и дизайн команды](https://telegra.ph/Porucheniya-iz-vstrech--arhitektura-proekta-12-10) · [Оболочка](https://github.com/StailFX/meetings-intake) · [Протокол](https://github.com/StailFX/meetings-protocol) · [Доска](https://github.com/StailFX/meetings-board) · [Сводка](https://github.com/StailFX/meetings-followup)
+# BroJS F4 versioned sandbox
+
+Jenkins `BRANCH_NAME_PARAM=f4-v1` / `f4-v2` publishes `dist/index.js` and `dist/preview.html`.
+The public entry is `https://static.brojs.ru/meetings-intake/f4-v2/preview.html` using real Fire.app 1.8.4.
+The shell keeps Fire.app's pathname and uses `#/meetings`, `#/sources/...`, `#/board` internally, so nested links reload on the CDN and on the shared course origin.
+
+Fire.app config: `features['meetings-intake'].boardVersion` accepts exactly `f4-v1` or `f4-v2`, selecting `https://static.brojs.ru/meetings-board/<version>/index.js` independently of the shell. Invalid values fall back to the shell's release. Protocol and followup are pinned to their `f4-v1` CDN directories; VPS continues using its same-origin module URLs and HTTP API.
+
+On the shared BroJS origin, use only synthetic data. Imported transcripts and immutable source revisions use the existing `replica-meetings-preview` IndexedDB; agendas use `replica-agendas-preview`. Both names and schemas are identical across versions. A new tab in the same browser profile and origin shares these data. A separate browser profile does not. This is a local sandbox, not shared PostgreSQL. Board and followup receive an honest empty publication list; publication and GigaChat are available through the clearly labeled protected link `https://replica.readmepls.ru`.
+
+Fallback preview rollback rehearsal: keep the original pathname and hash source link, change only query values. `?shellVersion=f4-v2&boardVersion=f4-v1` rolls back board; `?shellVersion=f4-v1&boardVersion=f4-v1` then rolls back shell. On ift-1 use the real application-card shell version and board feature flag instead. Only the two own release versions are accepted, never arbitrary asset URLs. Old source links retain their revision after reimport and both rollbacks.
+

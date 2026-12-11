@@ -5,6 +5,8 @@ import { createApiServices } from './apiClient'
 import { RemoteSlot } from './RemoteSlot'
 import { SourcesScreen } from './SourcesScreen'
 import shellStyles from './shell.css?inline'
+import { createSandboxServices } from './sandboxServices'
+import { sandbox, boardVersion, boardModuleUrl, CDN, RELEASE_VERSION, SERVER_WORKSPACE, readRoute, routeHref } from './releaseRuntime'
 
 type SectionKey = 'meetings' | 'protocol' | 'board' | 'followup' | 'agenda' | 'sources'
 
@@ -132,7 +134,7 @@ function NavIcon({ path }: { path: string }) {
 }
 
 export default function Shell() {
-  const [locationPath, setLocationPath] = useState(() => location.pathname + location.search)
+  const [locationPath, setLocationPath] = useState(() => readRoute())
   const [actor, setActor] = useState<string>(() => {
     try {
       return sessionStorage.getItem(ROLE_KEY) || 'Анна'
@@ -146,7 +148,7 @@ export default function Shell() {
   const actorRef = useRef(actor)
   actorRef.current = actor
 
-  const services = useMemo(() => createApiServices(() => actorRef.current), [])
+  const services = useMemo(() => sandbox ? createSandboxServices() : createApiServices(() => actorRef.current), [])
 
   const showToast = useCallback((text: string) => {
     setToast(text)
@@ -155,6 +157,11 @@ export default function Shell() {
 
   const navigate = useCallback((nextPath: string) => {
     const url = new URL(nextPath, window.location.origin)
+    if (sandbox) {
+      window.history.pushState(null, '', routeHref(url.pathname + url.search))
+      setLocationPath(url.pathname + url.search)
+      return
+    }
     if (url.pathname + url.search !== window.location.pathname + window.location.search) {
       window.history.pushState(null, '', url.pathname + url.search)
     }
@@ -163,9 +170,13 @@ export default function Shell() {
   }, [])
 
   useEffect(() => {
-    const onPopState = () => setLocationPath(location.pathname + location.search)
+    const onPopState = () => setLocationPath(readRoute())
     window.addEventListener('popstate', onPopState)
-    return () => window.removeEventListener('popstate', onPopState)
+    window.addEventListener('hashchange', onPopState)
+    return () => {
+      window.removeEventListener('popstate', onPopState)
+      window.removeEventListener('hashchange', onPopState)
+    }
   }, [])
 
   const refreshRoles = useCallback(() => {
@@ -230,9 +241,9 @@ export default function Shell() {
   }
 
   const moduleUrls = {
-    protocol: import.meta.env.VITE_PROTOCOL_MODULE_URL || '/modules/protocol/index.js',
-    board: import.meta.env.VITE_BOARD_MODULE_URL || '/modules/board/index.js',
-    followup: import.meta.env.VITE_FOLLOWUP_MODULE_URL || '/modules/followup/index.js',
+    protocol: import.meta.env.VITE_PROTOCOL_MODULE_URL || (sandbox ? `${CDN}/meetings-protocol/f4-v1/index.js` : '/modules/protocol/index.js'),
+    board: sandbox ? boardModuleUrl(boardVersion, RELEASE_VERSION) : import.meta.env.VITE_BOARD_MODULE_URL || '/modules/board/index.js',
+    followup: import.meta.env.VITE_FOLLOWUP_MODULE_URL || (sandbox ? `${CDN}/meetings-followup/f4-v1/index.js` : '/modules/followup/index.js'),
   }
 
   return (
@@ -242,7 +253,7 @@ export default function Shell() {
         <div className="rs-brand-row">
           <a
             className="rs-brand"
-            href="/protocols"
+            href={routeHref('/meetings')}
             onClick={(e) => onNavClick(e, '/protocols')}
           >
             <span className="rs-logo" aria-hidden="true">
@@ -277,7 +288,7 @@ export default function Shell() {
               <a
                 key={item.key}
                 ref={active ? activeNavRef : undefined}
-                href={item.href}
+                href={routeHref(item.href)}
                 className={`rs-nav-item${active ? ' rs-nav-on' : ''}`}
                 aria-label={item.label}
                 aria-current={active ? 'page' : undefined}
@@ -296,11 +307,12 @@ export default function Shell() {
             type="button"
             className="rs-seed-side"
             disabled={seeding}
+            hidden={sandbox}
             onClick={() => void handleSeedDemo()}
           >
             {seeding ? 'Загружаем…' : '+ Демо-встречи из ТЗ'}
           </button>
-          <span>PostgreSQL · GigaChat-Max</span>
+          <span>{sandbox ? `Локальная песочница · ${RELEASE_VERSION}` : 'PostgreSQL · GigaChat-Max'}</span>
         </div>
       </aside>
 
@@ -328,8 +340,19 @@ export default function Shell() {
         </header>
 
         <main className="rs-main">
-          {parsed.section === 'meetings' && <MeetingImportScreen shared meetingId={parsed.meetingId} />}
-          {parsed.section === 'protocol' && (
+          {sandbox && <aside className="rs-card" aria-label="Режим песочницы">
+            <strong>BroJS · локальная песочница · оболочка {RELEASE_VERSION} · доска {boardVersion}</strong>
+            <p>Используйте только синтетические данные: этот origin общий для приложений курса. Импорт и повестка хранятся в IndexedDB этого браузера, отдельно от серверных данных.</p>
+            <a href={SERVER_WORKSPACE} target="_blank" rel="noreferrer">Открыть защищённое серверное пространство</a>
+          </aside>}
+          {parsed.section === 'meetings' && <MeetingImportScreen shared={!sandbox} meetingId={parsed.meetingId} navigate={navigate} />}
+          {parsed.section === 'protocol' && sandbox && <section className="rs-card">
+            <h1>Протокол встречи</h1><p>Разбор, публикация поручений и GigaChat работают в защищённом серверном пространстве.</p>
+            <a href={SERVER_WORKSPACE + '/protocols'} target="_blank" rel="noreferrer">Открыть серверный протокол</a>
+            <p>В песочнице можно импортировать синтетическую расшифровку и открыть её исходные реплики.</p>
+            <button type="button" className="rs-btn" onClick={() => navigate('/meetings')}>Импортировать встречу</button>
+          </section>}
+          {parsed.section === 'protocol' && !sandbox && (
             <RemoteSlot
               url={moduleUrls.protocol}
               title="Протокол встречи"
