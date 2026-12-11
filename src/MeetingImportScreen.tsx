@@ -114,7 +114,10 @@ function SavedMeetingView({ meeting: initial }: { meeting: SavedMeeting }) {
     setError('')
     setProtocol(undefined)
     try {
-      const { title, meetingDate, timeZone, transcript, id } = meeting
+      const { title, meetingDate, timeZone, transcript: previous, id } = meeting
+      const transcript = previous.sourceKind === 'glossa-json' ? previous : {
+        ...parseText(previous.original, { participants }), sourceKind: previous.sourceKind,
+      }
       const input = { title, meetingDate, timeZone, participants, transcript }
       setMeeting(await saveMeeting(input, crypto.randomUUID(), id))
     } catch (issue) { setError(message(issue)) }
