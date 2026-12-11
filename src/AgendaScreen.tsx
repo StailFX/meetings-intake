@@ -381,7 +381,7 @@ function NewAgenda() {
 export default function AgendaScreen({ id }: { id?: string }) {
   return (
     <Layout>
-      {id === 'new' ? <NewAgenda /> : id ? <OpenAgenda id={id} /> : <AgendaList />}
+      {id === 'new' ? <NewAgenda /> : id ? <OpenAgenda key={id} id={id} /> : <AgendaList />}
     </Layout>
   )
 }

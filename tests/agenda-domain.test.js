@@ -45,3 +45,16 @@ test('duplicate sources and invalid durations are rejected; manual agendas are a
   expect(model.validationError({ ...agenda, items: [{ ...items[0], minutes: '0' }] })).toMatch(/больше нуля/)
   expect(model.moveTopic(items, 'i1', -1)).toBe(items)
 })
+
+test('agenda validation rejects impossible or non-canonical calendar dates', () => {
+  for (const date of ['2026-02-29', '2026-04-31', '2026-13-01', '2026-1-01', '0000-01-01']) {
+    expect(model.validationError({ ...agenda, date })).toMatch(/дат/)
+  }
+  expect(model.validationError({ ...agenda, date: '2028-02-29' })).toBe('')
+})
+
+test('unknown task states are not treated as actionable agenda sources', () => {
+  const unavailable = { ...board.tasks[0], id: 'unknown', status: 'cancelled' }
+  const sources = model.listAgendaSources({ ...board, tasks: [unavailable, ...board.tasks] })
+  expect(Array.from(sources, (source) => source.ref.id)).not.toContain('unknown')
+})

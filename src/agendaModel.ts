@@ -57,7 +57,7 @@ export function listAgendaSources(board: Board): AgendaSource[] {
       meeting: meetingNames.get(question.meetingId) ?? '',
       lead: '',
     })),
-    ...board.tasks.filter((task) => task.status !== 'done').map((task) => ({
+    ...board.tasks.filter((task) => task.status === 'todo' || task.status === 'in_progress').map((task) => ({
       ref: { kind: 'task' as const, id: task.id, meetingId: task.meetingId },
       title: task.title,
       meeting: meetingNames.get(task.meetingId) ?? '',
@@ -81,8 +81,14 @@ export function formatDate(date: string) {
   return date ? date.split('-').reverse().join('.') : 'Дата не указана'
 }
 
+function isCalendarDate(value: string) {
+  if (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(`${value}T00:00:00Z`)
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
 export function validationError(agenda: Agenda) {
-  if (!agenda.title.trim() || !agenda.date || !isPositiveMinutes(agenda.budgetMinutes)) {
+  if (!agenda.title.trim() || !isCalendarDate(agenda.date) || !isPositiveMinutes(agenda.budgetMinutes)) {
     return 'Укажи название, дату и положительный бюджет в минутах.'
   }
   if (agenda.items.some((item) => !item.title.trim() || !isPositiveMinutes(item.minutes))) {
