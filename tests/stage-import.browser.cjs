@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+// Creates one synthetic meeting, a published task and a linked agenda on the selected stage.
+const assert = require('node:assert/strict')
+const { randomUUID } = require('node:crypto')
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const fixture = require('../fixtures/transcript_v1_sample.json')
+
+const baseURL = process.env.REPLICA_TEST_ORIGIN || 'http://127.0.0.1:18677'
+const username = process.env.REPLICA_TEST_USERNAME
+const password = process.env.REPLICA_TEST_PASSWORD
+const suffix = randomUUID().slice(0, 8)
+const title = 'Проверка импорта ' + suffix
+const task = 'Проверить синтетическую смету ' + suffix
+const agenda = 'Контроль исходной реплики ' + suffix
+
+async function run() {
+  const browser = await chromium.launch({ channel: 'chrome' })
+  try {
+    assert.equal(Boolean(username), Boolean(password), 'Для Basic Auth нужны логин и пароль')
+    const options = { baseURL, ...(username ? { httpCredentials: { username, password, origin: new URL(baseURL).origin } } : {}) }
+    const author = await browser.newContext(options)
+    const page = await author.newPage()
+    page.setDefaultTimeout(15000)
+    await page.goto('/meetings')
+    await page.getByLabel('Название', { exact: true }).fill(title)
+    await page.getByLabel('Дата встречи').fill('2026-12-09')
+    await page.getByLabel('Участники для протокола').fill('Анна, Олег')
+    await page.getByLabel('Ввод расшифровки').selectOption('file')
+    await page.getByLabel('Файл расшифровки').setInputFiles({
+      name: 'synthetic.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture.input.glossa)),
+    })
+    await page.getByRole('button', { name: 'Предпросмотр' }).click()
+    await page.getByText('0–1.04 с', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Сохранить встречу' }).click()
+    await page.waitForURL(/\/meetings\/[\w-]+$/)
+    const meeting = new URL(page.url()).pathname
+    const firstSource = await page.getByRole('link', { name: 'Открыть реплику 1', exact: true }).getAttribute('href')
+    const revision = decodeURIComponent(firstSource.split('/').pop()).split(':')[0]
+    await page.getByRole('button', { name: 'Подготовить черновик протокола' }).click()
+    await page.getByRole('link', { name: 'Открыть протокол' }).click()
+    await page.waitForURL(/\/protocols\/[\w-]+$/)
+    const protocol = new URL(page.url()).pathname
+    const row = page.getByRole('article', { name: 'Смету к пятнице.', exact: true })
+    await row.getByLabel('Формулировка').fill(task)
+    await row.getByLabel('Исполнитель', { exact: true }).selectOption('Анна')
+    await row.getByLabel('Срок', { exact: true }).fill('2026-12-18')
+    await row.getByRole('button', { name: 'Сохранить правки' }).click()
+    const edited = page.getByRole('article', { name: task, exact: true })
+    await edited.getByRole('checkbox').check()
+    await page.getByRole('button', { name: 'Опубликовать выбранные' }).click()
+    await page.getByText('Выбранные поручения опубликованы.', { exact: true }).waitFor()
+    await edited.getByText('Исходная реплика', { exact: true }).click()
+    await edited.getByRole('button', { name: 'Открыть в транскрипте' }).click()
+    assert.equal(new URL(page.url()).pathname, firstSource)
+    await page.getByText('0:00.000–0:01.040', { exact: true }).waitFor()
+
+    await page.goto('/agendas/new')
+    await page.getByLabel('Название', { exact: true }).fill(agenda)
+    await page.getByRole('button', { name: 'Выбрать из прошлых встреч' }).click()
+    await page.getByRole('button', { name: 'Добавить: ' + task, exact: true }).click()
+    await page.getByRole('button', { name: 'Сохранить повестку' }).click()
+    await page.getByText('Повестка сохранена.', { exact: true }).waitFor()
+    const savedAgenda = new URL(page.url()).pathname
+    assert.match(savedAgenda, /^\/agendas\/[\da-f-]{36}$/)
+    await page.reload()
+    assert.equal(await page.getByLabel('Тема', { exact: true }).inputValue(), task)
+    const agendaHref = await page.getByRole('link', { name: 'Открыть исходную реплику' }).getAttribute('href')
+    const agendaSource = new URL(agendaHref, baseURL)
+    assert.equal(agendaSource.pathname, firstSource)
+    assert.equal(agendaSource.searchParams.get('revisionId'), revision)
+
+    await page.goto(meeting)
+    await page.getByRole('button', { name: 'Новая редакция расшифровки' }).click()
+    await page.getByLabel('Расшифровка', { exact: true }).fill('Новая редакция. Теперь обсуждаем договор.')
+    await page.getByRole('button', { name: 'Сохранить редакцию' }).click()
+    await page.getByText(/Редакция 2/).waitFor()
+    const newSource = await page.getByRole('link', { name: 'Открыть реплику 1', exact: true }).getAttribute('href')
+    assert.notEqual(newSource, firstSource)
+
+    const participant = await browser.newContext(options)
+    const reader = await participant.newPage()
+    reader.setDefaultTimeout(15000)
+    await reader.goto(savedAgenda)
+    assert.equal(await reader.getByLabel('Тема', { exact: true }).inputValue(), task)
+    const popup = participant.waitForEvent('page')
+    await reader.getByRole('link', { name: 'Открыть исходную реплику' }).click()
+    const source = await popup
+    await source.getByText('0:00.000–0:01.040', { exact: true }).waitFor()
+    assert.equal(new URL(source.url()).pathname, firstSource)
+    assert.equal(await source.locator('.rs-segment-active .rs-segment-text').textContent(), 'Смету к пятнице.')
+    await source.getByText('Договор?', { exact: true }).waitFor()
+    const evidence = new URL(source.url())
+    evidence.searchParams.set('quote', 'к пятнице')
+    evidence.searchParams.set('start', '6')
+    evidence.searchParams.set('end', '15')
+    await source.goto(evidence.href)
+    await source.reload()
+    assert.equal(await source.locator('.rs-segment-active mark').textContent(), 'к пятнице')
+    await reader.goto(meeting)
+    await reader.getByText('Новая редакция. Теперь обсуждаем договор.', { exact: true }).waitFor()
+    console.log(JSON.stringify({ title, task, meeting, protocol, agenda: savedAgenda, firstSource, newSource, oldEvidence: evidence.href }))
+  } finally { await browser.close() }
+}
+
+run().catch((error) => { console.error(error.message); process.exitCode = 1 })
