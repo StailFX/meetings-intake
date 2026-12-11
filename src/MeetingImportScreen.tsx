@@ -60,7 +60,7 @@ function SegmentPreview({ transcript, meetingId }: { transcript: ParsedTranscrip
   </>
 }
 
-function SavedMeetingView({ meeting: initial, access }: { meeting: SavedMeeting; access: MeetingAccess }) {
+function SavedMeetingView({ meeting: initial, access, navigate }: { meeting: SavedMeeting; access: MeetingAccess; navigate?: (path: string) => void }) {
   const [editing, setEditing] = useState(false)
   const rosterRequest = useRef<{ input: string; id: string }>()
   const [meeting, setMeeting] = useState(initial)
@@ -124,7 +124,24 @@ function SavedMeetingView({ meeting: initial, access }: { meeting: SavedMeeting;
       </form>}
       {busy && <p role="status">Подготавливаем протокол…</p>}
       {error && <p role="alert">{error}</p>}
-      {protocol && <p><a href={protocol}>Открыть протокол</a></p>}
+      {protocol && (
+        <p>
+          <a
+            href={protocol.startsWith('/') ? routeHref(protocol) : protocol}
+            onClick={
+              navigate && protocol.startsWith('/')
+                ? (event) => {
+                    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                    event.preventDefault()
+                    navigate(protocol)
+                  }
+                : undefined
+            }
+          >
+            Открыть протокол
+          </a>
+        </p>
+      )}
     </section>
     <section className="ri-card"><h2>Расшифровка</h2><button type="button" disabled={busy} onClick={() => setEditing(true)}>Новая редакция расшифровки</button><SegmentPreview key={meeting.sourceRevisionId} transcript={meeting.transcript} meetingId={meeting.id} /></section>
   </>
@@ -228,7 +245,7 @@ function MeetingIndex({ access, navigate }: { access: MeetingAccess; navigate?: 
   </>
 }
 
-function SavedRoute({ meetingId, segmentId, access }: { meetingId: string; segmentId?: string; access: MeetingAccess }) {
+function SavedRoute({ meetingId, segmentId, access, navigate }: { meetingId: string; segmentId?: string; access: MeetingAccess; navigate?: (path: string) => void }) {
   const [saved, setSaved] = useState<SavedMeeting>()
   const [error, setError] = useState('')
   useEffect(() => {
@@ -248,7 +265,7 @@ function SavedRoute({ meetingId, segmentId, access }: { meetingId: string; segme
 
   if (error) return <><a href={routeHref('/meetings')}>Все встречи</a><p role="alert">{error}</p></>
   if (!saved) return <p role="status">Загрузка встречи…</p>
-  if (!segmentId) return <SavedMeetingView meeting={saved} access={access} />
+  if (!segmentId) return <SavedMeetingView meeting={saved} access={access} navigate={navigate} />
   const segments = saved.transcript.segments
   const segment = segments.find((s) => s.id === segmentId)
   if (!segment) return <p role="alert">Реплика не найдена.</p>
@@ -271,6 +288,6 @@ function SavedRoute({ meetingId, segmentId, access }: { meetingId: string; segme
 export default function MeetingImportScreen({ meetingId, segmentId, shared = false, navigate }: ImportRoute) {
   const access = shared ? sharedMeetings : localMeetings
   return <main className="replica-import"><style>{styles}</style>
-    {meetingId ? <SavedRoute access={access} key={JSON.stringify([meetingId, segmentId, shared])} meetingId={meetingId} segmentId={segmentId} /> : <MeetingIndex access={access} navigate={navigate} />}
+    {meetingId ? <SavedRoute access={access} key={JSON.stringify([meetingId, segmentId, shared])} meetingId={meetingId} segmentId={segmentId} navigate={navigate} /> : <MeetingIndex access={access} navigate={navigate} />}
   </main>
 }

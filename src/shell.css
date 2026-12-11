@@ -36,11 +36,18 @@ html, body {
 }
 
 .rs-side {
+  align-self: stretch;
+  min-height: 100vh;
+  background: var(--rs-pine-dark);
+  color: #fff;
+}
+
+.rs-side-inner {
   position: sticky;
   top: 0;
   height: 100vh;
-  background: var(--rs-pine-dark);
-  color: #fff;
+  height: 100dvh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   padding: 26px 14px 18px;
@@ -254,6 +261,14 @@ html, body {
   border-radius: 15px;
   padding: 20px;
   min-width: 0;
+}
+
+.rs-sandbox-banner {
+  margin-bottom: 16px;
+}
+
+.rs-sandbox-banner p {
+  margin: 8px 0;
 }
 
 .rs-error {
@@ -503,7 +518,7 @@ html, body {
   .rs-shell {
     grid-template-columns: 196px minmax(0, 1fr);
   }
-  .rs-side {
+  .rs-side-inner {
     padding: 20px 10px 14px;
   }
 }
@@ -518,11 +533,18 @@ html, body {
     position: sticky;
     top: 0;
     z-index: 30;
+    min-height: 0;
     height: auto;
     width: 100%;
     max-width: 100%;
     min-width: 0;
     padding: 10px 12px;
+  }
+  .rs-side-inner {
+    position: static;
+    height: auto;
+    overflow: visible;
+    padding: 0;
     gap: 8px;
   }
   .rs-brand {
@@ -558,9 +580,12 @@ html, body {
   }
   .rs-nav-list {
     flex-direction: row;
+    max-width: 100%;
+    min-width: 0;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
+    scroll-padding-inline: 12px;
     gap: 6px;
     padding-bottom: 2px;
   }
@@ -587,6 +612,10 @@ html, body {
 @media (max-width: 600px) {
   .rs-nav-full { display: none; }
   .rs-nav-short { display: inline; }
+  .rs-nav-item {
+    padding: 8px 10px;
+    gap: 6px;
+  }
   .rs-main {
     padding: 16px 12px 36px;
   }

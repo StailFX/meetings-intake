@@ -2,14 +2,26 @@ const fs = require('node:fs')
 const path = require('node:path')
 const ts = require('typescript')
 
-function load(name, deps) {
+function load(name, deps = {}, globals = {}) {
   const code = fs.readFileSync(path.join(__dirname, '../src/' + name + '.ts'), 'utf8')
   const js = ts.transpileModule(code, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText
   const exports = {}
-  new Function('exports', 'require', 'BroadcastChannel', js)(exports, (key) => deps[key], undefined)
+  const keys = Object.keys(globals)
+  const values = keys.map((k) => globals[k])
+  new Function('exports', 'require', 'BroadcastChannel', ...keys, js)(
+    exports,
+    (key) => deps[key],
+    undefined,
+    ...values,
+  )
   return exports
+}
+
+function loadApiClient(globals = {}) {
+  const releaseRuntime = load('releaseRuntime', {}, globals)
+  return load('apiClient', { './agendaStorage': {}, './releaseRuntime': releaseRuntime }, globals)
 }
 
 const row = { id: 'm1', revision: 1, sourceRevisionId: 'r1', title: 'Пилот', meetingDate: '2026-12-12',
@@ -23,7 +35,7 @@ let api
 const oldFetch = global.fetch
 beforeEach(() => {
   global.fetch = jest.fn().mockResolvedValueOnce(Response.json({ ok: true }))
-  api = load('meetingApi', { './apiClient': load('apiClient', { './agendaStorage': {} }), './meetingStorage': {} })
+  api = load('meetingApi', { './apiClient': loadApiClient(), './meetingStorage': {} })
 })
 afterEach(() => { global.fetch = oldFetch })
 
@@ -79,8 +91,58 @@ test('public readers use shared revisions and preserve the reader contract', asy
 })
 
 test('source list associates only a protocol of the current revision', async () => {
-  const client = load('apiClient', { './agendaStorage': {} }).createApiServices(() => 'Анна')
+  const client = loadApiClient().createApiServices(() => 'Анна')
   global.fetch.mockResolvedValueOnce(Response.json({ meetings: [{ ...summary, sourceRevisionId: 'old', runId: 'old-run' }] }))
     .mockResolvedValueOnce(Response.json({meetings: [summary]}))
   expect(await client.listSourceMeetings()).toMatchObject([{ id: row.id, runId: null, publishedCount: 0 }])
+})
+
+test('BroJS cross-origin uses live VPS API, credentials include, sessionToken header, and 401 single retry', async () => {
+  const store = new Map()
+  const sessionStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  }
+  const win = { location: { origin: 'https://ift-1.brojs.ru', hostname: 'ift-1.brojs.ru' } }
+  global.fetch = jest.fn()
+    .mockResolvedValueOnce(Response.json({ ok: true, sessionToken: 'tok-1' }))
+    .mockResolvedValueOnce(Response.json({ detail: 'Сессия истекла' }, { status: 401 }))
+    .mockResolvedValueOnce(Response.json({ ok: true, sessionToken: 'tok-2' }))
+    .mockResolvedValueOnce(Response.json({ meetings: [summary] }))
+
+  const clientMod = loadApiClient({ window: win, sessionStorage })
+  const meetingApi = load('meetingApi', { './apiClient': clientMod, './meetingStorage': {} }, { window: win, sessionStorage })
+
+  expect(await meetingApi.sharedMeetings.list()).toEqual([summary])
+  expect(store.get('replica.session.token.v1')).toBe('tok-2')
+  expect(global.fetch.mock.calls.map(([url]) => url)).toEqual([
+    'https://replica.readmepls.ru/api/session',
+    'https://replica.readmepls.ru/api/meetings',
+    'https://replica.readmepls.ru/api/session',
+    'https://replica.readmepls.ru/api/meetings',
+  ])
+  expect(global.fetch.mock.calls[0][1].credentials).toBe('include')
+  expect(global.fetch.mock.calls[1][1].credentials).toBe('include')
+  expect(global.fetch.mock.calls[1][1].headers).toEqual({ 'X-Replica-Session': 'tok-1' })
+  expect(global.fetch.mock.calls[3][1].headers).toEqual({ 'X-Replica-Session': 'tok-2' })
+})
+
+test('401 retry happens at most once and falls back to memory token when sessionStorage throws', async () => {
+  const sessionStorage = {
+    getItem: () => { throw new Error('blocked') },
+    setItem: () => { throw new Error('blocked') },
+    removeItem: () => { throw new Error('blocked') },
+  }
+  global.fetch = jest.fn()
+    .mockResolvedValueOnce(Response.json({ ok: true, sessionToken: 'mem-1' }))
+    .mockResolvedValueOnce(Response.json({ detail: 'Unauthorized' }, { status: 401 }))
+    .mockResolvedValueOnce(Response.json({ ok: true, sessionToken: 'mem-2' }))
+    .mockResolvedValueOnce(Response.json({ detail: 'Still unauthorized' }, { status: 401 }))
+
+  const clientMod = loadApiClient({ sessionStorage })
+  await expect(clientMod.apiJson('/runs')).rejects.toThrow('Still unauthorized')
+  expect(global.fetch).toHaveBeenCalledTimes(4)
+  expect(global.fetch.mock.calls[1][1].headers).toEqual({ 'X-Replica-Session': 'mem-1' })
+  expect(global.fetch.mock.calls[3][1].headers).toEqual({ 'X-Replica-Session': 'mem-2' })
 })

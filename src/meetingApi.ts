@@ -33,22 +33,27 @@ function checkedMeeting(data: unknown, id?: string, revision?: string): SavedMee
   return data as SavedMeeting
 }
 
-export const sharedMeetings: MeetingAccess = {
-  async list() {
-    const data = await apiJson<unknown>('/meetings')
-    if (!isRecord(data) || !Array.isArray(data.meetings) || !data.meetings.every(isSummary)) {
-      throw new Error('Сервер вернул некорректный список встреч.')
-    }
-    return data.meetings
-  },
-  async get(id, revision) {
-    const query = revision ? '?' + new URLSearchParams({ sourceRevisionId: revision }) : ''
-    return checkedMeeting(await apiJson('/meetings/' + encodeURIComponent(id) + query), id, revision)
-  },
-  async save(input, requestId, meetingId, expectedRevision) {
-    return checkedMeeting(await apiJson('/meetings', { ...input, requestId, meetingId, expectedRevision }), meetingId)
-  },
+export function createSharedMeetings(apiBaseUrl?: string): MeetingAccess {
+  const options = apiBaseUrl ? { apiBaseUrl } : undefined
+  return {
+    async list() {
+      const data = await apiJson<unknown>('/meetings', undefined, options)
+      if (!isRecord(data) || !Array.isArray(data.meetings) || !data.meetings.every(isSummary)) {
+        throw new Error('Сервер вернул некорректный список встреч.')
+      }
+      return data.meetings
+    },
+    async get(id, revision) {
+      const query = revision ? '?' + new URLSearchParams({ sourceRevisionId: revision }) : ''
+      return checkedMeeting(await apiJson('/meetings/' + encodeURIComponent(id) + query, undefined, options), id, revision)
+    },
+    async save(input, requestId, meetingId, expectedRevision) {
+      return checkedMeeting(await apiJson('/meetings', { ...input, requestId, meetingId, expectedRevision }, options), meetingId)
+    },
+  }
 }
+
+export const sharedMeetings: MeetingAccess = createSharedMeetings()
 
 export const localMeetings: MeetingAccess = {
   async list() {
@@ -59,7 +64,13 @@ export const localMeetings: MeetingAccess = {
   save: local.saveMeeting,
 }
 
-export async function protocolHref(meeting: SavedMeeting, mode: 'manual' | 'live', shared: boolean, standaloneUrl?: string) {
+export async function protocolHref(
+  meeting: SavedMeeting,
+  mode: 'manual' | 'live',
+  shared: boolean,
+  standaloneUrl?: string,
+  apiBaseUrl?: string,
+) {
   const segments = meeting.transcript.segments
   const transcript = segments.map((segment) => segment.rawText).join('\n')
   if (segments.length > 500 || segments.some((segment) => Array.from(segment.rawText).length > 3000)
@@ -69,12 +80,16 @@ export async function protocolHref(meeting: SavedMeeting, mode: 'manual' | 'live
   if (meeting.participants.length > 100 || meeting.participants.some((name) => Array.from(name).length > 150)) {
     throw new Error('Протокол принимает до 100 участников с именами длиной до 150 символов.')
   }
-  const body = await apiJson<unknown>('/runs', {
-    requestId: `import:${meeting.sourceRevisionId}:${mode}`, mode, transcript,
-    meetingTitle: meeting.title, meetingDate: meeting.meetingDate,
-    timeZone: meeting.timeZone, participants: meeting.participants,
-    ...(shared ? { meetingId: meeting.id, sourceRevisionId: meeting.sourceRevisionId } : {}),
-  })
+  const body = await apiJson<unknown>(
+    '/runs',
+    {
+      requestId: `import:${meeting.sourceRevisionId}:${mode}`, mode, transcript,
+      meetingTitle: meeting.title, meetingDate: meeting.meetingDate,
+      timeZone: meeting.timeZone, participants: meeting.participants,
+      ...(shared ? { meetingId: meeting.id, sourceRevisionId: meeting.sourceRevisionId } : {}),
+    },
+    apiBaseUrl ? { apiBaseUrl } : undefined,
+  )
   if (!isRecord(body) || typeof body.runId !== 'string' || !body.runId) throw new Error('Сервер не вернул идентификатор протокола.')
   if (shared) return '/protocols/' + encodeURIComponent(body.runId)
   const url = new URL(standaloneUrl || '/', location.origin)

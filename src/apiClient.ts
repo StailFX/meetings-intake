@@ -1,5 +1,6 @@
 import { AgendaConflict } from './agendaStorage'
 import type { Agenda } from './agendaModel'
+import { resolveApiBaseUrl } from './releaseRuntime'
 
 export type MeetingSummary = {
   sourceRevisionId?: string
@@ -97,14 +98,84 @@ export function subscribeEntity(entity: SyncEntity, fn: () => void) {
   }
 }
 
-let sessionPromise: Promise<void> | null = null
+export const SESSION_TOKEN_KEY = 'replica.session.token.v1'
 
-export function ensureSession(): Promise<void> {
+let sessionPromise: Promise<void> | null = null
+let sessionBase: string | null = null
+let memorySessionToken: string | null = null
+
+function normalizeApiBase(apiBaseUrl?: string): string {
+  const base = (apiBaseUrl ?? resolveApiBaseUrl()).trim()
+  return base.replace(/\/+$/, '') || '/api'
+}
+
+function isCrossOriginBase(baseUrl: string): boolean {
+  if (!/^https?:\/\//i.test(baseUrl)) return false
+  if (typeof window === 'undefined' || !window.location?.origin) return true
+  try {
+    return new URL(baseUrl).origin !== window.location.origin
+  } catch {
+    return true
+  }
+}
+
+export function readSessionToken(): string | null {
+  if (memorySessionToken) return memorySessionToken
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const stored = sessionStorage.getItem(SESSION_TOKEN_KEY)
+      if (stored) {
+        memorySessionToken = stored
+        return stored
+      }
+    }
+  } catch {
+    /* ignore storage restrictions */
+  }
+  return null
+}
+
+function writeSessionToken(token: string | null) {
+  memorySessionToken = token
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      if (token) sessionStorage.setItem(SESSION_TOKEN_KEY, token)
+      else sessionStorage.removeItem(SESSION_TOKEN_KEY)
+    }
+  } catch {
+    /* ignore storage restrictions */
+  }
+}
+
+export function clearSession() {
+  sessionPromise = null
+  sessionBase = null
+  writeSessionToken(null)
+}
+
+export function ensureSession(apiBaseUrl?: string): Promise<void> {
+  const base = normalizeApiBase(apiBaseUrl)
+  if (sessionPromise && sessionBase !== base) {
+    sessionPromise = null
+  }
   if (!sessionPromise) {
-    sessionPromise = fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' })
+    sessionBase = base
+    const crossOrigin = isCrossOriginBase(base)
+    const token = readSessionToken()
+    const init: RequestInit = {
+      credentials: crossOrigin ? 'include' : 'same-origin',
+      cache: 'no-store',
+    }
+    if (token) {
+      init.headers = { 'X-Replica-Session': token }
+    }
+    sessionPromise = fetch(`${base}/session`, init)
       .then(async (res) => {
-        await res.text().catch(() => '')
+        const data = (await res.json().catch(() => null)) as { sessionToken?: unknown } | null
         if (!res.ok) throw new Error('Не удалось открыть сессию.')
+        if (typeof data?.sessionToken === 'string' && data.sessionToken.trim()) {
+          writeSessionToken(data.sessionToken.trim())
+        }
       })
       .catch((err) => {
         sessionPromise = null
@@ -114,15 +185,41 @@ export function ensureSession(): Promise<void> {
   return sessionPromise
 }
 
-export async function apiJson<T>(path: string, body?: object): Promise<T> {
-  await ensureSession()
-  const init: RequestInit = { credentials: 'same-origin', cache: 'no-store' }
-  if (body !== undefined) {
-    init.method = 'POST'
-    init.headers = { 'Content-Type': 'application/json' }
-    init.body = JSON.stringify(body)
+export async function apiJson<T>(
+  path: string,
+  body?: object,
+  options?: { apiBaseUrl?: string },
+): Promise<T> {
+  const base = normalizeApiBase(options?.apiBaseUrl)
+  const crossOrigin = isCrossOriginBase(base)
+
+  const perform = async (): Promise<Response> => {
+    await ensureSession(base)
+    const headers: Record<string, string> = {}
+    const token = readSessionToken()
+    if (token) headers['X-Replica-Session'] = token
+    const init: RequestInit = {
+      credentials: crossOrigin ? 'include' : 'same-origin',
+      cache: 'no-store',
+    }
+    if (body !== undefined) {
+      init.method = 'POST'
+      headers['Content-Type'] = 'application/json'
+      init.body = JSON.stringify(body)
+    }
+    if (Object.keys(headers).length) {
+      init.headers = headers
+    }
+    return fetch(base + path, init)
   }
-  const response = await fetch('/api' + path, init)
+
+  let response = await perform()
+  if (response.status === 401) {
+    await response.text().catch(() => '')
+    clearSession()
+    response = await perform()
+  }
+
   const payload = await response.json().catch(() => null)
   if (!response.ok || payload === null) {
     const detail = typeof payload?.detail === 'string' ? payload.detail : `Ошибка запроса (${response.status}).`
@@ -138,18 +235,21 @@ export const newRequestId = () =>
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`
 
-export function createApiServices(getActor: () => string) {
+export function createApiServices(getActor: () => string, apiBaseUrl?: string) {
+  const request = <T,>(path: string, body?: object) =>
+    apiBaseUrl ? apiJson<T>(path, body, { apiBaseUrl }) : apiJson<T>(path, body)
+
   return {
     async listMeetings(): Promise<MeetingSummary[]> {
-      const data = await apiJson<{ meetings: MeetingSummary[] }>('/runs')
+      const data = await request<{ meetings: MeetingSummary[] }>('/runs')
       return data.meetings
     },
     async listSourceMeetings(): Promise<SourceListItem[]> {
       type ImportedSummary = Pick<MeetingSummary, 'id' | 'title' | 'meetingDate' | 'segmentCount'> &
         { sourceRevisionId: string } & Partial<Pick<MeetingSummary, 'timeZone' | 'participants'>>
       const [runs, imports] = await Promise.all([
-        apiJson<{ meetings: MeetingSummary[] }>('/runs'),
-        apiJson<{ meetings: ImportedSummary[] }>('/meetings'),
+        request<{ meetings: MeetingSummary[] }>('/runs'),
+        request<{ meetings: ImportedSummary[] }>('/meetings'),
       ])
       const byId = new Map<string, SourceListItem>()
       for (const run of runs.meetings) {
@@ -165,7 +265,7 @@ export function createApiServices(getActor: () => string) {
       return [...byId.values()].sort((a, b) => b.meetingDate.localeCompare(a.meetingDate))
     },
     async listTasks(filters?: { meetingId?: string; assignee?: string }): Promise<TaskItem[]> {
-      const data = await apiJson<{ tasks: TaskItem[] }>('/tasks')
+      const data = await request<{ tasks: TaskItem[] }>('/tasks')
       return data.tasks.filter(
         (task) =>
           (!filters?.meetingId || task.meetingId === filters.meetingId) &&
@@ -174,7 +274,7 @@ export function createApiServices(getActor: () => string) {
     },
     async getTask(taskId: string): Promise<TaskItem | null> {
       try {
-        return await apiJson<TaskItem>('/tasks/' + encodeURIComponent(taskId))
+        return await request<TaskItem>('/tasks/' + encodeURIComponent(taskId))
       } catch (error) {
         if ((error as { status?: number })?.status === 404) return null
         throw error
@@ -186,7 +286,7 @@ export function createApiServices(getActor: () => string) {
       requestId: string
       patch: { assignmentState?: 'accepted' | 'rejected'; status?: 'todo' | 'in_progress' | 'done' }
     }): Promise<TaskItem> {
-      const updated = await apiJson<TaskItem>('/tasks/' + encodeURIComponent(command.taskId), {
+      const updated = await request<TaskItem>('/tasks/' + encodeURIComponent(command.taskId), {
         requestId: command.requestId,
         expectedRevision: command.expectedRevision,
         actor: getActor(),
@@ -196,7 +296,7 @@ export function createApiServices(getActor: () => string) {
       return updated
     },
     async listQuestions(): Promise<QuestionItem[]> {
-      const data = await apiJson<{ questions: QuestionItem[] }>('/questions')
+      const data = await request<{ questions: QuestionItem[] }>('/questions')
       return data.questions
     },
     async setQuestionStatus(command: {
@@ -205,7 +305,7 @@ export function createApiServices(getActor: () => string) {
       requestId: string
       status: 'open' | 'closed'
     }): Promise<QuestionItem> {
-      const updated = await apiJson<QuestionItem>(
+      const updated = await request<QuestionItem>(
         '/questions/' + encodeURIComponent(command.questionId),
         {
           requestId: command.requestId,
@@ -219,15 +319,15 @@ export function createApiServices(getActor: () => string) {
     async getSource(meetingId: string, segmentId?: string | null): Promise<SourcePayload> {
       const base = '/sources/' + encodeURIComponent(meetingId)
       const path = segmentId ? `${base}/segments/${encodeURIComponent(segmentId)}` : base
-      return apiJson<SourcePayload>(path)
+      return request<SourcePayload>(path)
     },
     async listAgendas(): Promise<Agenda[]> {
-      const data = await apiJson<{ agendas: Agenda[] }>('/agendas')
+      const data = await request<{ agendas: Agenda[] }>('/agendas')
       return data.agendas
     },
     async getAgenda(id: string): Promise<Agenda | undefined> {
       try {
-        return await apiJson<Agenda>('/agendas/' + encodeURIComponent(id))
+        return await request<Agenda>('/agendas/' + encodeURIComponent(id))
       } catch (error) {
         if ((error as { status?: number })?.status === 404) return undefined
         throw error
@@ -235,7 +335,7 @@ export function createApiServices(getActor: () => string) {
     },
     async saveAgenda(draft: Agenda, expectedRevision: number): Promise<Agenda> {
       try {
-        const saved = await apiJson<Agenda>('/agendas', {
+        const saved = await request<Agenda>('/agendas', {
           requestId: newRequestId(),
           expectedRevision,
           id: draft.id,
@@ -255,7 +355,7 @@ export function createApiServices(getActor: () => string) {
       }
     },
     async seedDemo(): Promise<void> {
-      await apiJson('/demo/seed', {})
+      await request('/demo/seed', {})
       notifyEntity('run')
       notifyEntity('task')
       notifyEntity('question')

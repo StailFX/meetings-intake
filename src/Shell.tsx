@@ -6,7 +6,23 @@ import { RemoteSlot } from './RemoteSlot'
 import { SourcesScreen } from './SourcesScreen'
 import shellStyles from './shell.css?inline'
 import { createSandboxServices } from './sandboxServices'
-import { sandbox, boardVersion, boardModuleUrl, CDN, RELEASE_VERSION, DEFAULT_BOARD_VERSION, SERVER_WORKSPACE, readRoute, routeHref } from './releaseRuntime'
+import {
+  sandbox,
+  brojsHost,
+  boardVersion,
+  protocolVersion,
+  followupVersion,
+  boardModuleUrl,
+  remoteModuleUrl,
+  RELEASE_VERSION,
+  DEFAULT_BOARD_VERSION,
+  DEFAULT_REMOTE_VERSION,
+  SERVER_WORKSPACE,
+  readRoute,
+  routeHref,
+  resolveApiBaseUrl,
+  useHashRouting,
+} from './releaseRuntime'
 
 type SectionKey = 'meetings' | 'protocol' | 'board' | 'followup' | 'agenda' | 'sources'
 
@@ -148,7 +164,13 @@ export default function Shell() {
   const actorRef = useRef(actor)
   actorRef.current = actor
 
-  const services = useMemo(() => sandbox ? createSandboxServices() : createApiServices(() => actorRef.current), [])
+  const apiBaseUrl = resolveApiBaseUrl()
+  const hashMode = useHashRouting()
+  const useCdnRemotes = brojsHost || sandbox
+  const services = useMemo(
+    () => (sandbox ? createSandboxServices() : createApiServices(() => actorRef.current, apiBaseUrl)),
+    [apiBaseUrl],
+  )
 
   const showToast = useCallback((text: string) => {
     setToast(text)
@@ -157,9 +179,10 @@ export default function Shell() {
 
   const navigate = useCallback((nextPath: string) => {
     const url = new URL(nextPath, window.location.origin)
-    if (sandbox) {
+    if (hashMode) {
       window.history.pushState(null, '', routeHref(url.pathname + url.search))
       setLocationPath(url.pathname + url.search)
+      window.scrollTo({ top: 0, behavior: 'auto' })
       return
     }
     if (url.pathname + url.search !== window.location.pathname + window.location.search) {
@@ -167,7 +190,7 @@ export default function Shell() {
     }
     setLocationPath(url.pathname + url.search)
     window.scrollTo({ top: 0, behavior: 'auto' })
-  }, [])
+  }, [hashMode])
 
   useEffect(() => {
     const onPopState = () => setLocationPath(readRoute())
@@ -240,79 +263,88 @@ export default function Shell() {
     navigate(href)
   }
 
+  const brandHome = '/meetings'
   const moduleUrls = {
-    protocol: import.meta.env.VITE_PROTOCOL_MODULE_URL || (sandbox ? `${CDN}/meetings-protocol/f4-v1/index.js` : '/modules/protocol/index.js'),
-    board: sandbox ? boardModuleUrl(boardVersion, DEFAULT_BOARD_VERSION) : import.meta.env.VITE_BOARD_MODULE_URL || '/modules/board/index.js',
-    followup: import.meta.env.VITE_FOLLOWUP_MODULE_URL || (sandbox ? `${CDN}/meetings-followup/f4-v1/index.js` : '/modules/followup/index.js'),
+    protocol: useCdnRemotes
+      ? remoteModuleUrl('protocol', protocolVersion, DEFAULT_REMOTE_VERSION)
+      : import.meta.env.VITE_PROTOCOL_MODULE_URL || '/modules/protocol/index.js',
+    board: useCdnRemotes
+      ? boardModuleUrl(boardVersion, DEFAULT_BOARD_VERSION)
+      : import.meta.env.VITE_BOARD_MODULE_URL || '/modules/board/index.js',
+    followup: useCdnRemotes
+      ? remoteModuleUrl('followup', followupVersion, DEFAULT_REMOTE_VERSION)
+      : import.meta.env.VITE_FOLLOWUP_MODULE_URL || '/modules/followup/index.js',
   }
 
   return (
     <div className="rs-shell">
       <style>{shellStyles}</style>
       <aside className="rs-side" aria-label="Навигация Реплики">
-        <div className="rs-brand-row">
-          <a
-            className="rs-brand"
-            href={routeHref('/meetings')}
-            onClick={(e) => onNavClick(e, '/protocols')}
-          >
-            <span className="rs-logo" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-              <i />
-            </span>
-            Реплика
-          </a>
-          <label className="rs-mobile-role">
-            <span>Роль</span>
-            <select
-              aria-label="Участник (мобильный)"
-              value={actor}
-              onChange={(e) => changeActor(e.target.value)}
+        <div className="rs-side-inner">
+          <div className="rs-brand-row">
+            <a
+              className="rs-brand"
+              href={routeHref(brandHome)}
+              onClick={(e) => onNavClick(e, brandHome)}
             >
-              {roles.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        <div className="rs-space">Рабочее пространство</div>
-        <nav className="rs-nav-list" aria-label="Разделы">
-          {NAV_ITEMS.map((item) => {
-            const active = parsed.section === item.key
-            return (
-              <a
-                key={item.key}
-                ref={active ? activeNavRef : undefined}
-                href={routeHref(item.href)}
-                className={`rs-nav-item${active ? ' rs-nav-on' : ''}`}
-                aria-label={item.label}
-                aria-current={active ? 'page' : undefined}
-                onClick={(e) => onNavClick(e, item.href)}
+              <span className="rs-logo" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
+              Реплика
+            </a>
+            <label className="rs-mobile-role">
+              <span>Роль</span>
+              <select
+                aria-label="Участник (мобильный)"
+                value={actor}
+                onChange={(e) => changeActor(e.target.value)}
               >
-                <NavIcon path={item.icon} />
-                <span className="rs-nav-full">{item.label}</span>
-                <span className="rs-nav-short" aria-hidden="true">{item.shortLabel}</span>
-              </a>
-            )
-          })}
-        </nav>
+                {roles.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
 
-        <div className="rs-side-foot">
-          <button
-            type="button"
-            className="rs-seed-side"
-            disabled={seeding}
-            hidden={sandbox}
-            onClick={() => void handleSeedDemo()}
-          >
-            {seeding ? 'Загружаем…' : '+ Демо-встречи из ТЗ'}
-          </button>
-          <span>{sandbox ? `Локальная песочница · ${RELEASE_VERSION}` : 'PostgreSQL · GigaChat-Max'}</span>
+          <div className="rs-space">Рабочее пространство</div>
+          <nav className="rs-nav-list" aria-label="Разделы">
+            {NAV_ITEMS.map((item) => {
+              const active = parsed.section === item.key
+              return (
+                <a
+                  key={item.key}
+                  ref={active ? activeNavRef : undefined}
+                  href={routeHref(item.href)}
+                  className={`rs-nav-item${active ? ' rs-nav-on' : ''}`}
+                  aria-label={item.label}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={(e) => onNavClick(e, item.href)}
+                >
+                  <NavIcon path={item.icon} />
+                  <span className="rs-nav-full">{item.label}</span>
+                  <span className="rs-nav-short" aria-hidden="true">{item.shortLabel}</span>
+                </a>
+              )
+            })}
+          </nav>
+
+          <div className="rs-side-foot">
+            <button
+              type="button"
+              className="rs-seed-side"
+              disabled={seeding}
+              hidden={sandbox}
+              onClick={() => void handleSeedDemo()}
+            >
+              {seeding ? 'Загружаем…' : '+ Демо-встречи из ТЗ'}
+            </button>
+            <span>{sandbox ? `Локальная песочница · ${RELEASE_VERSION}` : 'PostgreSQL · GigaChat-Max'}</span>
+          </div>
         </div>
       </aside>
 
@@ -340,7 +372,7 @@ export default function Shell() {
         </header>
 
         <main className="rs-main">
-          {sandbox && <aside className="rs-card" aria-label="Режим песочницы">
+          {sandbox && <aside className="rs-card rs-sandbox-banner" aria-label="Режим песочницы">
             <strong>BroJS · локальная песочница · оболочка {RELEASE_VERSION} · доска {boardVersion}</strong>
             <p>Используйте только синтетические данные: этот origin общий для приложений курса. Импорт и повестка хранятся в IndexedDB этого браузера, отдельно от серверных данных.</p>
             <a href={SERVER_WORKSPACE} target="_blank" rel="noreferrer">Открыть защищённое серверное пространство</a>
@@ -358,8 +390,10 @@ export default function Shell() {
               title="Протокол встречи"
               mountKey={`protocol:${parsed.route}`}
               context={{
-                basePath: sandbox ? routeHref('') : '/',
+                basePath: hashMode ? routeHref('') : '/',
                 route: parsed.route,
+                apiBaseUrl,
+                sandbox: Boolean(sandbox),
                 embedded: true,
                 navigate,
                 onChanged: services.notify,
@@ -374,9 +408,11 @@ export default function Shell() {
               title="Доска поручений"
               mountKey={`board:${parsed.route}:${actor}`}
               context={{
-                basePath: sandbox ? routeHref('') : '/',
+                basePath: hashMode ? routeHref('') : '/',
                 route: parsed.route,
                 actor,
+                apiBaseUrl,
+                sandbox: Boolean(sandbox),
                 embedded: true,
                 navigate,
                 services,
@@ -390,7 +426,9 @@ export default function Shell() {
               title="Сводка"
               mountKey="followup"
               context={{
-                basePath: sandbox ? routeHref('') : '/',
+                basePath: hashMode ? routeHref('') : '/',
+                apiBaseUrl,
+                sandbox: Boolean(sandbox),
                 embedded: true,
                 navigate,
                 services,
