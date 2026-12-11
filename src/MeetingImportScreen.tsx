@@ -1,11 +1,12 @@
 /// <reference types="vite/client" />
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { getMeeting, getSegment, listMeetings, saveMeeting, type SavedMeeting } from './meetingStorage'
+import type { SavedMeeting } from './meetingStorage'
+import { sharedMeetings, localMeetings, protocolHref, type MeetingAccess, type MeetingSummary } from './meetingApi'
 import { parseText, readTranscriptFile, type ParsedTranscript } from './transcriptImport'
 import styles from './meetingImport.css?inline'
 
-type ImportRoute = { meetingId?: string; segmentId?: string }
+type ImportRoute = { meetingId?: string; segmentId?: string; shared?: boolean }
 type Field = 'title' | 'meetingDate' | 'timeZone' | 'transcript'
 type Errors = Partial<Record<Field, string>>
 
@@ -30,12 +31,12 @@ function today() {
   return `${part('year')}-${part('month')}-${part('day')}`
 }
 
-function MeetingList({ meetings }: { meetings: SavedMeeting[] | null }) {
+function MeetingList({ meetings }: { meetings: MeetingSummary[] | null }) {
   if (!meetings) return <p role="status">Загрузка встреч…</p>
   if (!meetings.length) return <p>Пока нет сохранённых встреч.</p>
   return <ul className="ri-list">{meetings.map((meeting) => (
     <li key={meeting.id}><a href={meetingHref(meeting.id)}>{meeting.title}</a>
-      <span>{meeting.meetingDate} · {meeting.transcript.segments.length} репл.</span></li>
+      <span>{meeting.meetingDate} · {meeting.segmentCount} репл.</span></li>
   ))}</ul>
 }
 
@@ -58,38 +59,9 @@ function SegmentPreview({ transcript, meetingId }: { transcript: ParsedTranscrip
   </>
 }
 
-async function openProtocol(meeting: SavedMeeting, mode: 'manual' | 'live') {
-  const transcript = meeting.transcript.segments.map((segment) => segment.rawText).join('\n')
-  const lines = transcript.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/u).map((line) => line.trim()).filter(Boolean)
-  if (lines.length > 500 || lines.some((line) => Array.from(line).length > 3_000)
-    || Array.from(transcript).length > 60_000) {
-    throw new Error('Для черновика протокола нужно не более 500 реплик, 3000 символов в реплике и 60 000 символов всего.')
-  }
-  if (meeting.participants.length > 100 || meeting.participants.some((name) => Array.from(name).length > 150)) {
-    throw new Error('Протокол принимает до 100 участников с именами длиной до 150 символов.')
-  }
-  const session = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' })
-  if (!session.ok) throw new Error('Не удалось открыть сессию протокола.')
-  const response = await fetch('/api/runs', {
-    method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      requestId: `import:${meeting.sourceRevisionId}:${mode}`, mode, transcript,
-      meetingTitle: meeting.title, meetingDate: meeting.meetingDate,
-      timeZone: meeting.timeZone, participants: meeting.participants,
-    }),
-  })
-  const body: unknown = await response.json().catch(() => null)
-  if (!response.ok || !body || typeof body !== 'object' || !('runId' in body) || typeof body.runId !== 'string') {
-    const detail = body && typeof body === 'object' && 'detail' in body && typeof body.detail === 'string'
-      ? body.detail : 'Не удалось создать протокол. Проверьте подключение к API.'
-    throw new Error(detail)
-  }
-  const protocolUrl = new URL(import.meta.env.VITE_PROTOCOL_URL || '/', location.origin)
-  protocolUrl.searchParams.set('runId', body.runId)
-  return protocolUrl.href
-}
-
-function SavedMeetingView({ meeting: initial }: { meeting: SavedMeeting }) {
+function SavedMeetingView({ meeting: initial, access }: { meeting: SavedMeeting; access: MeetingAccess }) {
+  const [editing, setEditing] = useState(false)
+  const rosterRequest = useRef<{ input: string; id: string }>()
   const [meeting, setMeeting] = useState(initial)
   const [participantInput, setParticipantInput] = useState(initial.participants.join(', '))
   const [mode, setMode] = useState<'manual' | 'live'>('manual')
@@ -101,7 +73,7 @@ function SavedMeetingView({ meeting: initial }: { meeting: SavedMeeting }) {
     setBusy(true)
     setError('')
     setProtocol(undefined)
-    try { setProtocol(await openProtocol(meeting, mode)) }
+    try { setProtocol(await protocolHref(meeting, mode, access === sharedMeetings, import.meta.env.VITE_PROTOCOL_URL)) }
     catch (error) { setError(message(error)) }
     finally { setBusy(false) }
   }
@@ -119,10 +91,19 @@ function SavedMeetingView({ meeting: initial }: { meeting: SavedMeeting }) {
         ...parseText(previous.original, { participants }), sourceKind: previous.sourceKind,
       }
       const input = { title, meetingDate, timeZone, participants, transcript }
-      setMeeting(await saveMeeting(input, crypto.randomUUID(), id))
+      const key = JSON.stringify([meeting.revision, participants])
+      if (rosterRequest.current?.input !== key) rosterRequest.current = { input: key, id: crypto.randomUUID() }
+      setMeeting(await access.save(input, rosterRequest.current.id, id, meeting.revision))
     } catch (issue) { setError(message(issue)) }
     finally { setBusy(false) }
   }
+  if (editing) return <>
+    <h1>Новая редакция расшифровки</h1>
+    <p>Прежние ссылки на реплики сохранятся.</p>
+    <MeetingForm access={access} previous={meeting} onCancel={() => setEditing(false)} onSaved={(saved) => {
+      setMeeting(saved); setParticipantInput(saved.participants.join(', ')); setProtocol(undefined); setError(''); setEditing(false)
+    }} />
+  </>
   return <>
     <p><a href="/meetings">Все встречи</a></p>
     <h1>{meeting.title}</h1>
@@ -143,15 +124,17 @@ function SavedMeetingView({ meeting: initial }: { meeting: SavedMeeting }) {
       {error && <p role="alert">{error}</p>}
       {protocol && <p><a href={protocol}>Открыть протокол</a></p>}
     </section>
-    <section className="ri-card"><h2>Расшифровка</h2><SegmentPreview key={meeting.sourceRevisionId} transcript={meeting.transcript} meetingId={meeting.id} /></section>
+    <section className="ri-card"><h2>Расшифровка</h2><button type="button" disabled={busy} onClick={() => setEditing(true)}>Новая редакция расшифровки</button><SegmentPreview key={meeting.sourceRevisionId} transcript={meeting.transcript} meetingId={meeting.id} /></section>
   </>
 }
 
-function MeetingForm({ onSaved }: { onSaved: (meeting: SavedMeeting) => void }) {
-  const [title, setTitle] = useState('')
-  const [meetingDate, setMeetingDate] = useState(today)
-  const [timeZone, setTimeZone] = useState('Europe/Moscow')
-  const [participants, setParticipants] = useState('')
+function MeetingForm({ onSaved, access, previous, onCancel }: {
+  onSaved: (meeting: SavedMeeting) => void; access: MeetingAccess; previous?: SavedMeeting; onCancel?: () => void
+}) {
+  const [title, setTitle] = useState(previous?.title ?? '')
+  const [meetingDate, setMeetingDate] = useState(() => previous?.meetingDate ?? today())
+  const [timeZone, setTimeZone] = useState(previous?.timeZone ?? 'Europe/Moscow')
+  const [participants, setParticipants] = useState(previous?.participants.join(', ') ?? '')
   const [text, setText] = useState('')
   const [file, setFile] = useState<File>()
   const [source, setSource] = useState<'text' | 'file'>('text')
@@ -193,7 +176,7 @@ function MeetingForm({ onSaved }: { onSaved: (meeting: SavedMeeting) => void }) 
       const input = { title: title.trim(), meetingDate, timeZone: timeZone.trim(), participants: people, transcript }
       const body = JSON.stringify([input.title, meetingDate, input.timeZone, people, transcript.sourceKind, transcript.original])
       if (request.current?.body !== body) request.current = { body, id: crypto.randomUUID() }
-      const meeting = await saveMeeting(input, request.current.id)
+      const meeting = await access.save(input, request.current.id, previous?.id, previous?.revision)
       onSaved(meeting)
     } catch (issue) { setError(message(issue)) }
     finally { lock.current = false; setBusy(false) }
@@ -206,7 +189,7 @@ function MeetingForm({ onSaved }: { onSaved: (meeting: SavedMeeting) => void }) 
   return <>
     <form className="ri-card" noValidate onSubmit={submit}>
       <fieldset disabled={busy}>
-        <legend>Новая встреча</legend>
+        <legend>{previous ? 'Обновление встречи' : 'Новая встреча'}</legend>
         <label>Название <input maxLength={200} required value={title} {...errorAttr('title')} onChange={(e) => { setTitle(e.currentTarget.value); update('title') }} />{fieldError('title')}</label>
         <label>Дата встречи <input type="date" required value={meetingDate} {...errorAttr('meetingDate')} onChange={(e) => { setMeetingDate(e.currentTarget.value); update('meetingDate') }} />{fieldError('meetingDate')}</label>
         <label>Часовой пояс <input required value={timeZone} {...errorAttr('timeZone')} onChange={(e) => { setTimeZone(e.currentTarget.value); update('timeZone') }} />{fieldError('timeZone')}</label>
@@ -217,7 +200,8 @@ function MeetingForm({ onSaved }: { onSaved: (meeting: SavedMeeting) => void }) 
         {source === 'text' ? <label>Расшифровка <textarea rows={7} value={text} {...errorAttr('transcript')} onChange={(e) => { setText(e.currentTarget.value); update('transcript') }} /></label>
           : <label>Файл расшифровки <input type="file" accept=".txt,.json,text/plain,application/json" {...errorAttr('transcript')} onChange={(e) => { setFile(e.currentTarget.files?.[0]); update('transcript') }} />{file && <span>{file.name}</span>}</label>}
         {fieldError('transcript')}
-        <div className="ri-actions"><button type="button" onClick={() => void prepare(false)}>Предпросмотр</button><button type="submit">Сохранить встречу</button></div>
+        <div className="ri-actions"><button type="button" onClick={() => void prepare(false)}>Предпросмотр</button><button type="submit">{previous ? 'Сохранить редакцию' : 'Сохранить встречу'}</button>
+          {onCancel && <button type="button" onClick={onCancel}>Отмена</button>}</div>
       </fieldset>
       {busy && <p role="status">Обрабатываем расшифровку…</p>}
       {error && <p role="alert">{error}</p>}
@@ -226,45 +210,46 @@ function MeetingForm({ onSaved }: { onSaved: (meeting: SavedMeeting) => void }) 
   </>
 }
 
-function MeetingIndex() {
-  const [meetings, setMeetings] = useState<SavedMeeting[] | null>(null)
+function MeetingIndex({ access }: { access: MeetingAccess }) {
+  const [meetings, setMeetings] = useState<MeetingSummary[] | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
     let stale = false
-    listMeetings().then((items) => { if (!stale) setMeetings(items) })
+    access.list().then((items) => { if (!stale) setMeetings(items) })
       .catch((issue) => { if (!stale) setError(message(issue)) })
     return () => { stale = true }
-  }, [])
+  }, [access])
   return <>
     <h1>Встречи</h1>
-    <MeetingForm onSaved={(meeting) => location.assign(meetingHref(meeting.id))} />
+    <MeetingForm access={access} onSaved={(meeting) => location.assign(meetingHref(meeting.id))} />
     <section className="ri-card"><h2>Сохранённые встречи</h2>{error ? <p role="alert">{error}</p> : <MeetingList meetings={meetings} />}</section>
   </>
 }
 
-function SavedRoute({ meetingId, segmentId }: { meetingId: string; segmentId?: string }) {
+function SavedRoute({ meetingId, segmentId, access }: { meetingId: string; segmentId?: string; access: MeetingAccess }) {
   const [saved, setSaved] = useState<SavedMeeting>()
-  const [segment, setSegment] = useState<Awaited<ReturnType<typeof getSegment>>>()
   const [error, setError] = useState('')
   useEffect(() => {
     let stale = false
     async function load() {
       try {
-        const source = segmentId ? await getSegment(meetingId, segmentId) : undefined
-        if (segmentId && !source) throw new Error('Реплика не найдена в этом браузере.')
-        const meeting = await getMeeting(meetingId, source?.sourceRevisionId)
-        if (!meeting) throw new Error('Встреча не найдена в этом браузере.')
-        if (!stale) { setSaved(meeting); setSegment(source) }
+        const revision = segmentId?.split(':')[0]
+        const meeting = await access.get(meetingId, revision)
+        if (!meeting) throw new Error('Встреча не найдена.')
+        if (segmentId && !meeting.transcript.segments.some((s) => s.id === segmentId)) throw new Error('Реплика не найдена.')
+        if (!stale) setSaved(meeting)
       } catch (issue) { if (!stale) setError(message(issue)) }
     }
     void load()
     return () => { stale = true }
-  }, [meetingId, segmentId])
+  }, [meetingId, segmentId, access])
 
   if (error) return <><a href="/meetings">Все встречи</a><p role="alert">{error}</p></>
   if (!saved) return <p role="status">Загрузка встречи…</p>
-  if (!segment) return <SavedMeetingView meeting={saved} />
+  if (!segmentId) return <SavedMeetingView meeting={saved} access={access} />
   const segments = saved.transcript.segments
+  const segment = segments.find((s) => s.id === segmentId)
+  if (!segment) return <p role="alert">Реплика не найдена.</p>
   const position = segments.findIndex((item) => item.id === segment.id)
   const before = segments[position - 1]
   const after = segments[position + 1]
@@ -281,8 +266,9 @@ function SavedRoute({ meetingId, segmentId }: { meetingId: string; segmentId?: s
   </>
 }
 
-export default function MeetingImportScreen({ meetingId, segmentId }: ImportRoute) {
+export default function MeetingImportScreen({ meetingId, segmentId, shared = false }: ImportRoute) {
+  const access = shared ? sharedMeetings : localMeetings
   return <main className="replica-import"><style>{styles}</style>
-    {meetingId ? <SavedRoute key={JSON.stringify([meetingId, segmentId])} meetingId={meetingId} segmentId={segmentId} /> : <MeetingIndex />}
+    {meetingId ? <SavedRoute access={access} key={JSON.stringify([meetingId, segmentId, shared])} meetingId={meetingId} segmentId={segmentId} /> : <MeetingIndex access={access} />}
   </main>
 }

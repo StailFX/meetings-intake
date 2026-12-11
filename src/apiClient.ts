@@ -108,7 +108,7 @@ export function ensureSession(): Promise<void> {
   return sessionPromise
 }
 
-async function apiJson<T>(path: string, body?: object): Promise<T> {
+export async function apiJson<T>(path: string, body?: object): Promise<T> {
   await ensureSession()
   const init: RequestInit = { credentials: 'same-origin', cache: 'no-store' }
   if (body !== undefined) {

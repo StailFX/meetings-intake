@@ -70,8 +70,10 @@ async function transact<T>(mode: IDBTransactionMode, work: (tx: IDBTransaction) 
   }
 }
 
-async function fingerprint(input: MeetingInput, meetingId?: string) {
-  const json = JSON.stringify([meetingId ?? null, input], (_key, value: unknown) => {
+async function fingerprint(input: MeetingInput, meetingId?: string, expectedRevision?: number) {
+  const fields: unknown[] = [meetingId ?? null, input]
+  if (expectedRevision !== undefined) fields.push(expectedRevision)
+  const json = JSON.stringify(fields, (_key, value: unknown) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return value
     const record = value as Record<string, unknown>
     return Object.fromEntries(Object.keys(record).sort().map((key) => [key, record[key]]))
@@ -80,9 +82,9 @@ async function fingerprint(input: MeetingInput, meetingId?: string) {
     byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-export async function saveMeeting(input: MeetingInput, requestId: string, meetingId?: string): Promise<SavedMeeting> {
+export async function saveMeeting(input: MeetingInput, requestId: string, meetingId?: string, expectedRevision?: number): Promise<SavedMeeting> {
   const snapshot = structuredClone(input)
-  const hash = await fingerprint(snapshot, meetingId)
+  const hash = await fingerprint(snapshot, meetingId, expectedRevision)
   return transact('readwrite', async (tx) => {
     const meetings = tx.objectStore('meetings')
     const revisions = tx.objectStore('revisions')
@@ -97,6 +99,10 @@ export async function saveMeeting(input: MeetingInput, requestId: string, meetin
 
     const previous: MeetingPointer | undefined = meetingId ? await result(meetings.get(meetingId)) : undefined
     if (meetingId && !previous) throw new MeetingImportConflict('Встреча для обновления не найдена.')
+
+    if (expectedRevision !== undefined && previous?.revision !== expectedRevision) {
+      throw new MeetingImportConflict('Встреча уже обновлена. Откройте свежую редакцию.')
+    }
 
     const id = previous?.id ?? crypto.randomUUID()
     const sourceRevisionId = crypto.randomUUID()
