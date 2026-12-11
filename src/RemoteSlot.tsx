@@ -37,6 +37,9 @@ export function RemoteSlot({
   useEffect(() => {
     const host = containerRef.current
     if (!host) return
+    // A delayed remote must only ever own its own mount element.
+    const outlet = document.createElement('div')
+    host.appendChild(outlet)
     const controller = new AbortController()
     let mounted: MountedRemote | undefined
     setStatus('loading')
@@ -54,7 +57,7 @@ export function RemoteSlot({
       if (mod?.contractVersion !== 1 || typeof mod.mount !== 'function') {
         throw new Error(`Модуль «${title}» вернул несовместимую версию контракта.`)
       }
-      const handle = await mod.mount(host!, {
+      const handle = await mod.mount(outlet, {
         ...latestContext.current,
         signal: controller.signal,
       })
@@ -85,7 +88,7 @@ export function RemoteSlot({
       if (current) {
         void Promise.resolve(current.unmount()).catch(() => {})
       }
-      host.textContent = ''
+      outlet.remove()
     }
   }, [url, title, mountKey, retryToken])
 

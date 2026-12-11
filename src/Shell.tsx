@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import MeetingImportScreen from './MeetingImportScreen'
 import AgendaScreen from './AgendaScreen'
 import { createApiServices } from './apiClient'
 import { RemoteSlot } from './RemoteSlot'
 import { SourcesScreen } from './SourcesScreen'
 import shellStyles from './shell.css?inline'
 
-type SectionKey = 'protocol' | 'board' | 'followup' | 'agenda' | 'sources'
+type SectionKey = 'meetings' | 'protocol' | 'board' | 'followup' | 'agenda' | 'sources'
 
 type ParsedRoute =
+  | { section: 'meetings'; meetingId?: string; route: string }
   | { section: 'protocol'; route: string }
   | { section: 'board'; route: string }
   | { section: 'followup'; route: string }
@@ -15,6 +17,7 @@ type ParsedRoute =
   | { section: 'sources'; meetingId?: string; segmentId?: string; route: string }
 
 const NAV_ITEMS: { key: SectionKey; label: string; shortLabel: string; href: string; icon: string }[] = [
+  { key: 'meetings', label: 'Встречи', shortLabel: 'Встречи', href: '/meetings', icon: 'M3 5h18v15H3z M7 3v4m10-4v4M3 10h18' },
   {
     key: 'protocol',
     label: 'Протокол',
@@ -53,6 +56,7 @@ const NAV_ITEMS: { key: SectionKey; label: string; shortLabel: string; href: str
 ]
 
 const SUBTITLES: Record<SectionKey, string> = {
+  meetings: 'Импорт встреч',
   protocol: 'Разбор встречи',
   board: 'Командная доска',
   followup: 'Сроки и вопросы',
@@ -73,6 +77,8 @@ function decodePart(value: string) {
 
 function parseRoute(pathname: string): ParsedRoute {
   const clean = pathname.replace(/\/+$/, '') || '/'
+  const meeting = /^\/meetings(?:\/([^/]+))?$/.exec(clean)
+  if (meeting) return { section: 'meetings', meetingId: meeting[1] && decodePart(meeting[1]), route: clean }
   if (clean === '/' || clean === '/protocols' || clean.startsWith('/protocols/')) {
     return { section: 'protocol', route: clean === '/' ? '/protocols' : clean }
   }
@@ -126,7 +132,7 @@ function NavIcon({ path }: { path: string }) {
 }
 
 export default function Shell() {
-  const [pathname, setPathname] = useState(() => window.location.pathname)
+  const [locationPath, setLocationPath] = useState(() => location.pathname + location.search)
   const [actor, setActor] = useState<string>(() => {
     try {
       return sessionStorage.getItem(ROLE_KEY) || 'Анна'
@@ -152,12 +158,12 @@ export default function Shell() {
     if (url.pathname + url.search !== window.location.pathname + window.location.search) {
       window.history.pushState(null, '', url.pathname + url.search)
     }
-    setPathname(url.pathname)
+    setLocationPath(url.pathname + url.search)
     window.scrollTo({ top: 0, behavior: 'auto' })
   }, [])
 
   useEffect(() => {
-    const onPopState = () => setPathname(window.location.pathname)
+    const onPopState = () => setLocationPath(location.pathname + location.search)
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
@@ -205,7 +211,8 @@ export default function Shell() {
     }
   }
 
-  const parsed = parseRoute(pathname)
+  const currentUrl = new URL(locationPath, location.origin)
+  const parsed = parseRoute(currentUrl.pathname)
   const activeNavRef = useRef<HTMLAnchorElement>(null)
 
   useEffect(() => {
@@ -321,6 +328,7 @@ export default function Shell() {
         </header>
 
         <main className="rs-main">
+          {parsed.section === 'meetings' && <MeetingImportScreen shared meetingId={parsed.meetingId} />}
           {parsed.section === 'protocol' && (
             <RemoteSlot
               url={moduleUrls.protocol}
@@ -382,6 +390,7 @@ export default function Shell() {
             <SourcesScreen
               meetingId={parsed.meetingId}
               segmentId={parsed.segmentId}
+              search={currentUrl.search}
               services={services}
               navigate={navigate}
               onSeedDemo={handleSeedDemo}
