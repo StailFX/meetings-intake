@@ -26,6 +26,9 @@ async function exercise(browser) {
       return route.fulfill({ json: { ...me, sessionToken: token } })
     }
     if (path === '/team/invites') return route.fulfill({ json: { token } })
+    if (path === '/team/members/2' && req.method() === 'DELETE') {
+      return route.fulfill({ json: { members: [{ ...user, role }] } })
+    }
     if (path.startsWith('/team/members')) return route.fulfill({ json: { members: [
       { ...user, role }, { id: '2', name: 'Анна', role: 'member', email: 'a@example.org' },
     ] } })
@@ -47,8 +50,21 @@ async function exercise(browser) {
   await page.getByLabel('Роль: Анна').click()
   const changed = method => page.waitForResponse(r => r.url().endsWith('/team/members/2') && r.request().method() === method)
   await Promise.all([changed('PATCH'), page.getByRole('option', { name: 'Ведущий' }).click()])
-  page.once('dialog', dialog => dialog.accept())
-  await Promise.all([changed('DELETE'), page.getByRole('button', { name: 'Удалить' }).click()])
+  const remove = page.getByRole('button', { name: 'Удалить', exact: true })
+  const dialog = page.getByRole('alertdialog', { name: 'Удалить участника «Анна» из команды?' })
+  const deletes = () => calls.filter(([, method]) => method === 'DELETE').length
+  await remove.click()
+  await dialog.getByRole('button', { name: 'Отмена' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await remove.press('Enter')
+  await dialog.waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal(deletes(), 0)
+  await remove.click()
+  await Promise.all([changed('DELETE'), dialog.getByRole('button', { name: 'Удалить' }).press('Enter')])
+  await page.getByText('Анна', { exact: true }).waitFor({ state: 'hidden' })
+  assert.equal(deletes(), 1)
   expired = true
   await page.getByRole('link', { name: 'Реплики', exact: true }).click()
   await page.getByRole('heading', { name: 'Вход' }).waitFor()
