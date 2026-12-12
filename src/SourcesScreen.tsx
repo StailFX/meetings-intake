@@ -241,21 +241,16 @@ export function SourcesScreen({
   search = window.location.search,
   services,
   navigate,
-  onSeedDemo,
-  allowDemoSeed = true,
 }: {
   meetingId?: string
   segmentId?: string
   search?: string
   services: ApiServices
   navigate: (path: string) => void
-  onSeedDemo: () => Promise<void>
-  allowDemoSeed?: boolean
 }) {
   const [meetings, setMeetings] = useState<SourceListItem[] | null>(null)
   const [payload, setSource] = useState<SourcePayload | null>(null)
   const [error, setError] = useState('')
-  const [seeding, setSeeding] = useState(false)
   const activeRef = useRef<HTMLElement>(null)
 
   const generation = useRef(0)
@@ -290,16 +285,6 @@ export function SourcesScreen({
       activeRef.current?.scrollIntoView?.({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
     }
   }, [segmentId, source])
-
-  async function loadDemo() {
-    setSeeding(true)
-    try {
-      await onSeedDemo()
-      await load()
-    } finally {
-      setSeeding(false)
-    }
-  }
 
   if (!meetingId) {
     return (
@@ -344,23 +329,12 @@ export function SourcesScreen({
           <div className="rs-card rs-empty-box">
             <h2>Пока нет сохранённых расшифровок</h2>
             <p className="rs-muted">
-              Разберите расшифровку в «Протоколе» или загрузите готовые примеры.
+              Здесь появятся реплики из встреч после разбора расшифровки.
             </p>
             <div className="rs-row-actions">
               <SourcesButton type="button" className="rs-btn" onClick={() => navigate('/protocols')}>
                 Перейти к протоколу
               </SourcesButton>
-              {allowDemoSeed && (
-                <SourcesButton
-                  type="button"
-                  $alt
-                  className="rs-btn rs-btn-alt"
-                  disabled={seeding}
-                  onClick={() => void loadDemo()}
-                >
-                  {seeding ? 'Загружаем…' : 'Загрузить примеры'}
-                </SourcesButton>
-              )}
             </div>
           </div>
         )}

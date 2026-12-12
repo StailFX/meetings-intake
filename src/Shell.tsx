@@ -29,17 +29,14 @@ import {
   selectActor,
   selectFlags,
   selectRoles,
-  selectSeeding,
   selectToast,
   setActor,
   setRoles,
-  setSeeding,
   setToast,
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from './store'
 import {
-  pulseKeyframes,
   replicaTheme,
   resolveTheme,
   shimmerKeyframes,
@@ -239,27 +236,6 @@ const shellGlobalStyles = css`
     font-size: 12px;
     display: grid;
     gap: 10px;
-  }
-
-  .rs-live-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 2px 4px;
-    color: rgba(210, 229, 219, 0.86);
-    font-size: 12px;
-    font-weight: 520;
-  }
-
-  .rs-live-dot {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 999px;
-    background: #b9ec6e;
-    box-shadow: 0 0 0 3px rgba(185, 236, 110, 0.22);
-    flex-shrink: 0;
-    animation: ${pulseKeyframes} 2.6s ease-in-out infinite;
   }
 
   .rs-crumb {
@@ -810,7 +786,6 @@ const shellGlobalStyles = css`
     .rs-shell .rs-nav-marker { transition: none !important; }
     .rs-stage,
     .rs-toast,
-    .rs-live-dot,
     .rs-skeleton,
     .rs-hero-wave i {
       animation: none !important;
@@ -988,7 +963,7 @@ export const ToastBanner = styled.div`
   animation: ${toastInKeyframes} 220ms ${({ theme }) => resolveTheme(theme).motion.ease} both;
 `
 
-const SeedButton = styled.button`
+const AudioLink = styled.a`
   border: 1px solid rgba(255, 255, 255, 0.18);
   background: rgba(255, 255, 255, 0.06);
   color: #eaf5ee;
@@ -1020,8 +995,6 @@ const SeedButton = styled.button`
     cursor: wait;
   }
 `
-
-const AudioLink = SeedButton.withComponent('a')
 
 const ActionButton = styled.button`
   display: inline-flex;
@@ -1190,7 +1163,6 @@ function ShellContent() {
   const roles = useWorkspaceSelector(selectRoles)
   const actorOptions = roles.map((value) => ({ value, label: value }))
   const toast = useWorkspaceSelector(selectToast)
-  const seeding = useWorkspaceSelector(selectSeeding)
   const flags = useWorkspaceSelector(selectFlags)
 
   const [locationPath, setLocationPath] = useState(() => readRoute())
@@ -1281,19 +1253,6 @@ function ShellContent() {
       sessionStorage.setItem(ROLE_KEY, next)
     } catch {
       /* ignore storage restrictions */
-    }
-  }
-
-  async function handleSeedDemo() {
-    dispatch(setSeeding(true))
-    try {
-      await services.seedDemo()
-      refreshRoles()
-      showToast('Примеры встреч и поручений добавлены.')
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Не удалось загрузить примеры.')
-    } finally {
-      dispatch(setSeeding(false))
     }
   }
 
@@ -1458,27 +1417,13 @@ function ShellContent() {
             })}
           </nav>
 
-          <div className="rs-side-foot">
-            {!sandbox && writable && parsed.section !== 'meetings' && parsed.section !== 'protocol' && (
+          {!sandbox && writable && parsed.section !== 'meetings' && parsed.section !== 'protocol' && (
+            <div className="rs-side-foot">
               <AudioLink href={routeHref(audioPath)} onClick={(event) => onNavClick(event, audioPath)}>
                 Загрузить аудио
               </AudioLink>
-            )}
-            {!sandbox && writable && flags.demoSeed && (
-              <SeedButton
-                type="button"
-                className="rs-seed-side"
-                disabled={seeding}
-                onClick={() => void handleSeedDemo()}
-              >
-                {seeding ? 'Загружаем…' : 'Загрузить примеры'}
-              </SeedButton>
-            )}
-            <span className="rs-live-status">
-              <i className="rs-live-dot" aria-hidden="true" />
-              <span>{sandbox ? 'Локальный режим' : 'Рабочее пространство'}</span>
-            </span>
-          </div>
+            </div>
+          )}
         </SidebarInner>
       </Sidebar>
 
@@ -1645,8 +1590,6 @@ function ShellContent() {
                   search={currentUrl.search}
                   services={services}
                   navigate={navigate}
-                  onSeedDemo={handleSeedDemo}
-                  allowDemoSeed={!sandbox && writable && flags.demoSeed}
                 />
               )}
             </ShellErrorBoundary>
