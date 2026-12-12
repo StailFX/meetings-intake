@@ -1530,6 +1530,7 @@ function ShellContent() {
                 <AgendaScreen
                   id={parsed.id}
                   host={{
+                    questionId: parsed.id === 'new' ? currentUrl.searchParams.get('questionId') : null,
                     embedded: true,
                     navigate,
                     services,
