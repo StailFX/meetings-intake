@@ -1,7 +1,7 @@
 import { ReplicaGlobalStyles, Select } from '@replica/ui'
 import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Provider, ReactReduxContext } from 'react-redux'
 import MeetingImportScreen from './MeetingImportScreen'
 import AgendaScreen from './AgendaScreen'
@@ -29,17 +29,14 @@ import {
   selectActor,
   selectFlags,
   selectRoles,
-  selectSeeding,
   selectToast,
   setActor,
   setRoles,
-  setSeeding,
   setToast,
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from './store'
 import {
-  pulseKeyframes,
   replicaTheme,
   resolveTheme,
   shimmerKeyframes,
@@ -166,12 +163,30 @@ const shellGlobalStyles = css`
   }
 
   .rs-nav-list {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 4px;
   }
 
+  .rs-nav-marker {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: 11px;
+    background: var(--rs-lime-nav);
+    box-shadow: 0 4px 16px -4px rgba(216, 246, 162, 0.35);
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .rs-nav-marker[data-moving] {
+      transition: transform 260ms var(--rs-ease), width 260ms var(--rs-ease);
+    }
+  }
+
   .rs-nav-item {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -199,16 +214,9 @@ const shellGlobalStyles = css`
     transform: scale(0.985);
   }
 
-  .rs-nav-item.rs-nav-on {
-    background: var(--rs-lime-nav);
-    color: #0f342c;
-    font-weight: 600;
-    box-shadow: 0 4px 16px -4px rgba(216, 246, 162, 0.35);
-    transform: none;
-  }
-
+  .rs-nav-item.rs-nav-on,
   .rs-nav-item.rs-nav-on:hover {
-    background: var(--rs-lime-nav);
+    background: transparent;
     color: #0f342c;
     transform: none;
   }
@@ -228,27 +236,6 @@ const shellGlobalStyles = css`
     font-size: 12px;
     display: grid;
     gap: 10px;
-  }
-
-  .rs-live-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 2px 4px;
-    color: rgba(210, 229, 219, 0.86);
-    font-size: 12px;
-    font-weight: 520;
-  }
-
-  .rs-live-dot {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 999px;
-    background: #b9ec6e;
-    box-shadow: 0 0 0 3px rgba(185, 236, 110, 0.22);
-    flex-shrink: 0;
-    animation: ${pulseKeyframes} 2.6s ease-in-out infinite;
   }
 
   .rs-crumb {
@@ -694,6 +681,11 @@ const shellGlobalStyles = css`
    * here would lose the cascade.
    */
   @media (max-width: 900px) {
+    /* Keep a consistent viewport without reserving a second gutter for overlay scrollbars. */
+    html:has(.rs-shell) {
+      scrollbar-gutter: auto;
+      overflow-y: scroll;
+    }
     .rs-brand {
       font-size: 20px;
       padding: 0 2px;
@@ -747,7 +739,7 @@ const shellGlobalStyles = css`
     .rs-nav-item:active {
       transform: scale(0.97);
     }
-    .rs-nav-item.rs-nav-on {
+    .rs-nav-marker {
       box-shadow: 0 4px 14px -4px rgba(216, 246, 162, 0.4);
     }
     .rs-nav-item svg {
@@ -796,9 +788,9 @@ const shellGlobalStyles = css`
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .rs-shell .rs-nav-marker { transition: none !important; }
     .rs-stage,
     .rs-toast,
-    .rs-live-dot,
     .rs-skeleton,
     .rs-hero-wave i {
       animation: none !important;
@@ -914,7 +906,12 @@ const MainContent = styled.main`
 `
 
 export const StageContainer = styled.div`
-  animation: ${viewEnterKeyframes} ${({ theme }) => resolveTheme(theme).motion.enter} ${({ theme }) => resolveTheme(theme).motion.ease};
+  @media (prefers-reduced-motion: no-preference) {
+    &:not(:has(.rs-remote-wrap)),
+    .rs-remote-wrap > div:not([hidden], .rs-loading) {
+      animation: ${viewEnterKeyframes} ${({ theme }) => resolveTheme(theme).motion.enter} ${({ theme }) => resolveTheme(theme).motion.ease};
+    }
+  }
 `
 
 const SandboxBanner = styled.aside`
@@ -971,7 +968,7 @@ export const ToastBanner = styled.div`
   animation: ${toastInKeyframes} 220ms ${({ theme }) => resolveTheme(theme).motion.ease} both;
 `
 
-const SeedButton = styled.button`
+const AudioLink = styled.a`
   border: 1px solid rgba(255, 255, 255, 0.18);
   background: rgba(255, 255, 255, 0.06);
   color: #eaf5ee;
@@ -1003,8 +1000,6 @@ const SeedButton = styled.button`
     cursor: wait;
   }
 `
-
-const AudioLink = SeedButton.withComponent('a')
 
 const ActionButton = styled.button`
   display: inline-flex;
@@ -1173,7 +1168,6 @@ function ShellContent() {
   const roles = useWorkspaceSelector(selectRoles)
   const actorOptions = roles.map((value) => ({ value, label: value }))
   const toast = useWorkspaceSelector(selectToast)
-  const seeding = useWorkspaceSelector(selectSeeding)
   const flags = useWorkspaceSelector(selectFlags)
 
   const [locationPath, setLocationPath] = useState(() => readRoute())
@@ -1267,25 +1261,13 @@ function ShellContent() {
     }
   }
 
-  async function handleSeedDemo() {
-    dispatch(setSeeding(true))
-    try {
-      await services.seedDemo()
-      refreshRoles()
-      showToast('Примеры встреч и поручений добавлены.')
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Не удалось загрузить примеры.')
-    } finally {
-      dispatch(setSeeding(false))
-    }
-  }
-
   const currentUrl = new URL(locationPath, location.origin)
   const requested = parseRoute(currentUrl.pathname)
   const parsed = requested.section === 'team' && account?.role !== 'owner'
     ? parseRoute('/meetings') : requested
   const invite = /^\/invite\/([^/]+)\/?$/.exec(currentUrl.pathname)?.[1]
   const activeNavRef = useRef<HTMLAnchorElement>(null)
+  const markerRef = useRef<HTMLSpanElement>(null)
 
   const visibleNavItems = useMemo(
     () =>
@@ -1301,14 +1283,43 @@ function ShellContent() {
   useEffect(() => {
     const current = NAV_ITEMS.find((item) => item.key === parsed.section)
     document.title = current ? `${current.label} · Реплика` : 'Реплика'
+  }, [parsed.section])
+
+  useLayoutEffect(() => {
     const item = activeNavRef.current
+    const marker = markerRef.current
     const nav = item?.parentElement
-    if (item && nav && nav.scrollWidth > nav.clientWidth) {
-      // Only move the tab strip. Scrolling the document here jumps to the sticky header.
-      const offset = item.getBoundingClientRect().left - nav.getBoundingClientRect().left
-      nav.scrollLeft += offset + (item.offsetWidth - nav.clientWidth) / 2
+    if (!item || !marker || !nav) {
+      marker?.removeAttribute('style')
+      return
     }
-  }, [parsed.section, session])
+
+    // Offsets are relative to the strip even when it is mid-scroll.
+    const measure = () => [item.offsetLeft, item.offsetTop, item.offsetWidth, item.offsetHeight, nav.clientWidth]
+    let bounds = measure()
+    const align = (move: boolean) => {
+      const [left, top, width, height, viewport] = bounds
+      marker.toggleAttribute('data-moving', move)
+      marker.style.width = width + 'px'
+      marker.style.height = height + 'px'
+      marker.style.transform = `translate(${left}px, ${top}px)`
+      if (nav.scrollWidth > viewport) {
+        const smooth = move && window.matchMedia('(prefers-reduced-motion: no-preference)').matches
+        nav.scrollTo({ left: left + (width - viewport) / 2, behavior: smooth ? 'smooth' : 'instant' })
+      }
+    }
+
+    align(!!marker.style.transform)
+    const observer = new ResizeObserver(() => {
+      const next = measure()
+      if (next.every((value, i) => value === bounds[i])) return
+      bounds = next
+      align(false)
+    })
+    observer.observe(nav)
+    nav.querySelectorAll('a').forEach(link => observer.observe(link))
+    return () => observer.disconnect()
+  }, [parsed.section, session, visibleNavItems])
 
   function onNavClick(event: MouseEvent<HTMLAnchorElement>, href: string) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
@@ -1390,6 +1401,7 @@ function ShellContent() {
 
           <div className="rs-space">Рабочее пространство</div>
           <nav className="rs-nav-list" aria-label="Разделы">
+            <span className="rs-nav-marker" aria-hidden="true" ref={markerRef} />
             {visibleNavItems.map((item) => {
               const active = parsed.section === item.key
               return (
@@ -1410,27 +1422,13 @@ function ShellContent() {
             })}
           </nav>
 
-          <div className="rs-side-foot">
-            {!sandbox && writable && parsed.section !== 'meetings' && parsed.section !== 'protocol' && (
+          {!sandbox && writable && parsed.section !== 'meetings' && parsed.section !== 'protocol' && (
+            <div className="rs-side-foot">
               <AudioLink href={routeHref(audioPath)} onClick={(event) => onNavClick(event, audioPath)}>
                 Загрузить аудио
               </AudioLink>
-            )}
-            {!sandbox && writable && flags.demoSeed && (
-              <SeedButton
-                type="button"
-                className="rs-seed-side"
-                disabled={seeding}
-                onClick={() => void handleSeedDemo()}
-              >
-                {seeding ? 'Загружаем…' : 'Загрузить примеры'}
-              </SeedButton>
-            )}
-            <span className="rs-live-status">
-              <i className="rs-live-dot" aria-hidden="true" />
-              <span>{sandbox ? 'Локальный режим' : 'Рабочее пространство'}</span>
-            </span>
-          </div>
+            </div>
+          )}
         </SidebarInner>
       </Sidebar>
 
@@ -1458,7 +1456,7 @@ function ShellContent() {
           {sandbox && (
             <SandboxBanner className="rs-card rs-sandbox-banner" aria-label="Локальный режим">
               <strong>Локальный режим</strong>
-              <p>Локальный режим — данные сохраняются только в этом браузере.</p>
+              <p>Данные сохраняются только в этом браузере.</p>
               <a className="rs-link-btn" href={SERVER_WORKSPACE} target="_blank" rel="noreferrer">Перейти в общее пространство</a>
             </SandboxBanner>
           )}
@@ -1532,11 +1530,8 @@ function ShellContent() {
 
               {parsed.section === 'followup' && !flags.followup && (
                 <DisabledSectionCard className="rs-card rs-disabled-section" aria-label="Раздел отключён">
-                  <p className="rs-eyebrow">Реплика / Настройки стенда</p>
-                  <h1>Раздел «Сводка» отключён в настройках стенда</h1>
-                  <p className="rs-muted">
-                    Доступ к этому разделу временно ограничен конфигурацией рабочего пространства.
-                  </p>
+                  <h1>Раздел «Сводка» недоступен</h1>
+                  <p className="rs-muted">Сводка отключена для этой команды.</p>
                   <div className="rs-row-actions">
                     <ActionButton type="button" className="rs-btn" onClick={() => navigate('/meetings')}>
                       Перейти ко встречам
@@ -1565,11 +1560,8 @@ function ShellContent() {
 
               {parsed.section === 'agenda' && (!flags.agenda || !writable) && (
                 <DisabledSectionCard className="rs-card rs-disabled-section" aria-label="Раздел отключён">
-                  <p className="rs-eyebrow">Реплика / Настройки стенда</p>
-                  <h1>Раздел «Повестка» отключён в настройках стенда</h1>
-                  <p className="rs-muted">
-                    Доступ к этому разделу временно ограничен конфигурацией рабочего пространства.
-                  </p>
+                  <h1>Раздел «Повестка» недоступен</h1>
+                  <p className="rs-muted">{!writable ? 'Повестки доступны владельцу и ведущему команды.' : 'Повестки отключены для этой команды.'}</p>
                   <div className="rs-row-actions">
                     <ActionButton type="button" className="rs-btn" onClick={() => navigate('/meetings')}>
                       Перейти ко встречам
@@ -1597,8 +1589,6 @@ function ShellContent() {
                   search={currentUrl.search}
                   services={services}
                   navigate={navigate}
-                  onSeedDemo={handleSeedDemo}
-                  allowDemoSeed={!sandbox && writable && flags.demoSeed}
                 />
               )}
             </ShellErrorBoundary>

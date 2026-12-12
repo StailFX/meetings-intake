@@ -189,7 +189,7 @@ test('MeetingImportScreen Emotion styles follow Replica forest-green tokens and 
   }
 })
 
-test('Shell renders clean Russian copy, avatar badge, live status, Emotion styles, and stage transition without technical jargon', () => {
+test('Shell renders clean Russian copy, avatar badge, no demo actions, Emotion styles, and stage transition without technical jargon', () => {
   const prevWindow = global.window
   const prevLocation = global.location
   const prevSessionStorage = global.sessionStorage
@@ -211,7 +211,9 @@ test('Shell renders clean Russian copy, avatar badge, live status, Emotion style
     )
     expect(liveHtml).toContain('data-emotion="ri')
     expect(liveHtml).toContain('Рабочее пространство')
-    expect(liveHtml).toContain('Загрузить примеры')
+    expect(liveHtml).not.toContain('Загрузить примеры')
+    expect(liveHtml).not.toContain('rs-seed-side')
+    expect(liveHtml.match(/Рабочее пространство/g)).toHaveLength(1)
     expect(liveHtml).toContain('class="rs-avatar"')
     expect(liveHtml).toContain('>А</span>')
     expect(liveHtml).toMatch(/class="[^"]*\brs-stage\b[^"]*"/)
@@ -232,7 +234,8 @@ test('Shell renders clean Russian copy, avatar badge, live status, Emotion style
     const sandboxHtml = renderToStaticMarkup(
       React.createElement(IntakeEmotionProvider, null, React.createElement(SandboxShell)),
     )
-    expect(sandboxHtml).toContain('Локальный режим — данные сохраняются только в этом браузере.')
+    expect(sandboxHtml).toContain('Локальный режим')
+    expect(sandboxHtml).toContain('Данные сохраняются только в этом браузере.')
     expect(sandboxHtml).toContain('Перейти в общее пространство')
     expect(sandboxHtml).toContain('Автоматический разбор протокола доступен в общем пространстве команды.')
     expect(sandboxHtml).not.toMatch(/PostgreSQL|GigaChat|IndexedDB|из ТЗ|серверном пространстве/i)
@@ -316,7 +319,8 @@ test('Shell respects BroJS feature flags and Redux store state for disabled sect
         ),
       ),
     )
-    expect(agendaHtml).toContain('Раздел «Повестка» отключён в настройках стенда')
+    expect(agendaHtml).toContain('Раздел «Повестка» недоступен')
+    expect(agendaHtml).not.toContain('стенда')
     expect(agendaHtml).toContain('Перейти ко встречам')
     expect(agendaHtml).not.toContain('aria-label="Повестка"')
     expect(agendaHtml).not.toContain('Загрузить примеры')
@@ -347,7 +351,8 @@ test('Shell respects BroJS feature flags and Redux store state for disabled sect
         ),
       ),
     )
-    expect(followupHtml).toContain('Раздел «Сводка» отключён в настройках стенда')
+    expect(followupHtml).toContain('Раздел «Сводка» недоступен')
+    expect(followupHtml).not.toContain('стенда')
     expect(followupHtml).toContain('Перейти ко встречам')
     expect(followupHtml).not.toContain('aria-label="Сводка"')
   } finally {
