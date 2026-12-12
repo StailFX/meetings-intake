@@ -20,11 +20,11 @@ export type TranscriptSegment = {
 }
 
 export type ParsedTranscript = {
-  sourceKind: 'text' | 'txt' | 'glossa-json'
+  sourceKind: 'text' | 'txt' | 'glossa-json' | 'asr-json'
   original: string
   words: TranscriptWord[]
   segments: TranscriptSegment[]
-  timingOrigin: 'unknown' | null
+  timingOrigin: 'unknown' | 'audio-start' | null
   schemaVersion: 1
   normalizerVersion: 1
 }

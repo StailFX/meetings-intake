@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 import { Combobox, DatePicker, FileDropzone, Select, Tabs, getTimeZoneOptions } from '@replica/ui'
+import { AudioImport, timecode } from './AudioImport'
 import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
@@ -722,6 +723,14 @@ function MeetingList({ meetings, navigate }: { meetings: MeetingSummary[] | null
   })}</ul>
 }
 
+function segmentTime(transcript: ParsedTranscript, segment: ParsedTranscript['segments'][number]) {
+  const { startMs, endMs } = segment
+  if (startMs === null) return ''
+  return transcript.timingOrigin === 'audio-start'
+    ? `${timecode(startMs)}–${timecode(endMs ?? startMs)}`
+    : `${startMs / 1000}–${(endMs ?? startMs) / 1000} с`
+}
+
 function SegmentPreview({ transcript, meetingId, navigate }: { transcript: ParsedTranscript; meetingId?: string; navigate?: (path: string) => void }) {
   const [offset, setOffset] = useState(0)
   const count = transcript.segments.length
@@ -731,8 +740,8 @@ function SegmentPreview({ transcript, meetingId, navigate }: { transcript: Parse
       const segPath = meetingId ? `/sources/${encodeURIComponent(meetingId)}/segments/${encodeURIComponent(segment.id)}` : ''
       return (
         <li key={segment.id}>
-          {segment.startMs !== null && <small>{segment.startMs / 1000}–{(segment.endMs ?? segment.startMs) / 1000} с</small>}
-          <p>{segment.rawText}</p>
+          {segment.startMs !== null && <small>{segmentTime(transcript, segment)}</small>}
+          <p>{transcript.sourceKind === 'asr-json' && segment.speakerId && <strong>{segment.speakerId}: </strong>}{segment.rawText}</p>
           {meetingId && <a href={segmentHref(meetingId, segment.id)} onClick={spaClick(segPath, navigate)}>Открыть реплику {segment.ordinal + 1}</a>}
         </li>
       )
@@ -773,7 +782,7 @@ function SavedMeetingView({ meeting: initial, access, navigate }: { meeting: Sav
     setProtocol(undefined)
     try {
       const { title, meetingDate, timeZone, transcript: previous, id } = meeting
-      const transcript = previous.sourceKind === 'glossa-json' ? previous : {
+      const transcript = previous.sourceKind === 'glossa-json' || previous.sourceKind === 'asr-json' ? previous : {
         ...parseText(previous.original, { participants }), sourceKind: previous.sourceKind,
       }
       const input = { title, meetingDate, timeZone, participants, transcript }
@@ -842,7 +851,8 @@ function SavedMeetingView({ meeting: initial, access, navigate }: { meeting: Sav
   </>
 }
 
-function MeetingForm({ onSaved, access, previous, onCancel }: {
+function MeetingForm({ onImported, onSaved, access, previous, onCancel }: {
+  onImported?: (id: string) => void
   onSaved: (meeting: SavedMeeting) => void; access: MeetingAccess; previous?: SavedMeeting; onCancel?: () => void
 }) {
   const [title, setTitle] = useState(previous?.title ?? '')
@@ -852,7 +862,8 @@ function MeetingForm({ onSaved, access, previous, onCancel }: {
   const [participants, setParticipants] = useState(previous?.participants.join(', ') ?? '')
   const [text, setText] = useState('')
   const [file, setFile] = useState<File>()
-  const [source, setSource] = useState<'text' | 'file'>('text')
+  const [audioActive, setAudioActive] = useState(false)
+  const [source, setSource] = useState<'text' | 'file' | 'audio'>('text')
   const [preview, setPreview] = useState<ParsedTranscript>()
   const [errors, setErrors] = useState<Errors>({})
   const [error, setError] = useState('')
@@ -897,7 +908,7 @@ function MeetingForm({ onSaved, access, previous, onCancel }: {
     finally { lock.current = false; setBusy(false) }
   }
 
-  function submit(event: FormEvent) { event.preventDefault(); void prepare(true) }
+  function submit(event: FormEvent) { event.preventDefault(); if (source !== 'audio') void prepare(true) }
   const fieldError = (field: Field) => errors[field] && <span id={`ri-error-${field}`} role="alert">{errors[field]}</span>
   const errorAttr = (field: Field) => ({ 'aria-invalid': Boolean(errors[field]), 'aria-describedby': errors[field] ? `ri-error-${field}` : undefined })
 
@@ -915,14 +926,14 @@ function MeetingForm({ onSaved, access, previous, onCancel }: {
             onChange={(value) => { setTimeZone(value); update('timeZone') }} />
         </div>
         <label>Участники для протокола <input value={participants} placeholder="Анна, Олег" onChange={(e) => { setParticipants(e.currentTarget.value); update('transcript') }} /></label>
-        <Tabs<'text' | 'file'>
+        <Tabs<'text' | 'file' | 'audio'>
           aria-label="Ввод расшифровки" value={source}
           onChange={(value) => { setSource(value); update('transcript') }}
           items={[
-            { value: 'text', label: 'Текст', disabled: busy, content: (
+            { value: 'text', label: 'Текст', disabled: busy || audioActive, content: (
               <label>Расшифровка <textarea rows={7} placeholder={'Анна: Смету отправим к пятнице.\nОлег: Договор проверю завтра.'} value={text} {...errorAttr('transcript')} onChange={(e) => { setText(e.currentTarget.value); update('transcript') }} /></label>
             ) },
-            { value: 'file', label: 'Файл', disabled: busy, content: <>
+            { value: 'file', label: 'Файл', disabled: busy || audioActive, content: <>
               <FileDropzone label="Файл расшифровки" disabled={busy} accept=".txt,.json,text/plain,application/json"
                 hint="Поддерживаются текстовые расшифровки TXT и JSON"
                 onFiles={([selected]) => { setFile(selected); update('transcript') }}
@@ -933,11 +944,15 @@ function MeetingForm({ onSaved, access, previous, onCancel }: {
                 }} />
               {file && <span className="ri-file-name">{file.name}</span>}
             </> },
+            ...(onImported ? [{ value: 'audio' as const, label: 'Аудио', disabled: busy, content: (
+              <AudioImport meeting={{ title: title.trim(), meetingDate, timeZone: timeZone.trim(), participants: participantNames(participants) }}
+                onSaved={onImported} onSaving={setBusy} onActive={setAudioActive} />
+            ) }] : []),
           ]}
         />
         {fieldError('transcript')}
-        <div className="ri-actions ri-form-footer"><button type="button" onClick={() => void prepare(false)}>Предпросмотр</button><button type="submit">{previous ? 'Сохранить редакцию' : 'Сохранить встречу'}</button>
-          {onCancel && <button type="button" onClick={onCancel}>Отмена</button>}</div>
+        {source !== 'audio' && <div className="ri-actions ri-form-footer"><button type="button" onClick={() => void prepare(false)}>Предпросмотр</button><button type="submit">{previous ? 'Сохранить редакцию' : 'Сохранить встречу'}</button>
+          {onCancel && <button type="button" onClick={onCancel}>Отмена</button>}</div>}
       </fieldset>
       {busy && <p role="status">Обрабатываем расшифровку…</p>}
       {error && <p role="alert">{error}</p>}
@@ -947,6 +962,10 @@ function MeetingForm({ onSaved, access, previous, onCancel }: {
 }
 
 function MeetingIndex({ access, navigate }: { access: MeetingAccess; navigate?: (path: string) => void }) {
+  function openMeeting(id: string) {
+    if (navigate) navigate(`/meetings/${encodeURIComponent(id)}`)
+    else location.assign(meetingHref(id))
+  }
   const [meetings, setMeetings] = useState<MeetingSummary[] | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -959,11 +978,11 @@ function MeetingIndex({ access, navigate }: { access: MeetingAccess; navigate?: 
     <header className="ri-pagehead">
       <p className="ri-eyebrow">Реплика / Встречи</p>
       <h1>Встречи</h1>
-      <p className="ri-muted">Загрузите расшифровку текстом или файлом и перейдите к разбору протокола.</p>
+      <p className="ri-muted">Загрузите расшифровку{access === sharedMeetings ? ' или аудиозапись' : ' текстом или файлом'} и перейдите к разбору протокола.</p>
     </header>
     <div className="ri-workspace-grid">
       <div className="ri-form-col">
-        <MeetingForm access={access} onSaved={(meeting) => navigate ? navigate(`/meetings/${encodeURIComponent(meeting.id)}`) : location.assign(meetingHref(meeting.id))} />
+        <MeetingForm access={access} onImported={access === sharedMeetings ? openMeeting : undefined} onSaved={meeting => openMeeting(meeting.id)} />
       </div>
       <aside className="ri-list-col" aria-label="Сохранённые встречи">
         <ImportCard className="ri-card ri-saved-card">
@@ -1021,7 +1040,7 @@ function SavedRoute({ meetingId, segmentId, access, navigate }: { meetingId: str
     <h1>Исходная реплика</h1>
     <ImportCard className="ri-card">
       <h2>{saved.title}</h2>
-      {segment.startMs !== null && <p className="ri-muted">{segment.startMs / 1000}–{(segment.endMs ?? segment.startMs) / 1000} с</p>}
+      {segment.startMs !== null && <p className="ri-muted">{segmentTime(saved.transcript, segment)}</p>}
       {before && <p className="ri-muted">Перед репликой: {before.rawText}</p>}
       <blockquote>{segment.rawText}</blockquote>
       {after && <p className="ri-muted">После реплики: {after.rawText}</p>}

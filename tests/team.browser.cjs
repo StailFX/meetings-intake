@@ -1,0 +1,86 @@
+// Run with the intake dev server and PLAYWRIGHT_MODULE set as in mobile-shell.browser.cjs.
+const assert = require('node:assert/strict')
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const base = process.env.F4_TEST_URL || 'http://localhost:5173'
+
+async function exercise(browser) {
+  const page = await browser.newPage()
+  page.setDefaultTimeout(5000)
+  const token = 'a'.repeat(64)
+  const user = { id: '1', name: 'Ольга', email: 'owner@example.org' }
+  let role = 'owner'
+  let expired = false
+  const calls = []
+  await page.route('**/src/dev.tsx*', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: "import { mountHosted } from '/src/entry.tsx'; window.System = undefined; mountHosted(document.getElementById('app'))",
+  }))
+  await page.route('**/api/**', route => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname.slice(4)
+    calls.push([path, req.method(), req.headers()['x-replica-session']])
+    const me = { mode: 'team', role, user, permissions: ['read'], team: { id: 't', name: 'Лес' } }
+    if (path === '/session') return route.fulfill({ json: { mode: 'team' } })
+    if (path === '/auth/me' || expired) return route.fulfill({ status: 401, json: { detail: 'Войдите' } })
+    if (path === '/auth/login' || path === '/auth/register' || path === '/invites/' + token + '/accept') {
+      return route.fulfill({ json: { ...me, sessionToken: token } })
+    }
+    if (path === '/team/invites') return route.fulfill({ json: { token } })
+    if (path.startsWith('/team/members')) return route.fulfill({ json: { members: [
+      { ...user, role }, { id: '2', name: 'Анна', role: 'member', email: 'a@example.org' },
+    ] } })
+    return route.fulfill({ json: { meetings: [] } })
+  })
+  async function submit(label) {
+    await page.locator('input[name=email]').fill(user.email)
+    await page.locator('input[name=password]').fill('demo-password')
+    await page.getByRole('button', { name: label, exact: true }).click()
+  }
+
+  await page.goto(base + '/les#/team')
+  await submit('Войти')
+  await page.getByText('Анна', { exact: true }).waitFor()
+  assert(calls.some(([p, , header]) => p === '/team/members' && header === token))
+  await page.getByText('Создать приглашение').click()
+  const link = page.getByLabel('Ссылка на приглашение')
+  assert.equal(await link.inputValue(), base + '/les#/invite/' + token)
+  await page.getByLabel('Роль: Анна').click()
+  const changed = method => page.waitForResponse(r => r.url().endsWith('/team/members/2') && r.request().method() === method)
+  await Promise.all([changed('PATCH'), page.getByRole('option', { name: 'Ведущий' }).click()])
+  page.once('dialog', dialog => dialog.accept())
+  await Promise.all([changed('DELETE'), page.getByRole('button', { name: 'Удалить' }).click()])
+  expired = true
+  await page.getByRole('link', { name: 'Реплики', exact: true }).click()
+  await page.getByRole('heading', { name: 'Вход' }).waitFor()
+  expired = false
+  role = 'viewer'
+  await submit('Войти')
+  await page.getByText('Реплики встреч', { exact: true }).waitFor()
+  assert.equal(page.url(), base + '/les#/sources')
+  await page.getByRole('link', { name: 'Встречи', exact: true }).click()
+  await page.getByText('Реплики встреч', { exact: true }).waitFor()
+  assert.equal(await page.locator('.replica-import, a[href$="/team"], a[href$="/agendas"]').count(), 0)
+  role = 'member'
+  await page.setViewportSize({ width: 390, height: 830 })
+  await page.goto(base + '/les#/invite/' + token)
+  await submit('Принять приглашение')
+  await page.getByText('Реплики встреч', { exact: true }).waitFor()
+  assert.equal(page.url(), base + '/les#/meetings')
+  assert.equal(await page.locator('.replica-import').count(), 0)
+  await page.getByRole('button', { name: /Ольга/ }).click()
+  await page.getByRole('button', { name: 'Выйти' }).click()
+  await page.getByRole('heading', { name: 'Вход' }).waitFor()
+  role = 'owner'
+  await page.getByRole('button', { name: 'Регистрация команды' }).click()
+  await page.locator('input[name=teamName]').fill('Лес')
+  await page.locator('input[name=name]').fill(user.name)
+  await submit('Создать команду')
+  await page.locator('.replica-import').waitFor()
+  assert(calls.some(([p, method]) => p === '/auth/register' && method === 'POST'))
+  console.log('Registration, team, invitation, expired session, read-only roles and logout passed')
+}
+
+;(async () => {
+  const browser = await chromium.launch({ channel: 'chrome' })
+  try { await exercise(browser) } finally { await browser.close() }
+})().catch(error => { console.error(error); process.exitCode = 1 })

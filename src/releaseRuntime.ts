@@ -11,11 +11,12 @@ const SAFE_VERSION_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/
 export type RemoteApp = 'protocol' | 'board' | 'followup'
 export type RemoteVersionKey = 'protocolVersion' | 'boardVersion' | 'followupVersion'
 
-export type FeatureFlagKey = 'agenda' | 'followup' | 'demoSeed' | 'aiParse' | 'monetization' | 'trackerCopy'
+export type FeatureFlagKey = 'auth' | 'agenda' | 'followup' | 'demoSeed' | 'aiParse' | 'monetization' | 'trackerCopy'
 
 export type FeatureFlags = Record<FeatureFlagKey, boolean>
 
 export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
+  auth: false,
   agenda: true,
   followup: true,
   demoSeed: true,
@@ -301,6 +302,11 @@ export function resolveFeatureFlags(
 ): FeatureFlags {
   const { search, config, brojsGlobal } = sources
   return {
+    auth: resolveBooleanFeature('auth', {
+      search,
+      feature: readVirtualFeature(config, 'meetings-intake', 'auth'),
+      brojsGlobal,
+    }, false),
     agenda: resolveBooleanFeature('agenda', {
       search,
       feature: readVirtualFeature(config, 'meetings-intake', 'agenda'),
@@ -347,6 +353,7 @@ export function getEffectiveFeatureFlags(search?: string): FeatureFlags {
   const effectiveSearch = search ?? getWindowLocation()?.search
   if (!effectiveSearch) return { ...featureFlags }
   return {
+    auth: resolveQueryBoolean(effectiveSearch, 'auth') ?? featureFlags.auth,
     agenda: resolveQueryBoolean(effectiveSearch, 'agenda') ?? featureFlags.agenda,
     followup: resolveQueryBoolean(effectiveSearch, 'followup') ?? featureFlags.followup,
     demoSeed: resolveQueryBoolean(effectiveSearch, 'demoSeed') ?? featureFlags.demoSeed,
