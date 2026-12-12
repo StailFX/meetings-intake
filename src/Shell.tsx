@@ -703,40 +703,13 @@ const shellGlobalStyles = css`
 
   .rs-nav-short { display: none; }
 
-  @media (max-width: 1180px) {
-    .rs-shell {
-      grid-template-columns: 204px minmax(0, 1fr);
-    }
-    .rs-side-inner {
-      padding: 20px 10px 14px;
-    }
-  }
-
+  /*
+   * Responsive rules for ShellLayout, Sidebar, SidebarInner, TopBar and
+   * MainContent live inside those styled components: Emotion injects their
+   * class rules after this <Global>, so same-specificity @media overrides
+   * here would lose the cascade.
+   */
   @media (max-width: 900px) {
-    .rs-shell {
-      display: block;
-      max-width: 100%;
-    }
-    .rs-side {
-      position: sticky;
-      top: 0;
-      z-index: 30;
-      min-height: 0;
-      height: auto;
-      width: 100%;
-      max-width: 100%;
-      min-width: 0;
-      padding: 10px 12px;
-      background: linear-gradient(135deg, #0d322b 0%, #14433a 100%);
-      box-shadow: 0 8px 20px -12px rgba(13, 50, 43, 0.45);
-    }
-    .rs-side-inner {
-      position: static;
-      height: auto;
-      overflow: visible;
-      padding: 0;
-      gap: 9px;
-    }
     .rs-brand {
       font-size: 20px;
       padding: 0 2px;
@@ -746,8 +719,7 @@ const shellGlobalStyles = css`
       height: 30px;
     }
     .rs-space,
-    .rs-side-foot,
-    .rs-top {
+    .rs-side-foot {
       display: none;
     }
     .rs-mobile-role {
@@ -820,9 +792,6 @@ const shellGlobalStyles = css`
       padding: 8px 11px;
       gap: 6px;
     }
-    .rs-main {
-      padding: 16px 12px 36px;
-    }
     .rs-card {
       padding: 16px;
     }
@@ -856,6 +825,15 @@ export const ShellLayout = styled.div`
   min-height: 100vh;
   background: ${({ theme }) => resolveTheme(theme).paper};
   color: ${({ theme }) => resolveTheme(theme).ink};
+
+  @media (max-width: 1180px) {
+    grid-template-columns: 204px minmax(0, 1fr);
+  }
+
+  @media (max-width: 900px) {
+    display: block;
+    max-width: 100%;
+  }
 `
 
 export const Sidebar = styled.aside`
@@ -864,6 +842,20 @@ export const Sidebar = styled.aside`
   background: linear-gradient(180deg, #0d322b 0%, #134138 100%);
   box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.07);
   color: #fff;
+
+  @media (max-width: 900px) {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    min-height: 0;
+    height: auto;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 10px 12px;
+    background: linear-gradient(135deg, #0d322b 0%, #14433a 100%);
+    box-shadow: 0 8px 20px -12px rgba(13, 50, 43, 0.45);
+  }
 `
 
 const SidebarInner = styled.div`
@@ -876,6 +868,18 @@ const SidebarInner = styled.div`
   flex-direction: column;
   padding: 24px 14px 18px;
   gap: 6px;
+
+  @media (max-width: 1180px) {
+    padding: 20px 10px 14px;
+  }
+
+  @media (max-width: 900px) {
+    position: static;
+    height: auto;
+    overflow: visible;
+    padding: 0;
+    gap: 9px;
+  }
 `
 
 const RightWorkspace = styled.div`
@@ -899,6 +903,10 @@ export const TopBar = styled.header`
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+
+  @media (max-width: 900px) {
+    display: none;
+  }
 `
 
 const MainContent = styled.main`
@@ -907,6 +915,10 @@ const MainContent = styled.main`
   margin: 0 auto;
   padding: clamp(20px, 3vw, 34px) clamp(14px, 3.5vw, 48px) 48px;
   min-width: 0;
+
+  @media (max-width: 600px) {
+    padding: 16px 12px 36px;
+  }
 `
 
 export const StageContainer = styled.div`
@@ -925,6 +937,9 @@ const SandboxBanner = styled.aside`
     margin: 6px 0 10px;
     color: ${({ theme }) => resolveTheme(theme).muted};
   }
+  @media (max-width: 600px) {
+    padding: 16px;
+  }
 `
 
 export const DisabledSectionCard = styled.section`
@@ -940,6 +955,10 @@ export const DisabledSectionCard = styled.section`
     font-size: clamp(22px, 2.8vw, 30px);
     letter-spacing: -0.04em;
     color: ${({ theme }) => resolveTheme(theme).ink};
+  }
+
+  @media (max-width: 600px) {
+    padding: 16px;
   }
 `
 
