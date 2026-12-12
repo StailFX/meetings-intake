@@ -152,6 +152,14 @@ const me = {
   team: { id: 't', name: 'Лес' }, user: { id: 'u', name: 'Анна', email: 'a@example.org' },
 }
 
+test('a guest in team mode sees login without requesting a protected resource', async () => {
+  const client = loadApiClient()
+  global.fetch.mockReset().mockResolvedValueOnce(Response.json({ mode: 'team', authenticated: false }))
+  await expect(client.getIdentity(false)).rejects.toMatchObject({ status: 401 })
+  expect(global.fetch).toHaveBeenCalledTimes(1)
+  expect(global.fetch.mock.calls[0][0]).toBe('/api/session')
+})
+
 test('team mode without a flag restores identity and never retries a protected 401 anonymously', async () => {
   const client = loadApiClient()
   const expired = jest.fn()
