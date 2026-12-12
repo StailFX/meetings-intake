@@ -7,6 +7,7 @@ import AgendaScreen from './AgendaScreen'
 import { createApiServices } from './apiClient'
 import { RemoteSlot } from './RemoteSlot'
 import { SourcesScreen } from './SourcesScreen'
+import { ShellErrorBoundary } from './ShellErrorBoundary'
 import { createSandboxServices } from './sandboxServices'
 import {
   sandbox,
@@ -1093,6 +1094,8 @@ const NAV_ITEMS: { key: SectionKey; label: string; shortLabel: string; href: str
   },
 ]
 
+const SECTION_TITLES = Object.fromEntries(NAV_ITEMS.map((item) => [item.key, item.label])) as Record<SectionKey, string>
+
 const SUBTITLES: Record<SectionKey, string> = {
   meetings: 'Импорт встреч',
   protocol: 'Разбор встречи',
@@ -1430,128 +1433,134 @@ function ShellContent() {
             </SandboxBanner>
           )}
           <StageContainer key={parsed.section} className="rs-stage">
-            {parsed.section === 'meetings' && (
-              <MeetingImportScreen embedded shared={!sandbox} meetingId={parsed.meetingId} navigate={navigate} />
-            )}
+            <ShellErrorBoundary
+              resetKey={currentUrl.pathname + currentUrl.search}
+              title={SECTION_TITLES[parsed.section]}
+              onHome={parsed.route === '/meetings' ? undefined : () => navigate('/meetings')}
+            >
+              {parsed.section === 'meetings' && (
+                <MeetingImportScreen embedded shared={!sandbox} meetingId={parsed.meetingId} navigate={navigate} />
+              )}
 
-            {parsed.section === 'protocol' && sandbox && (
-              <section className="rs-card rs-sandbox-protocol">
-                <h1>Протокол встречи</h1>
-                <p className="rs-muted">Автоматический разбор протокола доступен в общем пространстве команды.</p>
-                <div className="rs-row-actions">
-                  <a className="rs-btn" href={SERVER_WORKSPACE + '/protocols'} target="_blank" rel="noreferrer">Перейти в общее пространство</a>
-                  <button type="button" className="rs-btn rs-btn-alt" onClick={() => navigate('/meetings')}>Импортировать встречу</button>
-                </div>
-              </section>
-            )}
+              {parsed.section === 'protocol' && sandbox && (
+                <section className="rs-card rs-sandbox-protocol">
+                  <h1>Протокол встречи</h1>
+                  <p className="rs-muted">Автоматический разбор протокола доступен в общем пространстве команды.</p>
+                  <div className="rs-row-actions">
+                    <a className="rs-btn" href={SERVER_WORKSPACE + '/protocols'} target="_blank" rel="noreferrer">Перейти в общее пространство</a>
+                    <button type="button" className="rs-btn rs-btn-alt" onClick={() => navigate('/meetings')}>Импортировать встречу</button>
+                  </div>
+                </section>
+              )}
 
-            {parsed.section === 'protocol' && !sandbox && (
-              <RemoteSlot
-                url={moduleUrls.protocol}
-                title="Протокол встречи"
-                mountKey={`protocol:${parsed.route}`}
-                context={{
-                  basePath: hashMode ? routeHref('') : '/',
-                  route: parsed.route,
-                  apiBaseUrl,
-                  sandbox: Boolean(sandbox),
-                  embedded: true,
-                  flags: forwardedFlags,
-                  navigate,
-                  onChanged: services.notify,
-                  services,
-                }}
-              />
-            )}
+              {parsed.section === 'protocol' && !sandbox && (
+                <RemoteSlot
+                  url={moduleUrls.protocol}
+                  title="Протокол встречи"
+                  mountKey={`protocol:${parsed.route}`}
+                  context={{
+                    basePath: hashMode ? routeHref('') : '/',
+                    route: parsed.route,
+                    apiBaseUrl,
+                    sandbox: Boolean(sandbox),
+                    embedded: true,
+                    flags: forwardedFlags,
+                    navigate,
+                    onChanged: services.notify,
+                    services,
+                  }}
+                />
+              )}
 
-            {parsed.section === 'board' && (
-              <RemoteSlot
-                url={moduleUrls.board}
-                title="Доска поручений"
-                mountKey={`board:${parsed.route}:${actor}`}
-                context={{
-                  basePath: hashMode ? routeHref('') : '/',
-                  route: parsed.route,
-                  actor,
-                  apiBaseUrl,
-                  sandbox: Boolean(sandbox),
-                  embedded: true,
-                  flags: forwardedFlags,
-                  navigate,
-                  services,
-                }}
-              />
-            )}
+              {parsed.section === 'board' && (
+                <RemoteSlot
+                  url={moduleUrls.board}
+                  title="Доска поручений"
+                  mountKey={`board:${parsed.route}:${actor}`}
+                  context={{
+                    basePath: hashMode ? routeHref('') : '/',
+                    route: parsed.route,
+                    actor,
+                    apiBaseUrl,
+                    sandbox: Boolean(sandbox),
+                    embedded: true,
+                    flags: forwardedFlags,
+                    navigate,
+                    services,
+                  }}
+                />
+              )}
 
-            {parsed.section === 'followup' && !flags.followup && (
-              <DisabledSectionCard className="rs-card rs-disabled-section" aria-label="Раздел отключён">
-                <p className="rs-eyebrow">Реплика / Настройки стенда</p>
-                <h1>Раздел «Сводка» отключён в настройках стенда</h1>
-                <p className="rs-muted">
-                  Доступ к этому разделу временно ограничен конфигурацией рабочего пространства.
-                </p>
-                <div className="rs-row-actions">
-                  <ActionButton type="button" className="rs-btn" onClick={() => navigate('/meetings')}>
-                    Перейти ко встречам
-                  </ActionButton>
-                </div>
-              </DisabledSectionCard>
-            )}
+              {parsed.section === 'followup' && !flags.followup && (
+                <DisabledSectionCard className="rs-card rs-disabled-section" aria-label="Раздел отключён">
+                  <p className="rs-eyebrow">Реплика / Настройки стенда</p>
+                  <h1>Раздел «Сводка» отключён в настройках стенда</h1>
+                  <p className="rs-muted">
+                    Доступ к этому разделу временно ограничен конфигурацией рабочего пространства.
+                  </p>
+                  <div className="rs-row-actions">
+                    <ActionButton type="button" className="rs-btn" onClick={() => navigate('/meetings')}>
+                      Перейти ко встречам
+                    </ActionButton>
+                  </div>
+                </DisabledSectionCard>
+              )}
 
-            {parsed.section === 'followup' && flags.followup && (
-              <RemoteSlot
-                url={moduleUrls.followup}
-                title="Сводка"
-                mountKey="followup"
-                context={{
-                  basePath: hashMode ? routeHref('') : '/',
-                  apiBaseUrl,
-                  sandbox: Boolean(sandbox),
-                  embedded: true,
-                  flags: forwardedFlags,
-                  navigate,
-                  services,
-                }}
-              />
-            )}
+              {parsed.section === 'followup' && flags.followup && (
+                <RemoteSlot
+                  url={moduleUrls.followup}
+                  title="Сводка"
+                  mountKey="followup"
+                  context={{
+                    basePath: hashMode ? routeHref('') : '/',
+                    apiBaseUrl,
+                    sandbox: Boolean(sandbox),
+                    embedded: true,
+                    flags: forwardedFlags,
+                    navigate,
+                    services,
+                  }}
+                />
+              )}
 
-            {parsed.section === 'agenda' && !flags.agenda && (
-              <DisabledSectionCard className="rs-card rs-disabled-section" aria-label="Раздел отключён">
-                <p className="rs-eyebrow">Реплика / Настройки стенда</p>
-                <h1>Раздел «Повестка» отключён в настройках стенда</h1>
-                <p className="rs-muted">
-                  Доступ к этому разделу временно ограничен конфигурацией рабочего пространства.
-                </p>
-                <div className="rs-row-actions">
-                  <ActionButton type="button" className="rs-btn" onClick={() => navigate('/meetings')}>
-                    Перейти ко встречам
-                  </ActionButton>
-                </div>
-              </DisabledSectionCard>
-            )}
+              {parsed.section === 'agenda' && !flags.agenda && (
+                <DisabledSectionCard className="rs-card rs-disabled-section" aria-label="Раздел отключён">
+                  <p className="rs-eyebrow">Реплика / Настройки стенда</p>
+                  <h1>Раздел «Повестка» отключён в настройках стенда</h1>
+                  <p className="rs-muted">
+                    Доступ к этому разделу временно ограничен конфигурацией рабочего пространства.
+                  </p>
+                  <div className="rs-row-actions">
+                    <ActionButton type="button" className="rs-btn" onClick={() => navigate('/meetings')}>
+                      Перейти ко встречам
+                    </ActionButton>
+                  </div>
+                </DisabledSectionCard>
+              )}
 
-            {parsed.section === 'agenda' && flags.agenda && (
-              <AgendaScreen
-                id={parsed.id}
-                host={{
-                  embedded: true,
-                  navigate,
-                  services,
-                }}
-              />
-            )}
+              {parsed.section === 'agenda' && flags.agenda && (
+                <AgendaScreen
+                  id={parsed.id}
+                  host={{
+                    embedded: true,
+                    navigate,
+                    services,
+                  }}
+                />
+              )}
 
-            {parsed.section === 'sources' && (
-              <SourcesScreen
-                meetingId={parsed.meetingId}
-                segmentId={parsed.segmentId}
-                search={currentUrl.search}
-                services={services}
-                navigate={navigate}
-                onSeedDemo={handleSeedDemo}
-                allowDemoSeed={!sandbox && flags.demoSeed}
-              />
-            )}
+              {parsed.section === 'sources' && (
+                <SourcesScreen
+                  meetingId={parsed.meetingId}
+                  segmentId={parsed.segmentId}
+                  search={currentUrl.search}
+                  services={services}
+                  navigate={navigate}
+                  onSeedDemo={handleSeedDemo}
+                  allowDemoSeed={!sandbox && flags.demoSeed}
+                />
+              )}
+            </ShellErrorBoundary>
           </StageContainer>
         </MainContent>
       </RightWorkspace>
