@@ -3,6 +3,7 @@ import { Button, Dialog, PasswordField, Select, TextField } from '@replica/ui'
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiJson, expireTeamSession, getIdentity, signIn, subscribeUnauthorized, type Identity, type Role, type User } from './apiClient'
 import { routeHref, sandbox } from './releaseRuntime'
+import { replicaTheme as theme } from './theme'
 
 const labels: Record<Role, string> = {
   owner: 'Владелец', lead: 'Ведущий', member: 'Участник', viewer: 'Наблюдатель',
@@ -12,35 +13,79 @@ const options = (Object.keys(labels) as Role[]).map(value => ({ value, label: la
 const Panel = styled.section`
   box-sizing: border-box;
   background: white;
-  color: #173c31;
-  font: 15px/1.45 system-ui, sans-serif;
-  padding: clamp(16px, 4vw, 32px);
-  border-radius: 22px;
-  border: 1px solid #dae6df;
+  color: ${theme.ink};
+  font: 15px/1.5 Inter, system-ui, sans-serif;
+  padding: 24px;
+  border-radius: 16px;
+  border: 1px solid ${theme.border};
+  box-shadow: ${theme.shadows.card};
   overflow-wrap: anywhere;
   display: grid;
-  gap: 18px;
-  form, article { display: grid; gap: 14px; min-width: 0; }
-  article { border-top: 1px solid #dae6df; padding-top: 16px; }
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  form, article { display: grid; gap: 16px; min-width: 0; align-items: center; }
+  article {
+    border-top: 1px solid ${theme.border};
+    padding-top: 20px;
+    grid-template-columns: minmax(0, 1fr) 188px 104px;
+  }
+  article > div:first-child { display: grid; gap: 2px; min-width: 0; }
+  article > div:first-child span { font-size: 13px; color: ${theme.muted}; }
+  article > p { color: ${theme.muted}; font-size: 14px; grid-column: 2 / -1; }
+  article > button {
+    color: ${theme.red};
+    background: transparent;
+    border-color: #e9cbc8;
+    box-shadow: none;
+  }
+  article > button:hover:not(:disabled) { background: #fff3f1; color: #832e26; border-color: #d6968a; }
   h1, h2, p { margin: 0; }
-  h2 { font-size: 18px; }
+  h2 { font-size: 20px; letter-spacing: -0.03em; line-height: 1.25; }
   [role=alert] { color: #a52922; }
-  @media (min-width: 1050px) {
-    article { grid-template-columns: minmax(0, 1fr) 190px auto; align-items: center; }
+  @media (max-width: 680px) {
+    padding: 16px;
+    gap: 16px;
+    article { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding-top: 16px; }
+    article > div:first-child, article > p { grid-column: 1 / -1; }
+    article > button { padding-inline: 12px; }
   }
 `
+
+const TeamLayout = styled.section`
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  header p { margin: 0 0 8px; }
+  h1 { margin: 0; font-size: clamp(30px, 4vw, 44px); line-height: 1.12; letter-spacing: -0.045em; overflow-wrap: anywhere; }
+  form { grid-template-columns: minmax(0, 1fr) 188px auto; align-items: end; }
+  @media (max-width: 680px) {
+    gap: 16px;
+    form { grid-template-columns: minmax(0, 1fr); }
+  }
+`
+
 const Center = styled.main`
   min-height: 100vh;
   min-height: 100svh;
   box-sizing: border-box;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: start center;
-  background: #f3f7f4;
+  background: radial-gradient(ellipse at 50% 0, #e6efe0, transparent 62%), ${theme.paper};
   padding: clamp(32px, 12vh, 132px) 16px 32px;
-  h1 { font-size: 30px; letter-spacing: -0.035em; }
-  strong { display: flex; gap: 10px; align-items: center; font-size: 19px; }
-  svg { background: #d8f6a2; border-radius: 10px; }
-  > section { width: min(100%, 430px); min-width: 0; }
+  h1 { font-size: 30px; letter-spacing: -0.045em; line-height: 1.12; }
+  strong { display: flex; gap: 12px; align-items: center; font-size: 22px; letter-spacing: -0.04em; }
+  svg { background: ${theme.lime}; border-radius: 10px; }
+  > section {
+    width: min(100%, 432px);
+    min-width: 0;
+    padding: clamp(20px, 5vw, 32px);
+    border-radius: 20px;
+    box-shadow: 0 16px 48px -24px rgba(13,50,43,.18);
+  }
+  form { grid-template-columns: minmax(0, 1fr); }
+  form > button { margin-top: 4px; }
+  > section > button { margin-top: -8px; }
 `
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -152,7 +197,14 @@ const Profile = styled.div`
   position: relative;
   min-width: 0;
   > button { color: inherit; background: transparent; border: 0; cursor: pointer; font: inherit;
-    max-width: min(44vw, 300px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 9px; }
+    display: flex; align-items: center; gap: 8px;
+    max-width: min(44vw, 300px); min-height: 40px;
+    padding: 4px 8px; border-radius: 12px; transition: background-color 180ms ease; }
+  > button:hover, > button[aria-expanded=true] { background: rgba(99, 144, 116, .14); }
+  > button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+  > button svg { flex: none; transition: transform 180ms ease; }
+  > button[aria-expanded=true] svg { transform: rotate(180deg); }
+  > button .rs-avatar { display: inline-flex; }
   > div { position: absolute; z-index: 4; right: 0; top: 100%; background: white; color: #173c31;
     padding: 16px; width: min(205px, 65vw); display: grid; gap: 8px; overflow-wrap: anywhere;
     border-radius: 16px; box-shadow: 0 8px 26px #102e2826; }
@@ -163,7 +215,11 @@ export function UserMenu({ account, logout, mobile }: { account: Identity; logou
   return <Profile onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}
     onKeyDown={e => { if (e.key === 'Escape') setOpen(false) }}>
     <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-      {account.user.name}{!mobile && ' · ' + labels[account.role]} ▾
+      {!mobile && <span className="rs-avatar" aria-hidden="true">{account.user.name.trim().slice(0, 1).toUpperCase()}</span>}
+      <span>{account.user.name}{!mobile && ' · ' + labels[account.role]}</span>
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
     </button>
     {open && <div>
       <strong>{account.user.name} · {labels[account.role]}</strong>
@@ -228,28 +284,36 @@ export function Team({ account }: { account: Identity }) {
       : <p role="status" aria-busy="true">Загружаем участников…</p>}
   </Panel>
 
-  return <Panel>
-    <h1>Команда · {account.team.name}</h1>
-    <form noValidate onSubmit={invite}>
-      <TextField label="Email приглашённого (необязательно)" name="email" type="email" maxLength={254} />
-      <Select label="Роль в команде" options={options} value={role} onChange={setRole} />
-      <Button type="submit" disabled={busy}>Создать приглашение</Button>
-    </form>
-    {url && <>
-      <TextField label="Ссылка на приглашение" readOnly value={url} onFocus={e => e.currentTarget.select()} />
-      <Button variant="secondary" onClick={copy}>Скопировать ссылку</Button>
-      <p role="status">{copied}</p>
-    </>}
-    {error && <p role="alert">{error}</p>}
-    <h2>Участники</h2>
-    {members.map(member => <article key={member.id}>
-      <div><strong>{member.name}</strong><br />{member.email}</div>
-      {member.id === account.user.id ? <p>{labels[member.role]} · Вы</p> : <>
-        <Select aria-label={`Роль: ${member.name}`} disabled={busy} options={options}
-          value={member.role} onChange={next => update(member, next)} />
-        <Button variant="danger" disabled={busy} onClick={() => setPendingRemoval(member)}>Удалить</Button>
+  return <TeamLayout>
+    <header>
+      <p className="rs-eyebrow">Реплика / Команда</p>
+      <h1>{account.team.name}</h1>
+    </header>
+    <Panel>
+      <h2>Пригласить участника</h2>
+      <form noValidate onSubmit={invite}>
+        <TextField label="Email приглашённого (необязательно)" name="email" type="email" maxLength={254} />
+        <Select label="Роль в команде" options={options} value={role} onChange={setRole} />
+        <Button type="submit" disabled={busy}>Создать приглашение</Button>
+      </form>
+      {url && <>
+        <TextField label="Ссылка на приглашение" readOnly value={url} onFocus={e => e.currentTarget.select()} />
+        <Button variant="secondary" onClick={copy}>Скопировать ссылку</Button>
+        {copied && <p role="status">{copied}</p>}
       </>}
-    </article>)}
+      {error && <p role="alert">{error}</p>}
+    </Panel>
+    <Panel>
+      <h2>Участники</h2>
+      {members.map(member => <article key={member.id}>
+        <div><strong>{member.name}</strong><span>{member.email}</span></div>
+        {member.id === account.user.id ? <p>{labels[member.role]} · Вы</p> : <>
+          <Select aria-label={`Роль: ${member.name}`} disabled={busy} options={options}
+            value={member.role} onChange={next => update(member, next)} />
+          <Button variant="danger" disabled={busy} onClick={() => setPendingRemoval(member)}>Удалить</Button>
+        </>}
+      </article>)}
+    </Panel>
     {pendingRemoval && <Dialog open role="alertdialog" onClose={() => setPendingRemoval(null)}
       title={`Удалить участника «${pendingRemoval.name}» из команды?`}
       footer={<>
@@ -260,5 +324,5 @@ export function Team({ account }: { account: Identity }) {
         }}>Удалить</Button>
       </>}
     />}
-  </Panel>
+  </TeamLayout>
 }

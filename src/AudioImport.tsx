@@ -204,7 +204,7 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
     : !job && progress > 0 && progress < 100 ? progress : undefined
   return <div className="ri-stack">
     {!file && elapsed === undefined && <>
-      <p>Загрузите запись или включите микрофон. Распознавание начнётся автоматически после загрузки или остановки записи.</p>
+      <p>Выберите файл или запишите встречу. Распознавание начнётся автоматически.</p>
       <FileDropzone label="Аудиофайл" accept=".wav,.mp3,.m4a,.ogg,.webm,.flac" maxSize={limit}
         hint="WAV, MP3, M4A, OGG, WEBM или FLAC · до 100 МБ и 3 часов"
         onFiles={([selected]) => void upload(selected)}
@@ -225,7 +225,7 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
     {active && <div className="ri-actions">
       <Button variant="secondary" type="button" disabled={cancelling} onClick={() => void cancel()}>Отменить</Button>
     </div>}
-    {!segments.length && <p className="ri-muted">Расшифровка появится здесь. Проверьте реплики и сохраните встречу. Затем в карточке встречи подготовьте черновик протокола.</p>}
+    {!segments.length && <p className="ri-muted">Проверьте расшифровку и сохраните встречу. Затем в карточке встречи подготовьте черновик протокола.</p>}
     {!segments.length && error && <p role="alert">{error}</p>}
     {!segments.length && retry && <Button variant="secondary" type="button" onClick={repeat}>Повторить</Button>}
     {children}

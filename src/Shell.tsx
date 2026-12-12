@@ -158,7 +158,7 @@ const shellGlobalStyles = css`
 
   .rs-space {
     color: rgba(196, 217, 208, 0.72);
-    padding: 22px 12px 6px;
+    padding: 24px 12px 8px;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.09em;
@@ -174,12 +174,12 @@ const shellGlobalStyles = css`
   .rs-nav-item {
     display: flex;
     align-items: center;
-    gap: 11px;
+    gap: 12px;
     padding: 10px 12px;
     border-radius: 11px;
     color: #d6e6dc;
     text-decoration: none;
-    font-weight: 560;
+    font-weight: 600;
     font-size: 14px;
     min-height: 42px;
     transition:
@@ -192,17 +192,17 @@ const shellGlobalStyles = css`
   .rs-nav-item:hover {
     background: rgba(255, 255, 255, 0.08);
     color: #ffffff;
-    transform: translateX(3px);
+
   }
 
   .rs-nav-item:active {
-    transform: translateX(2px) scale(0.985);
+    transform: scale(0.985);
   }
 
   .rs-nav-item.rs-nav-on {
     background: var(--rs-lime-nav);
     color: #0f342c;
-    font-weight: 660;
+    font-weight: 600;
     box-shadow: 0 4px 16px -4px rgba(216, 246, 162, 0.35);
     transform: none;
   }
@@ -315,16 +315,21 @@ const shellGlobalStyles = css`
     display: none;
   }
 
-  .rs-shell :is(a, button, select, input):focus-visible {
+  .rs-shell :is(a, button, select, input, textarea):focus-visible {
     outline: 3px solid rgba(16, 63, 54, 0.35);
     outline-offset: 2px;
+  }
+
+  .rs-side :is(a, button):focus-visible {
+    outline-color: var(--rs-lime);
+    outline-offset: -3px;
   }
 
   .rs-card {
     background: var(--rs-panel);
     border: 1px solid var(--rs-border);
     border-radius: 16px;
-    padding: 22px;
+    padding: 24px;
     min-width: 0;
     box-shadow: var(--rs-shadow);
     transition: border-color 0.18s ease, box-shadow 0.2s ease, transform 0.2s var(--rs-ease);
@@ -351,9 +356,9 @@ const shellGlobalStyles = css`
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    gap: 14px;
+    gap: 16px;
     flex-wrap: wrap;
-    margin-bottom: 22px;
+    margin-bottom: 24px;
   }
 
   .rs-eyebrow {
@@ -361,6 +366,7 @@ const shellGlobalStyles = css`
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.12em;
+    line-height: 1.4;
     text-transform: uppercase;
     color: var(--rs-muted);
   }
@@ -442,12 +448,12 @@ const shellGlobalStyles = css`
   .rs-row-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 12px;
     margin-top: 16px;
   }
 
   .rs-back-row {
-    margin-bottom: 14px;
+    margin-bottom: 16px;
   }
 
   .rs-hero-meta {
@@ -495,7 +501,8 @@ const shellGlobalStyles = css`
     justify-content: space-between;
     align-items: center;
     gap: 8px;
-    margin-bottom: 10px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
   }
 
   .rs-pill {
@@ -517,7 +524,7 @@ const shellGlobalStyles = css`
   .rs-source-layout {
     display: grid;
     grid-template-columns: minmax(0, 1.65fr) minmax(270px, 1fr);
-    gap: 18px;
+    gap: 20px;
     align-items: start;
   }
 
@@ -525,8 +532,8 @@ const shellGlobalStyles = css`
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 14px;
+    gap: 12px;
+    margin-bottom: 16px;
   }
 
   .rs-count {
@@ -712,12 +719,11 @@ const shellGlobalStyles = css`
     }
     .rs-nav-list {
       flex-direction: row;
-      max-width: 100%;
       min-width: 0;
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
       scrollbar-width: none;
-      scroll-padding-inline: 12px;
+      scroll-padding-inline: 16px;
       gap: 6px;
       padding-bottom: 2px;
     }
@@ -731,8 +737,12 @@ const shellGlobalStyles = css`
       font-size: 13px;
       gap: 7px;
     }
-    .rs-nav-item:hover {
-      transform: none;
+    .rs-nav-item:hover { transform: none; }
+    .rs-nav-list {
+      mask-image: linear-gradient(to right, transparent, black 12px, black calc(100% - 12px), transparent);
+      margin-inline: -12px;
+      padding-inline: 12px;
+      max-width: none;
     }
     .rs-nav-item:active {
       transform: scale(0.97);
@@ -756,6 +766,8 @@ const shellGlobalStyles = css`
       padding: 8px 11px;
       gap: 6px;
     }
+    .rs-pagehead { margin-bottom: 20px; }
+    .rs-source-layout { gap: 16px; }
     .rs-card {
       padding: 16px;
     }
@@ -858,7 +870,7 @@ const SidebarInner = styled.div`
     height: auto;
     overflow: visible;
     padding: 0;
-    gap: 9px;
+    gap: 8px;
   }
 `
 
@@ -873,7 +885,7 @@ export const TopBar = styled.header`
   top: 0;
   z-index: 20;
   min-height: 62px;
-  padding: 10px clamp(16px, 3.5vw, 48px);
+  padding: 10px max(min(3.5vw, 48px), (100% - 1360px) / 2 + 48px);
   border-bottom: 1px solid rgba(16, 63, 54, 0.09);
   background: rgba(244, 246, 240, 0.86);
   backdrop-filter: blur(12px);
@@ -893,7 +905,7 @@ const MainContent = styled.main`
   width: 100%;
   max-width: 1360px;
   margin: 0 auto;
-  padding: clamp(20px, 3vw, 34px) clamp(14px, 3.5vw, 48px) 48px;
+  padding: clamp(20px, 3vw, 32px) clamp(14px, 3.5vw, 48px) 48px;
   min-width: 0;
 
   @media (max-width: 600px) {
@@ -902,7 +914,7 @@ const MainContent = styled.main`
 `
 
 export const StageContainer = styled.div`
-  animation: ${viewEnterKeyframes} 240ms ${({ theme }) => resolveTheme(theme).motion.ease} both;
+  animation: ${viewEnterKeyframes} ${({ theme }) => resolveTheme(theme).motion.enter} ${({ theme }) => resolveTheme(theme).motion.ease};
 `
 
 const SandboxBanner = styled.aside`
@@ -1289,7 +1301,13 @@ function ShellContent() {
   useEffect(() => {
     const current = NAV_ITEMS.find((item) => item.key === parsed.section)
     document.title = current ? `${current.label} · Реплика` : 'Реплика'
-    activeNavRef.current?.scrollIntoView?.({ inline: 'center', block: 'nearest' })
+    const item = activeNavRef.current
+    const nav = item?.parentElement
+    if (item && nav && nav.scrollWidth > nav.clientWidth) {
+      // Only move the tab strip. Scrolling the document here jumps to the sticky header.
+      const offset = item.getBoundingClientRect().left - nav.getBoundingClientRect().left
+      nav.scrollLeft += offset + (item.offsetWidth - nav.clientWidth) / 2
+    }
   }, [parsed.section, session])
 
   function onNavClick(event: MouseEvent<HTMLAnchorElement>, href: string) {
