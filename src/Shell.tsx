@@ -764,6 +764,25 @@ const shellGlobalStyles = css`
     }
   }
 
+  @media (max-width: 900px), (max-height: 740px) {
+    .rs-shell .rs-stage [role='dialog'][data-placement]:has([role='grid']) {
+      --calendar-header: 68px;
+      position: fixed;
+      inset: calc(50dvh + var(--calendar-header) / 2) auto auto 50%;
+      translate: -50% -50%;
+      width: min(328px, calc(100vw - 24px));
+      max-height: calc(100dvh - var(--calendar-header) - 24px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      box-shadow: 0 12px 36px rgba(13, 50, 43, 0.18), 0 0 0 100vmax rgba(13, 50, 43, 0.16);
+    }
+    @media (max-width: 900px) {
+      .rs-shell .rs-stage [role='dialog'][data-placement]:has([role='grid']) {
+        --calendar-header: 112px;
+      }
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .rs-stage,
     .rs-toast,
