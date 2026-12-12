@@ -268,7 +268,7 @@ export function SourcesScreen({
 
   useEffect(() => {
     if (segmentId && source) {
-      activeRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+      activeRef.current?.scrollIntoView?.({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
     }
   }, [segmentId, source])
 
