@@ -1,5 +1,5 @@
 import styled from '@emotion/styled'
-import { Button, PasswordField, Select, TextField } from '@replica/ui'
+import { Button, Dialog, PasswordField, Select, TextField } from '@replica/ui'
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiJson, expireTeamSession, getIdentity, signIn, subscribeUnauthorized, type Identity, type Role, type User } from './apiClient'
 import { routeHref, sandbox } from './releaseRuntime'
@@ -160,6 +160,7 @@ type Member = User & { role: Role }
 type Members = { members: Member[] }
 
 export function Team({ account }: { account: Identity }) {
+  const [pendingRemoval, setPendingRemoval] = useState<Member | null>(null)
   const [members, setMembers] = useState<Member[]>([])
   const [role, setRole] = useState<Role>('member')
   const [url, setUrl] = useState('')
@@ -178,7 +179,6 @@ export function Team({ account }: { account: Identity }) {
   useEffect(load, [])
 
   function update(member: Member, next?: Role) {
-    if (!next && !window.confirm(`Удалить участника ${member.name} из команды?`)) return
     void run(async () => {
       const result = await apiJson<Members>(`/team/members/${encodeURIComponent(member.id)}`,
         next ? { role: next } : undefined, { method: next ? 'PATCH' : 'DELETE' })
@@ -225,8 +225,18 @@ export function Team({ account }: { account: Identity }) {
       {member.id === account.user.id ? <p>{labels[member.role]} · Вы</p> : <>
         <Select aria-label={`Роль: ${member.name}`} disabled={busy} options={options}
           value={member.role} onChange={next => update(member, next)} />
-        <Button variant="danger" disabled={busy} onClick={() => update(member)}>Удалить</Button>
+        <Button variant="danger" disabled={busy} onClick={() => setPendingRemoval(member)}>Удалить</Button>
       </>}
     </article>)}
+    {pendingRemoval && <Dialog open role="alertdialog" onClose={() => setPendingRemoval(null)}
+      title={`Удалить участника «${pendingRemoval.name}» из команды?`}
+      footer={<>
+        <Button data-autofocus variant="secondary" onClick={() => setPendingRemoval(null)}>Отмена</Button>
+        <Button variant="danger" disabled={busy} onClick={() => {
+          setPendingRemoval(null)
+          update(pendingRemoval)
+        }}>Удалить</Button>
+      </>}
+    />}
   </Panel>
 }
