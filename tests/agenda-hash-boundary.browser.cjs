@@ -46,6 +46,13 @@ const base = process.env.F4_TEST_URL || 'http://127.0.0.1:5173'
   assert.ok(row.y - heading.y - heading.height >= 16)
   await checkWidths()
 
+  const savedLink = page.locator('.ra-saved .ra-agenda-link').first()
+  assert.equal(await savedLink.locator('time').count(), 1)
+  assert.ok(await savedLink.evaluate(a => a.clientWidth >= a.parentElement.clientWidth - 2))
+  await savedLink.locator('time').click()
+  assert.equal(new URL(page.url()).hash, saved.hash)
+  await page.getByRole('heading', { name: 'Планёрка e2e' }).first().waitFor()
+
   const question = require('../fixtures/team_board_sample.json').questions.find(q => q.status === 'open')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route(/\/src\/sandboxServices\.ts/, async route => {

@@ -2,7 +2,6 @@ import { Button, DatePicker, ProgressBar, TextArea, TextField } from '@replica/u
 import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
-import sample from '../fixtures/agenda_sample.json'
 import { routeHref, type RouteLocation } from './releaseRuntime'
 import board from '../fixtures/team_board_sample.json'
 import {
@@ -375,7 +374,8 @@ const agendaGlobalStyles = css`
     gap: 12px;
   }
 
-  .replica-agenda .ra-list li {
+  .replica-agenda .ra-picker .ra-list li,
+  .replica-agenda .ra-agenda-link {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -388,37 +388,74 @@ const agendaGlobalStyles = css`
     transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
   }
 
-  .replica-agenda .ra-list li:hover {
+  .replica-agenda .ra-picker .ra-list li:hover,
+  .replica-agenda .ra-agenda-link:is(:hover, :focus-visible) {
     border-color: var(--ra-border-strong);
     background: #ffffff;
     box-shadow: var(--ra-shadow-hover);
   }
 
-  .replica-agenda .ra-list span,
+  .replica-agenda .ra-picker .ra-list span,
   .replica-agenda .ra-source {
     display: block;
     color: var(--ra-muted);
     font-size: 12.5px;
   }
 
+  .replica-agenda .ra-heading > div { flex: 1 1 420px; }
+  .replica-agenda .ra-heading .ra-intro {
+    margin: 8px 0 0;
+    color: var(--ra-muted);
+    font-size: 14px;
+    text-wrap: pretty;
+  }
   .replica-agenda .ra-agenda-link {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    gap: 16px;
+    text-decoration: none;
+    color: var(--ra-pine);
+  }
+  .replica-agenda .ra-agenda-link strong {
     font-size: 16px;
     font-weight: 660;
+  }
+  .replica-agenda .ra-date {
+    width: 52px;
+    display: grid;
+    text-align: center;
+    border-radius: 12px;
+    padding: 6px 0;
     color: var(--ra-pine);
-    text-decoration: none;
+    background: #e4efe5;
+    font-size: 12px;
+    line-height: 1.25;
+    font-weight: 600;
   }
-
-  .replica-agenda .ra-saved .ra-list li { position: relative; }
-  .replica-agenda .ra-agenda-link::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: 13px;
+  .replica-agenda .ra-date b { font-size: 19px; line-height: 1.1; }
+  .replica-agenda .ra-duration {
+    color: var(--ra-muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 550;
   }
-
-  .replica-agenda .ra-agenda-link:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
+  .replica-agenda .ra-chevron { transition: transform 180ms var(--ra-ease); }
+  @media (prefers-reduced-motion: no-preference) {
+    .replica-agenda .ra-agenda-link:hover .ra-chevron { transform: translateX(3px); }
+  }
+  @media (max-width: 600px) {
+    .replica-agenda .ra-heading > div { flex-basis: 100%; }
+    .replica-agenda .ra-agenda-link {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 4px 10px;
+      padding: 12px;
+    }
+    .replica-agenda .ra-agenda-link strong { font-size: 15px; }
+    .replica-agenda .ra-date { grid-row: 1 / 3; width: 44px; }
+    .replica-agenda .ra-duration { grid-column: 2; }
+    .replica-agenda .ra-chevron { grid-area: 1 / 3 / 3; }
   }
 
   .replica-agenda .ra-topic {
@@ -707,6 +744,8 @@ export type AgendaHostContext = {
 const defaultSources = listAgendaSources(board)
 const defaultMeetingNames = new Map(board.meetings.map((meeting) => [meeting.id, meeting.title]))
 
+const MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
+
 function agendaLink(id: string) {
   return `/agendas/${encodeURIComponent(id)}`
 }
@@ -734,28 +773,6 @@ function newAgenda(): Agenda {
     date: dateToday(),
     budgetMinutes: '20',
     items: [],
-  }
-}
-
-function demoAgenda(): Agenda {
-  return {
-    id: 'demo-agenda',
-    teamId: board.teamId,
-    revision: 0,
-    title: sample.title,
-    date: sample.date,
-    budgetMinutes: String(sample.budgetMinutes),
-    items: sample.items.map((item) => ({
-      ...item,
-      lead: item.lead ?? '',
-      minutes: String(item.minutes),
-      ref: item.ref
-        ? {
-            ...item.ref,
-            kind: item.ref.kind === 'question' ? 'question' : 'task',
-          }
-        : null,
-    })),
   }
 }
 
@@ -813,7 +830,6 @@ function Layout({ embedded, children }: { embedded?: boolean; children: ReactNod
 function AgendaList({ host }: { host?: AgendaHostContext }) {
   const [agendas, setAgendas] = useState<Agenda[] | null>(null)
   const [error, setError] = useState('')
-  const [openingDemo, setOpeningDemo] = useState(false)
   const services = host?.services
 
   const request = useRef(0)
@@ -837,34 +853,13 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
     }
   }, [load, services])
 
-  async function openDemo() {
-    setOpeningDemo(true)
-    setError('')
-    try {
-      const demo = demoAgenda()
-      const existing = services ? await services.getAgenda(demo.id) : await getLocalAgenda(demo.teamId, demo.id)
-      if (!existing) {
-        try {
-          if (services) await services.saveAgenda(demo, 0)
-          else await saveLocalAgenda(demo, 0)
-        } catch (err) {
-          if (!(err instanceof AgendaConflict)) throw err
-        }
-      }
-      if (host?.navigate) host.navigate(agendaLink(demo.id))
-      else window.location.assign(agendaLocation(demo.id))
-    } catch {
-      setError('Не удалось открыть пример.')
-      setOpeningDemo(false)
-    }
-  }
-
   return (
     <>
       <div className="ra-heading">
         <div>
           <p className="ra-eyebrow">Реплика / Подготовка</p>
           <h1>Повестки встреч</h1>
+          <p className="ra-intro">Соберите вопросы и поручения с прошлых встреч и распределите время на обсуждение.</p>
         </div>
         <SpaLink className="ra-button" href="/agendas/new" navigate={host?.navigate}>
           Создать повестку
@@ -893,18 +888,26 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
             {agendas.map((agenda) => (
               <li key={agenda.id}>
                 <SpaLink className="ra-agenda-link" href={agendaLink(agenda.id)} navigate={host?.navigate}>
-                  {agenda.title}
+                  <time className="ra-date ra-num" dateTime={agenda.date} aria-label={formatDate(agenda.date)}>
+                    <b>{Number(agenda.date.slice(8, 10))}</b>
+                    {MONTHS[Number(agenda.date.slice(5, 7)) - 1]}
+                    {agenda.date.slice(0, 4) !== dateToday().slice(0, 4) && <span>{agenda.date.slice(0, 4)}</span>}
+                  </time>
+                  <strong>{agenda.title}</strong>
+                  <span className="ra-duration ra-num">
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                      <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
+                    </svg>
+                    {totalMinutes(agenda.items)} мин
+                  </span>
+                  <svg className="ra-chevron" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m9 6 6 6-6 6" />
+                  </svg>
                 </SpaLink>
-                <span className="ra-num">
-                  {formatDate(agenda.date)} · {totalMinutes(agenda.items)} мин
-                </span>
               </li>
             ))}
           </ul>
         )}
-        {!services && <Button type="button" variant="secondary" className="ra-alt" onClick={() => void openDemo()} disabled={openingDemo}>
-          Открыть пример повестки
-        </Button>}
       </AgendaBox>
     </>
   )
@@ -1200,7 +1203,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
       setCopyStatus('Повестка скопирована.')
     } catch {
       setPreview(true)
-      setCopyStatus('Выдели текст повестки и нажми Ctrl+C.')
+      setCopyStatus('Выделите текст повестки и нажмите ⌘C или Ctrl+C.')
       requestAnimationFrame(() => {
         previewRef.current?.focus()
         previewRef.current?.select()
@@ -1261,7 +1264,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
               </div>
             )}
             {!needsQuestion && agenda.items.length === 0 && (
-              <p>Добавь первую тему вручную или выбери её из прошлых встреч.</p>
+              <p>Начните со своей темы, открытого вопроса или поручения с прошлой встречи.</p>
             )}
             <ol className="ra-topics">
               {agenda.items.map((item, index) => (
