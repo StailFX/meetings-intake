@@ -32,6 +32,13 @@ test('fixture order, totals, and export match the acceptance scenario', () => {
   expect(model.agendaText({ ...agenda, items: changed })).toMatch(/Всего: 25 мин$/)
 })
 
+test('followup selects only open questions, never tasks or stale IDs', () => {
+  const sources = model.listAgendaSources(board)
+  expect(model.linkedQuestion(sources, 'q1').ref.id).toBe('q1')
+  expect(model.linkedQuestion(sources, 't1')).toBeUndefined()
+  expect(model.linkedQuestion(sources, 'missing')).toBeUndefined()
+})
+
 test('the picker only offers eligible sources without changing their status', () => {
   const sources = model.listAgendaSources(board)
   expect(Array.from(sources, (source) => source.ref.id)).toEqual(['q1', 't1', 't2', 't3', 't4'])
