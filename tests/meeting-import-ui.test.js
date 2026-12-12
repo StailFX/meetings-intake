@@ -189,7 +189,7 @@ test('MeetingImportScreen Emotion styles follow Replica forest-green tokens and 
   }
 })
 
-test('Shell renders clean Russian copy, avatar badge, live status, Emotion styles, and stage transition without technical jargon', () => {
+test('Shell renders clean Russian copy, avatar badge, no demo actions, Emotion styles, and stage transition without technical jargon', () => {
   const prevWindow = global.window
   const prevLocation = global.location
   const prevSessionStorage = global.sessionStorage
@@ -211,7 +211,9 @@ test('Shell renders clean Russian copy, avatar badge, live status, Emotion style
     )
     expect(liveHtml).toContain('data-emotion="ri')
     expect(liveHtml).toContain('Рабочее пространство')
-    expect(liveHtml).toContain('Загрузить примеры')
+    expect(liveHtml).not.toContain('Загрузить примеры')
+    expect(liveHtml).not.toContain('rs-seed-side')
+    expect(liveHtml.match(/Рабочее пространство/g)).toHaveLength(1)
     expect(liveHtml).toContain('class="rs-avatar"')
     expect(liveHtml).toContain('>А</span>')
     expect(liveHtml).toMatch(/class="[^"]*\brs-stage\b[^"]*"/)
