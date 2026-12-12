@@ -302,6 +302,10 @@ const shellGlobalStyles = css`
     color: var(--rs-muted);
   }
 
+  .rs-shell button[role="combobox"] {
+    appearance: none;
+  }
+
   .rs-role > div {
     width: 180px;
   }
