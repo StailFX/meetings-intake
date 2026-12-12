@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
-import { Combobox, DatePicker, FileDropzone, Select, Tabs, getTimeZoneOptions } from '@replica/ui'
+import { Button, Combobox, DatePicker, FileDropzone, ProgressBar, Select, Tabs, TextArea, TextField, getTimeZoneOptions } from '@replica/ui'
 import { AudioImport, timecode } from './AudioImport'
 import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
@@ -11,7 +11,7 @@ import { parseText, readTranscriptFile, type ParsedTranscript } from './transcri
 import { sandbox, SERVER_WORKSPACE, routeHref } from './releaseRuntime'
 import { replicaTheme, resolveTheme, shimmerKeyframes } from './theme'
 
-type ImportRoute = { meetingId?: string; segmentId?: string; shared?: boolean; embedded?: boolean; navigate?: (path: string) => void }
+type ImportRoute = { initialSource?: 'audio'; meetingId?: string; segmentId?: string; shared?: boolean; embedded?: boolean; navigate?: (path: string) => void }
 type Field = 'title' | 'meetingDate' | 'timeZone' | 'transcript'
 type Errors = Partial<Record<Field, string>>
 
@@ -212,52 +212,54 @@ const importGlobalStyles = css`
     appearance: none;
   }
 
-  .replica-import label:not([for]) {
-    display: grid;
-    gap: 6px;
-    margin-bottom: 0;
+  .replica-import .ri-sources,
+  .replica-import .ri-stack > *,
+  .replica-import .ri-segments > li {
     min-width: 0;
-    font-size: 12.5px;
-    font-weight: 600;
-    letter-spacing: 0.01em;
-    color: var(--ri-muted);
   }
 
-  .replica-import label > input,
-  .replica-import textarea {
-    box-sizing: border-box;
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
+  .replica-import .ri-sources [role="tablist"] {
+    padding: 4px;
+    background: #edf3ea;
+    border: 0;
+    border-radius: 14px;
+  }
+
+  .replica-import .ri-sources [role="tab"] {
+    flex: 1;
+    justify-content: center;
     min-height: 42px;
-    padding: 9px 12px;
-    border: 1.5px solid #cfd9d2;
+    padding: 8px 3px;
     border-radius: 10px;
-    background: ${replicaTheme.surfaceSoft};
-    color: var(--ri-ink);
-    font: inherit;
-    font-size: 15px;
-    font-weight: 450;
-    transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
   }
 
-  .replica-import label > input:hover:not(:disabled),
-  .replica-import textarea:hover:not(:disabled) {
-    border-color: #aebfb4;
-    background: #ffffff;
+  .replica-import .ri-sources [role="tab"]::after {
+    display: none;
   }
 
-  .replica-import label > input:focus,
-  .replica-import textarea:focus {
-    outline: none;
-    border-color: var(--ri-pine);
-    background: #ffffff;
-    box-shadow: ${replicaTheme.shadows.focusRing};
+  .replica-import .ri-sources [role="tab"][aria-selected="true"] {
+    background: var(--ri-pine);
+    color: white;
   }
 
-  .replica-import label > input::placeholder,
-  .replica-import textarea::placeholder {
-    color: rgba(82, 105, 97, 0.62);
+  .replica-import .ri-sources [role="tab"]:focus-visible {
+    outline: 2px solid var(--ri-pine-hover);
+    outline-offset: 1px;
+  }
+
+  .replica-import .ri-details {
+    padding-top: 16px;
+    border-top: 1px solid var(--ri-line);
+  }
+
+  .replica-import .ri-stack > p {
+    margin: 0;
+  }
+
+  .replica-import .ri-stack > .ri-segments li {
+    display: grid;
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .replica-import .ri-file-name {
@@ -272,12 +274,6 @@ const importGlobalStyles = css`
     font-size: 12.5px;
     font-weight: 600;
     overflow-wrap: anywhere;
-  }
-
-  .replica-import textarea {
-    min-height: 156px;
-    resize: vertical;
-    line-height: 1.55;
   }
 
   .replica-import :is(.ri-actions > button, .ri-primary, .ri-card > button) {
@@ -316,14 +312,14 @@ const importGlobalStyles = css`
   }
 
   .replica-import :is(.ri-actions > button, .ri-primary, .ri-card > button)[type="submit"],
-  .replica-import .ri-primary {
+  .replica-import button.ri-primary {
     background: var(--ri-pine);
     border-color: var(--ri-pine);
     color: #ffffff;
   }
 
   .replica-import :is(.ri-actions > button, .ri-primary, .ri-card > button)[type="submit"]:hover:not(:disabled),
-  .replica-import .ri-primary:hover:not(:disabled) {
+  .replica-import button.ri-primary:hover:not(:disabled) {
     background: var(--ri-pine-hover);
     border-color: var(--ri-pine-hover);
     box-shadow: 0 6px 16px -6px rgba(16, 63, 54, 0.42);
@@ -574,7 +570,7 @@ const importGlobalStyles = css`
     .replica-import .ri-grid-2 {
       grid-template-columns: minmax(0, 1fr);
     }
-    .replica-import label > input,
+    .replica-import input,
     .replica-import textarea {
       font-size: 16px;
     }
@@ -589,7 +585,8 @@ const importGlobalStyles = css`
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .replica-import .ri-skeleton {
+    .replica-import .ri-skeleton,
+    .replica-import [role="progressbar"] > * {
       animation: none !important;
     }
     .replica-import *,
@@ -747,8 +744,8 @@ function SegmentPreview({ transcript, meetingId, navigate }: { transcript: Parse
       )
     })}</ol>
     {meetingId && count > 50 && <nav className="ri-actions" aria-label="Страницы расшифровки">
-      <button type="button" disabled={offset === 0} onClick={() => setOffset(offset - 50)}>Предыдущие 50</button>
-      <button type="button" disabled={offset + 50 >= count} onClick={() => setOffset(offset + 50)}>Следующие 50</button>
+      <Button variant="secondary" type="button" disabled={offset === 0} onClick={() => setOffset(offset - 50)}>Предыдущие 50</Button>
+      <Button variant="secondary" type="button" disabled={offset + 50 >= count} onClick={() => setOffset(offset + 50)}>Следующие 50</Button>
     </nav>}
   </>
 }
@@ -818,11 +815,11 @@ function SavedMeetingView({ meeting: initial, access, navigate }: { meeting: Sav
           options={[{ value: 'live', label: 'Авторазбор' }, { value: 'manual', label: 'По репликам' }]}
           onChange={(value) => { setMode(value); setProtocol(undefined) }}
         />
-        <button type="button" className="ri-primary" disabled={busy} onClick={send}>Подготовить черновик протокола</button>
-      </div> : <form className="ri-stack" onSubmit={saveParticipants}>
+        <Button type="button" className="ri-primary" disabled={busy} onClick={send}>Подготовить черновик протокола</Button>
+      </div> : <form noValidate className="ri-stack" onSubmit={saveParticipants}>
         <p className="ri-muted">Добавьте участников, чтобы подготовить протокол.</p>
-        <label>Участники для протокола <input required disabled={busy} value={participantInput} onChange={(event) => setParticipantInput(event.currentTarget.value)} /></label>
-        <div className="ri-actions"><button type="submit" disabled={busy}>Сохранить участников</button></div>
+        <TextField label="Участники для протокола" required disabled={busy} value={participantInput} onChange={(event) => setParticipantInput(event.currentTarget.value)} />
+        <div className="ri-actions"><Button type="submit" disabled={busy}>Сохранить участников</Button></div>
       </form>}
       {busy && <p role="status">Подготавливаем протокол…</p>}
       {error && <p role="alert">{error}</p>}
@@ -844,14 +841,15 @@ function SavedMeetingView({ meeting: initial, access, navigate }: { meeting: Sav
     <ImportCard className="ri-card">
       <div className="ri-card-head">
         <h2>Расшифровка</h2>
-        <button type="button" disabled={busy} onClick={() => setEditing(true)}>Новая редакция расшифровки</button>
+        <Button variant="secondary" type="button" disabled={busy} onClick={() => setEditing(true)}>Новая редакция расшифровки</Button>
       </div>
       <SegmentPreview key={meeting.sourceRevisionId} transcript={meeting.transcript} meetingId={meeting.id} navigate={navigate} />
     </ImportCard>
   </>
 }
 
-function MeetingForm({ onImported, onSaved, access, previous, onCancel }: {
+function MeetingForm({ initialSource, onImported, onSaved, access, previous, onCancel }: {
+  initialSource?: ImportRoute['initialSource']
   onImported?: (id: string) => void
   onSaved: (meeting: SavedMeeting) => void; access: MeetingAccess; previous?: SavedMeeting; onCancel?: () => void
 }) {
@@ -863,7 +861,7 @@ function MeetingForm({ onImported, onSaved, access, previous, onCancel }: {
   const [text, setText] = useState('')
   const [file, setFile] = useState<File>()
   const [audioActive, setAudioActive] = useState(false)
-  const [source, setSource] = useState<'text' | 'file' | 'audio'>('text')
+  const [source, setSource] = useState<'text' | 'file' | 'audio'>(onImported && initialSource ? initialSource : 'text')
   const [preview, setPreview] = useState<ParsedTranscript>()
   const [errors, setErrors] = useState<Errors>({})
   const [error, setError] = useState('')
@@ -909,29 +907,35 @@ function MeetingForm({ onImported, onSaved, access, previous, onCancel }: {
   }
 
   function submit(event: FormEvent) { event.preventDefault(); if (source !== 'audio') void prepare(true) }
-  const fieldError = (field: Field) => errors[field] && <span id={`ri-error-${field}`} role="alert">{errors[field]}</span>
-  const errorAttr = (field: Field) => ({ 'aria-invalid': Boolean(errors[field]), 'aria-describedby': errors[field] ? `ri-error-${field}` : undefined })
+  const details = (
+    <div className="ri-stack ri-details">
+      <TextField label="Название" maxLength={200} hint="Обязательно для сохранения встречи." placeholder="Например, Еженедельная планёрка"
+        value={title} error={errors.title} onValueChange={value => { setTitle(value); update('title') }} />
+      <div className="ri-grid-2">
+        <DatePicker label="Дата встречи" required clearable={false} disabled={busy}
+          value={meetingDate} error={errors.meetingDate}
+          onChange={(value) => { if (value) { setMeetingDate(value); update('meetingDate') } }} />
+        <Combobox label="Часовой пояс" required disabled={busy} options={zones} maxResults={zones.length}
+          value={timeZone} error={errors.timeZone}
+          onChange={(value) => { setTimeZone(value); update('timeZone') }} />
+      </div>
+      <TextField label="Участники для протокола" value={participants} placeholder="Анна, Олег"
+        hint="Введите имена через запятую. Участников можно добавить и после сохранения."
+        onValueChange={value => { setParticipants(value); update('transcript') }} />
+    </div>
+  )
 
   return <>
     <ImportFormCard className="ri-card" noValidate onSubmit={submit}>
       <fieldset disabled={busy}>
         <legend>{previous ? 'Обновление встречи' : 'Новая встреча'}</legend>
-        <label>Название <input maxLength={200} required placeholder="Например, Еженедельная планёрка" value={title} {...errorAttr('title')} onChange={(e) => { setTitle(e.currentTarget.value); update('title') }} />{fieldError('title')}</label>
-        <div className="ri-grid-2">
-          <DatePicker label="Дата встречи" required clearable={false} disabled={busy}
-            value={meetingDate} error={errors.meetingDate}
-            onChange={(value) => { if (value) { setMeetingDate(value); update('meetingDate') } }} />
-          <Combobox label="Часовой пояс" required disabled={busy} options={zones} maxResults={zones.length}
-            value={timeZone} error={errors.timeZone}
-            onChange={(value) => { setTimeZone(value); update('timeZone') }} />
-        </div>
-        <label>Участники для протокола <input value={participants} placeholder="Анна, Олег" onChange={(e) => { setParticipants(e.currentTarget.value); update('transcript') }} /></label>
         <Tabs<'text' | 'file' | 'audio'>
-          aria-label="Ввод расшифровки" value={source}
+          className="ri-sources" aria-label="Ввод расшифровки" value={source}
           onChange={(value) => { setSource(value); update('transcript') }}
           items={[
             { value: 'text', label: 'Текст', disabled: busy || audioActive, content: (
-              <label>Расшифровка <textarea rows={7} placeholder={'Анна: Смету отправим к пятнице.\nОлег: Договор проверю завтра.'} value={text} {...errorAttr('transcript')} onChange={(e) => { setText(e.currentTarget.value); update('transcript') }} /></label>
+              <TextArea label="Расшифровка" minRows={7} placeholder={'Анна: Смету отправим к пятнице.\nОлег: Договор проверю завтра.'} value={text} error={errors.transcript}
+                onValueChange={value => { setText(value); update('transcript') }} />
             ) },
             { value: 'file', label: 'Файл', disabled: busy || audioActive, content: <>
               <FileDropzone label="Файл расшифровки" disabled={busy} accept=".txt,.json,text/plain,application/json"
@@ -942,26 +946,36 @@ function MeetingForm({ onImported, onSaved, access, previous, onCancel }: {
                   update('transcript')
                   setErrors((current) => ({ ...current, transcript: issue.message }))
                 }} />
+              {errors.transcript && <span role="alert">{errors.transcript}</span>}
               {file && <span className="ri-file-name">{file.name}</span>}
             </> },
-            ...(onImported ? [{ value: 'audio' as const, label: 'Аудио', disabled: busy, content: (
+            ...(onImported ? [{ value: 'audio' as const, label: (
+              <><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M2 7v2M6 3v10M10 5v6M14 7v2" />
+              </svg>Аудио</>
+            ), disabled: busy, content: (
               <AudioImport meeting={{ title: title.trim(), meetingDate, timeZone: timeZone.trim(), participants: participantNames(participants) }}
-                onSaved={onImported} onSaving={setBusy} onActive={setAudioActive} />
+                onSaved={onImported} onSaving={setBusy} onActive={setAudioActive}>{details}</AudioImport>
             ) }] : []),
           ]}
         />
-        {fieldError('transcript')}
-        {source !== 'audio' && <div className="ri-actions ri-form-footer"><button type="button" onClick={() => void prepare(false)}>Предпросмотр</button><button type="submit">{previous ? 'Сохранить редакцию' : 'Сохранить встречу'}</button>
-          {onCancel && <button type="button" onClick={onCancel}>Отмена</button>}</div>}
+        {source !== 'audio' && details}
+        {source !== 'audio' && <div className="ri-actions ri-form-footer">
+          <Button variant="secondary" type="button" onClick={() => void prepare(false)}>Предпросмотр</Button>
+          <Button type="submit">{previous ? 'Сохранить редакцию' : 'Сохранить встречу'}</Button>
+          {onCancel && <Button variant="secondary" type="button" onClick={onCancel}>Отмена</Button>}
+        </div>}
       </fieldset>
-      {busy && <p role="status">Обрабатываем расшифровку…</p>}
+      {busy && <div role="status">
+        <ProgressBar height={14} tone="pine" label={source === 'audio' ? 'Сохраняем встречу…' : 'Обрабатываем расшифровку…'} />
+      </div>}
       {error && <p role="alert">{error}</p>}
     </ImportFormCard>
     {preview && <ImportCard className="ri-card"><h2>Предпросмотр расшифровки</h2><SegmentPreview transcript={preview} /></ImportCard>}
   </>
 }
 
-function MeetingIndex({ access, navigate }: { access: MeetingAccess; navigate?: (path: string) => void }) {
+function MeetingIndex({ access, navigate, initialSource }: { initialSource?: ImportRoute['initialSource']; access: MeetingAccess; navigate?: (path: string) => void }) {
   function openMeeting(id: string) {
     if (navigate) navigate(`/meetings/${encodeURIComponent(id)}`)
     else location.assign(meetingHref(id))
@@ -978,11 +992,11 @@ function MeetingIndex({ access, navigate }: { access: MeetingAccess; navigate?: 
     <header className="ri-pagehead">
       <p className="ri-eyebrow">Реплика / Встречи</p>
       <h1>Встречи</h1>
-      <p className="ri-muted">Загрузите расшифровку{access === sharedMeetings ? ' или аудиозапись' : ' текстом или файлом'} и перейдите к разбору протокола.</p>
+      <p className="ri-muted">{access === sharedMeetings ? 'Вставьте текст, загрузите файл расшифровки или выберите «Аудио» для записи и распознавания речи.' : 'Вставьте текст или загрузите файл расшифровки.'}</p>
     </header>
     <div className="ri-workspace-grid">
       <div className="ri-form-col">
-        <MeetingForm access={access} onImported={access === sharedMeetings ? openMeeting : undefined} onSaved={meeting => openMeeting(meeting.id)} />
+        <MeetingForm initialSource={initialSource} access={access} onImported={access === sharedMeetings ? openMeeting : undefined} onSaved={meeting => openMeeting(meeting.id)} />
       </div>
       <aside className="ri-list-col" aria-label="Сохранённые встречи">
         <ImportCard className="ri-card ri-saved-card">
@@ -1048,7 +1062,7 @@ function SavedRoute({ meetingId, segmentId, access, navigate }: { meetingId: str
   </>
 }
 
-export default function MeetingImportScreen({ meetingId, segmentId, shared = false, embedded = false, navigate }: ImportRoute) {
+export default function MeetingImportScreen({ initialSource, meetingId, segmentId, shared = false, embedded = false, navigate }: ImportRoute) {
   const access = shared ? sharedMeetings : localMeetings
   const content = (
     <>
@@ -1062,7 +1076,7 @@ export default function MeetingImportScreen({ meetingId, segmentId, shared = fal
           navigate={navigate}
         />
       ) : (
-        <MeetingIndex access={access} navigate={navigate} />
+        <MeetingIndex key={String(shared)} initialSource={initialSource} access={access} navigate={navigate} />
       )}
     </>
   )
