@@ -3,6 +3,17 @@
 Все заметные изменения проекта фиксируются в этом файле.
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), нумерация версий следует [Семантическому версионированию](https://semver.org/lang/ru/).
 
+## [1.2.0] - 2026-12-12
+
+### Добавлено
+- **Emotion CSS-in-JS (`@emotion/react`, `@emotion/styled`, `@emotion/cache`)**: создан модуль темы `src/theme.tsx` с токенами дизайн-системы Реплики, изолированным кешем `createIntakeEmotionCache` (`key: 'ri'`) и провайдером `IntakeEmotionProvider`.
+- **Redux Toolkit (`@reduxjs/toolkit`, `react-redux`)**: добавлено хранилище рабочего пространства `src/store/` (`workspaceSlice`, `createWorkspaceStore`, типизированные экшены и селекторы) для управления активным участником, списком ролей, уведомлениями, состоянием загрузки примеров и снимком фича-флагов с изоляцией экземпляра стора на каждое монтирование.
+- **Полная интеграция конфигурации и фича-флагов BroJS**: подключены `getConfigValue`, `getFeatureValue`, `getFeatures` и `getNavigationValue` из виртуального модуля BroJS; добавлены валидируемые резолверы `resolveConfiguredApiBaseUrl`, `resolveConfiguredModuleUrl` и `resolveBooleanFeature`; реализованы продуктовые переключатели `agenda`, `followup`, `demoSeed`, `aiParse`, `monetization`, `trackerCopy` с экранами отключённых разделов и пробросом `flags` и `apiBaseUrl` в удалённые микрофронтенды.
+- **Юнит-тесты**: расширено тестовое покрытие резолверов BroJS, рендеринга Emotion с изолированным кешем `'ri'`, скрытия разделов по флагам и редьюсеров/селекторов Redux Toolkit.
+
+### Изменено
+- **Миграция стилей на Emotion**: удалены статические CSS-файлы и встроенные теги `<style>` в `Shell`, `RemoteSlot`, `MeetingImportScreen`, `AgendaScreen` и `SourcesScreen`; оформление перенесено на `<Global />` и `@emotion/styled` с полным сохранением визуального оформления, адаптивности (`1440px`–`360px`), анимаций, скелетонов и единственного ориентира `<main>`.
+
 ## [1.1.0] - 2026-12-12
 
 ### Изменено
