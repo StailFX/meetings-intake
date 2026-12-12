@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict')
 const { randomUUID } = require('node:crypto')
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const chooseMeetingDate = require('./meeting-date.cjs')
 const fixture = require('../fixtures/transcript_v1_sample.json')
 
 const baseURL = process.env.REPLICA_TEST_ORIGIN || 'http://127.0.0.1:18677'
@@ -23,10 +24,10 @@ async function run() {
     page.setDefaultTimeout(15000)
     await page.goto('/meetings')
     await page.getByLabel('Название', { exact: true }).fill(title)
-    await page.getByLabel('Дата встречи').fill('2026-12-09')
+    await chooseMeetingDate(page, '2026-12-09')
     await page.getByLabel('Участники для протокола').fill('Анна, Олег')
-    await page.getByLabel('Ввод расшифровки').selectOption('file')
-    await page.getByLabel('Файл расшифровки').setInputFiles({
+    await page.getByRole('tab', { name: 'Файл' }).click()
+    await page.getByRole('tabpanel').locator('input[type="file"]').setInputFiles({
       name: 'synthetic.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture.input.glossa)),
     })
     await page.getByRole('button', { name: 'Предпросмотр' }).click()
