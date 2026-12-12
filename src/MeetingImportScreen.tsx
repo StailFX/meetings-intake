@@ -1,13 +1,14 @@
 /// <reference types="vite/client" />
 
+import { Combobox, DatePicker, FileDropzone, Select, Tabs, getTimeZoneOptions } from '@replica/ui'
 import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import type { SavedMeeting } from './meetingStorage'
 import { sharedMeetings, localMeetings, protocolHref, type MeetingAccess, type MeetingSummary } from './meetingApi'
 import { parseText, readTranscriptFile, type ParsedTranscript } from './transcriptImport'
 import { sandbox, SERVER_WORKSPACE, routeHref } from './releaseRuntime'
-import { SELECT_CHEVRON_PINE, replicaTheme, resolveTheme, shimmerKeyframes } from './theme'
+import { replicaTheme, resolveTheme, shimmerKeyframes } from './theme'
 
 type ImportRoute = { meetingId?: string; segmentId?: string; shared?: boolean; embedded?: boolean; navigate?: (path: string) => void }
 type Field = 'title' | 'meetingDate' | 'timeZone' | 'transcript'
@@ -206,7 +207,11 @@ const importGlobalStyles = css`
     min-width: 0;
   }
 
-  .replica-import label {
+  .replica-import button[aria-haspopup], .replica-import [role="tab"] {
+    appearance: none;
+  }
+
+  .replica-import label:not([for]) {
     display: grid;
     gap: 6px;
     margin-bottom: 0;
@@ -217,9 +222,8 @@ const importGlobalStyles = css`
     color: var(--ri-muted);
   }
 
-  .replica-import input,
-  .replica-import textarea,
-  .replica-import select {
+  .replica-import label > input,
+  .replica-import textarea {
     box-sizing: border-box;
     width: 100%;
     max-width: 100%;
@@ -236,84 +240,23 @@ const importGlobalStyles = css`
     transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
   }
 
-  .replica-import input:hover:not(:disabled),
-  .replica-import textarea:hover:not(:disabled),
-  .replica-import select:hover:not(:disabled) {
+  .replica-import label > input:hover:not(:disabled),
+  .replica-import textarea:hover:not(:disabled) {
     border-color: #aebfb4;
     background: #ffffff;
   }
 
-  .replica-import input:focus,
-  .replica-import textarea:focus,
-  .replica-import select:focus {
+  .replica-import label > input:focus,
+  .replica-import textarea:focus {
     outline: none;
     border-color: var(--ri-pine);
     background: #ffffff;
     box-shadow: ${replicaTheme.shadows.focusRing};
   }
 
-  .replica-import select {
-    appearance: none;
-    -webkit-appearance: none;
-    padding-right: 36px;
-    background-image: ${SELECT_CHEVRON_PINE};
-    background-repeat: no-repeat;
-    background-position: right 11px center;
-    background-size: 16px 16px;
-    cursor: pointer;
-  }
-
-  .replica-import input::placeholder,
+  .replica-import label > input::placeholder,
   .replica-import textarea::placeholder {
     color: rgba(82, 105, 97, 0.62);
-  }
-
-  .replica-import .ri-dropzone {
-    display: grid;
-    gap: 8px;
-    padding: 16px;
-    border: 1.5px dashed #b9c9be;
-    border-radius: 12px;
-    background: #f8faf5;
-    transition: border-color 0.16s ease, background-color 0.16s ease;
-  }
-
-  .replica-import .ri-dropzone:hover {
-    border-color: var(--ri-pine);
-    background: #f2f7ec;
-  }
-
-  .replica-import .ri-dropzone-hint {
-    margin: 0;
-    font-size: 12.5px;
-    color: var(--ri-muted);
-  }
-
-  .replica-import input[type="file"] {
-    padding: 8px 10px;
-    background: #ffffff;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    cursor: pointer;
-  }
-
-  .replica-import input[type="file"]::file-selector-button {
-    margin-right: 12px;
-    padding: 6px 12px;
-    border: 1px solid var(--ri-line);
-    border-radius: 8px;
-    background: #f2f6ee;
-    color: var(--ri-pine);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 630;
-    cursor: pointer;
-    transition: background 0.14s ease, border-color 0.14s ease;
-  }
-
-  .replica-import input[type="file"]::file-selector-button:hover {
-    background: #e5efe0;
-    border-color: #b4c7b4;
   }
 
   .replica-import .ri-file-name {
@@ -336,7 +279,7 @@ const importGlobalStyles = css`
     line-height: 1.55;
   }
 
-  .replica-import button {
+  .replica-import :is(.ri-actions > button, .ri-primary, .ri-card > button) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -360,32 +303,32 @@ const importGlobalStyles = css`
       box-shadow 0.16s ease;
   }
 
-  .replica-import button:hover:not(:disabled) {
+  .replica-import :is(.ri-actions > button, .ri-primary, .ri-card > button):hover:not(:disabled) {
     background: #f1f6ec;
     border-color: #afc2b5;
     transform: translateY(-1px);
     box-shadow: 0 4px 12px -6px rgba(16, 63, 54, 0.18);
   }
 
-  .replica-import button:active:not(:disabled) {
+  .replica-import :is(.ri-actions > button, .ri-primary, .ri-card > button):active:not(:disabled) {
     transform: scale(0.985);
   }
 
-  .replica-import button[type="submit"],
-  .replica-import button.ri-primary {
+  .replica-import :is(.ri-actions > button, .ri-primary, .ri-card > button)[type="submit"],
+  .replica-import .ri-primary {
     background: var(--ri-pine);
     border-color: var(--ri-pine);
     color: #ffffff;
   }
 
-  .replica-import button[type="submit"]:hover:not(:disabled),
-  .replica-import button.ri-primary:hover:not(:disabled) {
+  .replica-import :is(.ri-actions > button, .ri-primary, .ri-card > button)[type="submit"]:hover:not(:disabled),
+  .replica-import .ri-primary:hover:not(:disabled) {
     background: var(--ri-pine-hover);
     border-color: var(--ri-pine-hover);
     box-shadow: 0 6px 16px -6px rgba(16, 63, 54, 0.42);
   }
 
-  .replica-import button:disabled {
+  .replica-import :is(.ri-actions > button, .ri-primary, .ri-card > button):disabled {
     cursor: default;
     opacity: 0.55;
   }
@@ -425,7 +368,7 @@ const importGlobalStyles = css`
     gap: 12px;
   }
 
-  .replica-import .ri-protocol-controls label {
+  .replica-import .ri-protocol-controls > div {
     flex: 1 1 210px;
   }
 
@@ -630,9 +573,8 @@ const importGlobalStyles = css`
     .replica-import .ri-grid-2 {
       grid-template-columns: minmax(0, 1fr);
     }
-    .replica-import input,
-    .replica-import textarea,
-    .replica-import select {
+    .replica-import label > input,
+    .replica-import textarea {
       font-size: 16px;
     }
     .replica-import .ri-actions {
@@ -687,21 +629,6 @@ const ImportFormCard = styled.form`
   background: ${({ theme }) => resolveTheme(theme).surface};
   box-shadow: ${({ theme }) => resolveTheme(theme).shadows.card};
   min-width: 0;
-`
-
-const ImportDropzone = styled.div`
-  display: grid;
-  gap: 8px;
-  padding: 16px;
-  border: 1.5px dashed #b9c9be;
-  border-radius: 12px;
-  background: #f8faf5;
-  transition: border-color 0.16s ease, background-color 0.16s ease;
-
-  &:hover {
-    border-color: ${({ theme }) => resolveTheme(theme).pine};
-    background: #f2f7ec;
-  }
 `
 
 const ImportSkeletonBar = styled.div`
@@ -877,9 +804,11 @@ function SavedMeetingView({ meeting: initial, access, navigate }: { meeting: Sav
     <ImportCard className="ri-card" aria-label="Протокол">
       <h2>Протокол встречи</h2>
       {sandbox ? <p><a href={SERVER_WORKSPACE + '/meetings'} target="_blank" rel="noreferrer">Перейти в общее пространство</a></p> : meeting.participants.length > 0 ? <div className="ri-protocol-controls">
-        <label>Способ разбора <select disabled={busy} value={mode} onChange={(event) => {
-          setMode(event.currentTarget.value === 'live' ? 'live' : 'manual'); setProtocol(undefined)
-        }}><option value="live">Авторазбор</option><option value="manual">По репликам</option></select></label>
+        <Select<'live' | 'manual'>
+          label="Способ разбора" disabled={busy} value={mode}
+          options={[{ value: 'live', label: 'Авторазбор' }, { value: 'manual', label: 'По репликам' }]}
+          onChange={(value) => { setMode(value); setProtocol(undefined) }}
+        />
         <button type="button" className="ri-primary" disabled={busy} onClick={send}>Подготовить черновик протокола</button>
       </div> : <form className="ri-stack" onSubmit={saveParticipants}>
         <p className="ri-muted">Добавьте участников, чтобы подготовить протокол.</p>
@@ -918,6 +847,7 @@ function MeetingForm({ onSaved, access, previous, onCancel }: {
 }) {
   const [title, setTitle] = useState(previous?.title ?? '')
   const [meetingDate, setMeetingDate] = useState(() => previous?.meetingDate ?? today())
+  const zones = useMemo(() => getTimeZoneOptions(new Date(meetingDate + 'T12:00:00Z')), [meetingDate])
   const [timeZone, setTimeZone] = useState(previous?.timeZone ?? 'Europe/Moscow')
   const [participants, setParticipants] = useState(previous?.participants.join(', ') ?? '')
   const [text, setText] = useState('')
@@ -977,20 +907,34 @@ function MeetingForm({ onSaved, access, previous, onCancel }: {
         <legend>{previous ? 'Обновление встречи' : 'Новая встреча'}</legend>
         <label>Название <input maxLength={200} required placeholder="Например, Еженедельная планёрка" value={title} {...errorAttr('title')} onChange={(e) => { setTitle(e.currentTarget.value); update('title') }} />{fieldError('title')}</label>
         <div className="ri-grid-2">
-          <label>Дата встречи <input type="date" required value={meetingDate} {...errorAttr('meetingDate')} onChange={(e) => { setMeetingDate(e.currentTarget.value); update('meetingDate') }} />{fieldError('meetingDate')}</label>
-          <label>Часовой пояс <input required value={timeZone} {...errorAttr('timeZone')} onChange={(e) => { setTimeZone(e.currentTarget.value); update('timeZone') }} />{fieldError('timeZone')}</label>
+          <DatePicker label="Дата встречи" required clearable={false} disabled={busy}
+            value={meetingDate} error={errors.meetingDate}
+            onChange={(value) => { if (value) { setMeetingDate(value); update('meetingDate') } }} />
+          <Combobox label="Часовой пояс" required disabled={busy} options={zones} maxResults={zones.length}
+            value={timeZone} error={errors.timeZone}
+            onChange={(value) => { setTimeZone(value); update('timeZone') }} />
         </div>
         <label>Участники для протокола <input value={participants} placeholder="Анна, Олег" onChange={(e) => { setParticipants(e.currentTarget.value); update('transcript') }} /></label>
-        <label>Ввод расшифровки <select value={source} onChange={(e) => { setSource(e.currentTarget.value === 'file' ? 'file' : 'text'); update('transcript') }}>
-          <option value="text">Вставить текст</option><option value="file">Загрузить файл (TXT или JSON)</option>
-        </select></label>
-        {source === 'text' ? <label>Расшифровка <textarea rows={7} placeholder={'Анна: Смету отправим к пятнице.\nОлег: Договор проверю завтра.'} value={text} {...errorAttr('transcript')} onChange={(e) => { setText(e.currentTarget.value); update('transcript') }} /></label>
-          : <ImportDropzone className="ri-dropzone">
-            <label htmlFor="ri-file-input">Файл расшифровки</label>
-            <p className="ri-dropzone-hint">Поддерживаются текстовые расшифровки TXT и JSON</p>
-            <input id="ri-file-input" type="file" accept=".txt,.json,text/plain,application/json" {...errorAttr('transcript')} onChange={(e) => { setFile(e.currentTarget.files?.[0]); update('transcript') }} />
-            {file && <span className="ri-file-name">{file.name}</span>}
-          </ImportDropzone>}
+        <Tabs<'text' | 'file'>
+          aria-label="Ввод расшифровки" value={source}
+          onChange={(value) => { setSource(value); update('transcript') }}
+          items={[
+            { value: 'text', label: 'Текст', disabled: busy, content: (
+              <label>Расшифровка <textarea rows={7} placeholder={'Анна: Смету отправим к пятнице.\nОлег: Договор проверю завтра.'} value={text} {...errorAttr('transcript')} onChange={(e) => { setText(e.currentTarget.value); update('transcript') }} /></label>
+            ) },
+            { value: 'file', label: 'Файл', disabled: busy, content: <>
+              <FileDropzone label="Файл расшифровки" disabled={busy} accept=".txt,.json,text/plain,application/json"
+                hint="Поддерживаются текстовые расшифровки TXT и JSON"
+                onFiles={([selected]) => { setFile(selected); update('transcript') }}
+                onReject={([issue]) => {
+                  setFile(undefined)
+                  update('transcript')
+                  setErrors((current) => ({ ...current, transcript: issue.message }))
+                }} />
+              {file && <span className="ri-file-name">{file.name}</span>}
+            </> },
+          ]}
+        />
         {fieldError('transcript')}
         <div className="ri-actions ri-form-footer"><button type="button" onClick={() => void prepare(false)}>Предпросмотр</button><button type="submit">{previous ? 'Сохранить редакцию' : 'Сохранить встречу'}</button>
           {onCancel && <button type="button" onClick={onCancel}>Отмена</button>}</div>
