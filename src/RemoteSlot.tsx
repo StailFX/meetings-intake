@@ -176,7 +176,13 @@ export function RemoteSlot({
       }
       function reveal() {
         dispose()
-        if (!signal.aborted) setStatus('ready')
+        if (signal.aborted) return
+        if (!outlet.hasChildNodes()) {
+          setErrorText('Раздел не показал содержимое. Попробуйте загрузить его ещё раз.')
+          setStatus('error')
+          return
+        }
+        setStatus('ready')
       }
       function checkContent() {
         if (outlet.hasChildNodes() && !outlet.querySelector('[role="status"][aria-busy="true"], .rb-skeleton-grid')) {

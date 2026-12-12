@@ -8,6 +8,7 @@ async function test(browser) {
     const page = await browser.newPage()
     page.on('pageerror', console.error)
     page.setDefaultTimeout(5000)
+    await page.clock.install()
     await page.route('**/fixture', async route => route.fulfill({
       contentType: 'text/html',
       body: await server.transformIndexHtml('/fixture.html', `<div id="app"></div><script type="module">
@@ -18,7 +19,7 @@ async function test(browser) {
           contractVersion: 1,
           mount(node) {
             window.loadedUrl = url
-            node.innerHTML = '<div role="status" aria-busy="true">Pending</div>'
+            if (!url.includes('/empty/')) node.innerHTML = '<div role="status" aria-busy="true">Pending</div>'
             window.finish = () => { node.innerHTML = '<p>Ready</p>' }
             return { unmount() {} }
           }
@@ -41,6 +42,13 @@ async function test(browser) {
     await page.evaluate(() => window.openModule('v1.0.0'))
     await page.waitForFunction(() => window.loadedUrl.includes('v1.0.0'))
     assert.equal(await page.evaluate(() => window.loadedUrl), 'https://static.brojs.ru/meetings-protocol/v1.0.0/index.js')
+    await page.evaluate(() => window.finish())
+    await page.getByText('Ready').waitFor()
+    await page.evaluate(() => window.openModule('empty'))
+    await page.waitForFunction(() => window.loadedUrl.includes('/empty/'))
+    await page.clock.fastForward(11000)
+    await page.getByRole('alert').getByRole('button', { name: 'Повторить загрузку' }).click()
+    await page.locator('.rs-loading').waitFor()
     await page.evaluate(() => window.finish())
     await page.getByText('Ready').waitFor()
     console.log('Remote readiness and pinned URLs passed')
