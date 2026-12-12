@@ -100,6 +100,50 @@ export function subscribeEntity(entity: SyncEntity, fn: () => void) {
 
 export const SESSION_TOKEN_KEY = 'replica.session.token.v1'
 
+export const roles = ['owner', 'lead', 'member', 'viewer'] as const
+export type Role = typeof roles[number]
+export type User = { id: string; name: string; email: string }
+export type Identity = {
+  mode: 'team'
+  user: User
+  team: { id: string; name: string }
+  role: Role
+  permissions: string[]
+}
+
+let teamMode = false
+const unauthorized = new Set<() => void>()
+export function subscribeUnauthorized(listener: () => void) {
+  unauthorized.add(listener)
+  return () => { unauthorized.delete(listener) }
+}
+
+function identity(data: Identity): Identity {
+  const { mode, user, team, role, permissions } = data
+  if (mode !== 'team' || !roles.includes(role) ||
+      ![user?.id, user?.name, user?.email, team?.id, team?.name].every(v => typeof v === 'string' && v) ||
+      !Array.isArray(permissions) || !permissions.every(p => typeof p === 'string')) {
+    throw new Error('Не удалось определить права пользователя.')
+  }
+  return { mode, user, team, role, permissions }
+}
+
+export async function getIdentity(enabled: boolean, apiBaseUrl?: string): Promise<Identity | null> {
+  await ensureSession(apiBaseUrl)
+  if (!teamMode && !enabled) return null
+  const data = await apiJson<Identity | { mode: 'legacy' }>('/auth/me', undefined, { apiBaseUrl })
+  teamMode = data.mode === 'team'
+  return data.mode === 'legacy' ? null : identity(data)
+}
+
+export async function signIn(path: '/auth/login' | '/auth/register' | `/invites/${string}/accept`, body: object, apiBaseUrl?: string) {
+  const data = await apiJson<Identity & { sessionToken?: string }>(path, body, { apiBaseUrl })
+  const account = identity(data)
+  teamMode = true
+  writeSessionToken(typeof data.sessionToken === 'string' ? data.sessionToken : null)
+  return account
+}
+
 let sessionPromise: Promise<void> | null = null
 let sessionBase: string | null = null
 let memorySessionToken: string | null = null
@@ -149,6 +193,7 @@ function writeSessionToken(token: string | null) {
 
 export function clearSession() {
   sessionPromise = null
+  teamMode = false
   sessionBase = null
   writeSessionToken(null)
 }
@@ -165,14 +210,16 @@ export function ensureSession(apiBaseUrl?: string): Promise<void> {
     const init: RequestInit = {
       credentials: crossOrigin ? 'include' : 'same-origin',
       cache: 'no-store',
+      signal: AbortSignal.timeout(20000),
     }
     if (token) {
       init.headers = { 'X-Replica-Session': token }
     }
     sessionPromise = fetch(`${base}/session`, init)
       .then(async (res) => {
-        const data = (await res.json().catch(() => null)) as { sessionToken?: unknown } | null
+        const data = (await res.json().catch(() => null)) as { sessionToken?: unknown; mode?: string } | null
         if (!res.ok) throw new Error('Не удалось открыть сессию.')
+        teamMode = data?.mode === 'team'
         if (typeof data?.sessionToken === 'string' && data.sessionToken.trim()) {
           writeSessionToken(data.sessionToken.trim())
         }
@@ -188,22 +235,27 @@ export function ensureSession(apiBaseUrl?: string): Promise<void> {
 export async function apiJson<T>(
   path: string,
   body?: object,
-  options?: { apiBaseUrl?: string },
+  options?: { apiBaseUrl?: string; method?: 'PATCH' | 'DELETE' },
 ): Promise<T> {
   const base = normalizeApiBase(options?.apiBaseUrl)
   const crossOrigin = isCrossOriginBase(base)
 
+  const credentialsRequest = path.startsWith('/auth/') || path.startsWith('/invites/')
+  let sentToken: string | null = null
   const perform = async (): Promise<Response> => {
     await ensureSession(base)
     const headers: Record<string, string> = {}
     const token = readSessionToken()
+    sentToken = token
     if (token) headers['X-Replica-Session'] = token
     const init: RequestInit = {
       credentials: crossOrigin ? 'include' : 'same-origin',
       cache: 'no-store',
     }
+    if (credentialsRequest || path.startsWith('/team/')) init.signal = AbortSignal.timeout(20000)
+    if (options?.method) init.method = options.method
     if (body !== undefined) {
-      init.method = 'POST'
+      init.method ??= 'POST'
       headers['Content-Type'] = 'application/json'
       init.body = JSON.stringify(body)
     }
@@ -214,7 +266,10 @@ export async function apiJson<T>(
   }
 
   let response = await perform()
-  if (response.status === 401) {
+  if (response.status === 401 && !credentialsRequest && teamMode && sentToken === readSessionToken()) {
+    writeSessionToken(null)
+    unauthorized.forEach(listener => listener())
+  } else if (response.status === 401 && !credentialsRequest && !teamMode) {
     await response.text().catch(() => '')
     clearSession()
     response = await perform()
