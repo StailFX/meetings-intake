@@ -15,6 +15,31 @@ const meetingHref = (id: string) => routeHref(`/meetings/${encodeURIComponent(id
 const segmentHref = (id: string, segmentId: string) =>
   routeHref(`/sources/${encodeURIComponent(id)}/segments/${encodeURIComponent(segmentId)}`)
 
+const RU_MONTHS = [
+  'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+  'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря',
+]
+
+function formatMeetingDate(value?: string | null) {
+  if (!value) return 'Дата не указана'
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim())
+  if (!match) return value
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (month < 1 || month > 12 || day < 1 || day > 31) return value
+  return `${day} ${RU_MONTHS[month - 1]} ${year}`
+}
+
+function pluralizeRu(count: number, one: string, few: string, many: string) {
+  const abs = Math.abs(count) % 100
+  const mod10 = abs % 10
+  if (abs > 10 && abs < 20) return `${count} ${many}`
+  if (mod10 === 1) return `${count} ${one}`
+  if (mod10 >= 2 && mod10 <= 4) return `${count} ${few}`
+  return `${count} ${many}`
+}
+
 function message(error: unknown) {
   return error instanceof DOMException && error.name === 'QuotaExceededError'
     ? 'В хранилище браузера закончилось место. Введённые данные можно скопировать из формы.'
@@ -42,14 +67,29 @@ function spaClick(path: string, navigate?: (path: string) => void) {
 }
 
 function MeetingList({ meetings, navigate }: { meetings: MeetingSummary[] | null; navigate?: (path: string) => void }) {
-  if (!meetings) return <p role="status">Загрузка встреч…</p>
+  if (!meetings) {
+    return (
+      <div role="status" className="ri-skeleton-list" aria-busy="true">
+        <div className="ri-skeleton ri-skel-row" />
+        <div className="ri-skeleton ri-skel-row" />
+        <div className="ri-skeleton ri-skel-row" />
+        <span className="ri-muted">Загрузка встреч…</span>
+      </div>
+    )
+  }
   if (!meetings.length) return <p className="ri-muted">Пока нет сохранённых встреч.</p>
   return <ul className="ri-list">{meetings.map((meeting) => {
     const path = `/meetings/${encodeURIComponent(meeting.id)}`
     return (
       <li key={meeting.id}>
-        <a href={meetingHref(meeting.id)} onClick={spaClick(path, navigate)}>{meeting.title}</a>
-        <span>{meeting.meetingDate} · {meeting.segmentCount} репл.</span>
+        <div className="ri-list-body">
+          <a href={meetingHref(meeting.id)} onClick={spaClick(path, navigate)}>{meeting.title}</a>
+          <div className="ri-list-meta">
+            <span className="ri-date-pill">{formatMeetingDate(meeting.meetingDate)}</span>
+            <span className="ri-seg-pill">{pluralizeRu(meeting.segmentCount, 'реплика', 'реплики', 'реплик')}</span>
+          </div>
+        </div>
+        <span className="ri-list-arrow" aria-hidden="true">→</span>
       </li>
     )
   })}</ul>
@@ -87,7 +127,7 @@ function SavedMeetingView({ meeting: initial, access, navigate }: { meeting: Sav
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function send() {
-    if (sandbox) { setError('Серверный разбор доступен в защищённом пространстве.'); return }
+    if (sandbox) { setError('Автоматический разбор доступен в общем пространстве команды.'); return }
     if (busy) return
     setBusy(true)
     setError('')
@@ -127,17 +167,20 @@ function SavedMeetingView({ meeting: initial, access, navigate }: { meeting: Sav
     }} />
   </>
   return <>
-    <p className="ri-back"><a href={routeHref('/meetings')} onClick={spaClick('/meetings', navigate)}>Все встречи</a></p>
+    <p className="ri-back"><a href={routeHref('/meetings')} onClick={spaClick('/meetings', navigate)}>← Все встречи</a></p>
     <header className="ri-pagehead">
       <h1>{meeting.title}</h1>
-      <p className="ri-muted">{meeting.meetingDate} · {meeting.timeZone} · Редакция {meeting.revision}</p>
+      <p className="ri-muted">
+        {formatMeetingDate(meeting.meetingDate)} · {meeting.timeZone}
+        {meeting.revision > 1 ? ` · Редакция ${meeting.revision}` : ''}
+      </p>
     </header>
     <section className="ri-card" aria-label="Протокол">
       <h2>Протокол встречи</h2>
-      {sandbox ? <p><a href={SERVER_WORKSPACE + '/meetings'} target="_blank" rel="noreferrer">Открыть серверный импорт и разбор</a></p> : meeting.participants.length > 0 ? <div className="ri-protocol-controls">
+      {sandbox ? <p><a href={SERVER_WORKSPACE + '/meetings'} target="_blank" rel="noreferrer">Перейти в общее пространство</a></p> : meeting.participants.length > 0 ? <div className="ri-protocol-controls">
         <label>Способ разбора <select disabled={busy} value={mode} onChange={(event) => {
           setMode(event.currentTarget.value === 'live' ? 'live' : 'manual'); setProtocol(undefined)
-        }}><option value="manual">Ручной</option><option value="live">GigaChat</option></select></label>
+        }}><option value="live">Авторазбор</option><option value="manual">По репликам</option></select></label>
         <button type="button" className="ri-primary" disabled={busy} onClick={send}>Подготовить черновик протокола</button>
       </div> : <form className="ri-stack" onSubmit={saveParticipants}>
         <p className="ri-muted">Добавьте участников, чтобы подготовить протокол.</p>
@@ -204,11 +247,11 @@ function MeetingForm({ onSaved, access, previous, onCancel }: {
       if (save && !title.trim()) problems.title = 'Укажите название встречи.'
       if (save && !/^\d{4}-\d{2}-\d{2}$/.test(meetingDate)) problems.meetingDate = 'Укажите дату встречи.'
       try { new Intl.DateTimeFormat('ru', { timeZone: timeZone.trim() }).format() }
-      catch { problems.timeZone = 'Укажите часовой пояс IANA, например Europe/Moscow.' }
+      catch { problems.timeZone = 'Укажите часовой пояс, например Europe/Moscow.' }
       const people = participantNames(participants)
       let transcript: ParsedTranscript | undefined
       try {
-        if (source === 'file' && !file) throw new Error('Выберите файл TXT или JSON Glossa.')
+        if (source === 'file' && !file) throw new Error('Выберите файл расшифровки (TXT или JSON).')
         transcript = source === 'file' && file
           ? await readTranscriptFile(file, { participants: people })
           : parseText(text, { participants: people })
@@ -233,19 +276,24 @@ function MeetingForm({ onSaved, access, previous, onCancel }: {
     <form className="ri-card" noValidate onSubmit={submit}>
       <fieldset disabled={busy}>
         <legend>{previous ? 'Обновление встречи' : 'Новая встреча'}</legend>
-        <label>Название <input maxLength={200} required value={title} {...errorAttr('title')} onChange={(e) => { setTitle(e.currentTarget.value); update('title') }} />{fieldError('title')}</label>
+        <label>Название <input maxLength={200} required placeholder="Например, Еженедельная планёрка" value={title} {...errorAttr('title')} onChange={(e) => { setTitle(e.currentTarget.value); update('title') }} />{fieldError('title')}</label>
         <div className="ri-grid-2">
           <label>Дата встречи <input type="date" required value={meetingDate} {...errorAttr('meetingDate')} onChange={(e) => { setMeetingDate(e.currentTarget.value); update('meetingDate') }} />{fieldError('meetingDate')}</label>
           <label>Часовой пояс <input required value={timeZone} {...errorAttr('timeZone')} onChange={(e) => { setTimeZone(e.currentTarget.value); update('timeZone') }} />{fieldError('timeZone')}</label>
         </div>
         <label>Участники для протокола <input value={participants} placeholder="Анна, Олег" onChange={(e) => { setParticipants(e.currentTarget.value); update('transcript') }} /></label>
         <label>Ввод расшифровки <select value={source} onChange={(e) => { setSource(e.currentTarget.value === 'file' ? 'file' : 'text'); update('transcript') }}>
-          <option value="text">Вставить текст</option><option value="file">Загрузить TXT или JSON Glossa</option>
+          <option value="text">Вставить текст</option><option value="file">Загрузить файл (TXT или JSON)</option>
         </select></label>
-        {source === 'text' ? <label>Расшифровка <textarea rows={7} value={text} {...errorAttr('transcript')} onChange={(e) => { setText(e.currentTarget.value); update('transcript') }} /></label>
-          : <label>Файл расшифровки <input type="file" accept=".txt,.json,text/plain,application/json" {...errorAttr('transcript')} onChange={(e) => { setFile(e.currentTarget.files?.[0]); update('transcript') }} />{file && <span>{file.name}</span>}</label>}
+        {source === 'text' ? <label>Расшифровка <textarea rows={7} placeholder={'Анна: Смету отправим к пятнице.\nОлег: Договор проверю завтра.'} value={text} {...errorAttr('transcript')} onChange={(e) => { setText(e.currentTarget.value); update('transcript') }} /></label>
+          : <div className="ri-dropzone">
+            <label htmlFor="ri-file-input">Файл расшифровки</label>
+            <p className="ri-dropzone-hint">Поддерживаются текстовые расшифровки TXT и JSON</p>
+            <input id="ri-file-input" type="file" accept=".txt,.json,text/plain,application/json" {...errorAttr('transcript')} onChange={(e) => { setFile(e.currentTarget.files?.[0]); update('transcript') }} />
+            {file && <span className="ri-file-name">{file.name}</span>}
+          </div>}
         {fieldError('transcript')}
-        <div className="ri-actions"><button type="button" onClick={() => void prepare(false)}>Предпросмотр</button><button type="submit">{previous ? 'Сохранить редакцию' : 'Сохранить встречу'}</button>
+        <div className="ri-actions ri-form-footer"><button type="button" onClick={() => void prepare(false)}>Предпросмотр</button><button type="submit">{previous ? 'Сохранить редакцию' : 'Сохранить встречу'}</button>
           {onCancel && <button type="button" onClick={onCancel}>Отмена</button>}</div>
       </fieldset>
       {busy && <p role="status">Обрабатываем расшифровку…</p>}
@@ -266,12 +314,24 @@ function MeetingIndex({ access, navigate }: { access: MeetingAccess; navigate?: 
   }, [access])
   return <>
     <header className="ri-pagehead">
-      <p className="ri-eyebrow">Реплика / Импорт</p>
+      <p className="ri-eyebrow">Реплика / Встречи</p>
       <h1>Встречи</h1>
       <p className="ri-muted">Загрузите расшифровку текстом или файлом и перейдите к разбору протокола.</p>
     </header>
-    <MeetingForm access={access} onSaved={(meeting) => navigate ? navigate(`/meetings/${encodeURIComponent(meeting.id)}`) : location.assign(meetingHref(meeting.id))} />
-    <section className="ri-card"><h2>Сохранённые встречи</h2>{error ? <p role="alert">{error}</p> : <MeetingList meetings={meetings} navigate={navigate} />}</section>
+    <div className="ri-workspace-grid">
+      <div className="ri-form-col">
+        <MeetingForm access={access} onSaved={(meeting) => navigate ? navigate(`/meetings/${encodeURIComponent(meeting.id)}`) : location.assign(meetingHref(meeting.id))} />
+      </div>
+      <aside className="ri-list-col" aria-label="Сохранённые встречи">
+        <section className="ri-card ri-saved-card">
+          <div className="ri-card-head">
+            <h2>Сохранённые встречи</h2>
+            {meetings && meetings.length > 0 && <span className="ri-count">{meetings.length}</span>}
+          </div>
+          {error ? <p role="alert">{error}</p> : <MeetingList meetings={meetings} navigate={navigate} />}
+        </section>
+      </aside>
+    </div>
   </>
 }
 
@@ -293,8 +353,18 @@ function SavedRoute({ meetingId, segmentId, access, navigate }: { meetingId: str
     return () => { stale = true }
   }, [meetingId, segmentId, access])
 
-  if (error) return <><p className="ri-back"><a href={routeHref('/meetings')} onClick={spaClick('/meetings', navigate)}>Все встречи</a></p><p role="alert">{error}</p></>
-  if (!saved) return <p role="status">Загрузка встречи…</p>
+  if (error) return <><p className="ri-back"><a href={routeHref('/meetings')} onClick={spaClick('/meetings', navigate)}>← Все встречи</a></p><p role="alert">{error}</p></>
+  if (!saved) {
+    return (
+      <div role="status" className="ri-card ri-skeleton-stack" aria-busy="true">
+        <div className="ri-skeleton ri-skel-title" />
+        <div className="ri-skeleton ri-skel-sub" />
+        <div className="ri-skeleton ri-skel-row" />
+        <div className="ri-skeleton ri-skel-row" />
+        <span className="ri-muted">Загрузка встречи…</span>
+      </div>
+    )
+  }
   if (!segmentId) return <SavedMeetingView meeting={saved} access={access} navigate={navigate} />
   const segments = saved.transcript.segments
   const segment = segments.find((s) => s.id === segmentId)

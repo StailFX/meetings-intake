@@ -202,7 +202,13 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
             </button>
           </p>
         )}
-        {!agendas && !error && <p role="status">Загружаем повестки…</p>}
+        {!agendas && !error && (
+          <div role="status" className="ra-skeleton-stack" aria-busy="true">
+            <div className="ra-skeleton ra-skel-row" />
+            <div className="ra-skeleton ra-skel-row" />
+            <span className="ra-sr-only">Загружаем повестки…</span>
+          </div>
+        )}
         {agendas?.length === 0 && <p>Пока нет сохранённых повесток.</p>}
         {agendas && agendas.length > 0 && (
           <ul className="ra-list">
@@ -211,7 +217,7 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
                 <SpaLink className="ra-agenda-link" href={agendaLink(agenda.id)} navigate={host?.navigate}>
                   {agenda.title}
                 </SpaLink>
-                <span>
+                <span className="ra-num">
                   {formatDate(agenda.date)} · {totalMinutes(agenda.items)} мин
                 </span>
               </li>
@@ -219,7 +225,7 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
           </ul>
         )}
         {!services && <button type="button" className="ra-alt" onClick={() => void openDemo()} disabled={openingDemo}>
-          Открыть пример из ТЗ
+          Открыть пример повестки
         </button>}
       </section>
     </>
@@ -703,7 +709,14 @@ function OpenAgenda({ id, host }: { id: string; host?: AgendaHostContext }) {
       </>
     )
   }
-  return <p role="status">Загружаем повестку…</p>
+  return (
+    <div role="status" className="ra-box ra-skeleton-stack" aria-busy="true">
+      <div className="ra-skeleton ra-skel-title" />
+      <div className="ra-skeleton ra-skel-row" />
+      <div className="ra-skeleton ra-skel-row" />
+      <span className="ra-sr-only">Загружаем повестку…</span>
+    </div>
+  )
 }
 
 function NewAgenda({ host }: { host?: AgendaHostContext }) {

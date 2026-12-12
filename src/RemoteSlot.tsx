@@ -50,7 +50,7 @@ export function RemoteSlot({
     async function load() {
       const system = window.System
       if (!system || typeof system.import !== 'function') {
-        throw new Error('Загрузчик модулей SystemJS недоступен.')
+        throw new Error('Не удалось инициализировать загрузчик раздела.')
       }
       const mod = (await system.import(resolvedUrl)) as Partial<RemoteModuleV1>
       if (controller.signal.aborted) return
@@ -95,8 +95,16 @@ export function RemoteSlot({
   return (
     <div className="rs-remote-wrap">
       {status === 'loading' && (
-        <div role="status" className="rs-card rs-loading">
-          Загружаем раздел «{title}»…
+        <div role="status" className="rs-card rs-loading" aria-busy="true">
+          <div className="rs-skel-head">
+            <div className="rs-skeleton rs-skel-eyebrow" />
+            <div className="rs-skeleton rs-skel-title" />
+          </div>
+          <div className="rs-skel-grid">
+            <div className="rs-skeleton rs-skel-block" />
+            <div className="rs-skeleton rs-skel-block" />
+          </div>
+          <p className="rs-muted rs-loading-label">Загружаем раздел «{title}»…</p>
         </div>
       )}
       {status === 'error' && (

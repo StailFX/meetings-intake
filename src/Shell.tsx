@@ -14,7 +14,6 @@ import {
   followupVersion,
   boardModuleUrl,
   remoteModuleUrl,
-  RELEASE_VERSION,
   DEFAULT_BOARD_VERSION,
   DEFAULT_REMOTE_VERSION,
   SERVER_WORKSPACE,
@@ -237,9 +236,9 @@ export default function Shell() {
     try {
       await services.seedDemo()
       refreshRoles()
-      showToast('Демо-встречи, поручения, вопросы и повестка загружены в PostgreSQL.')
+      showToast('Примеры встреч и поручений добавлены.')
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Не удалось загрузить демо-данные.')
+      showToast(err instanceof Error ? err.message : 'Не удалось загрузить примеры.')
     } finally {
       setSeeding(false)
     }
@@ -341,9 +340,12 @@ export default function Shell() {
               hidden={sandbox}
               onClick={() => void handleSeedDemo()}
             >
-              {seeding ? 'Загружаем…' : '+ Демо-встречи из ТЗ'}
+              {seeding ? 'Загружаем…' : 'Загрузить примеры'}
             </button>
-            <span>{sandbox ? `Локальная песочница · ${RELEASE_VERSION}` : 'PostgreSQL · GigaChat-Max'}</span>
+            <span className="rs-live-status">
+              <i className="rs-live-dot" aria-hidden="true" />
+              <span>{sandbox ? 'Локальный режим' : 'Рабочее пространство'}</span>
+            </span>
           </div>
         </div>
       </aside>
@@ -351,9 +353,14 @@ export default function Shell() {
       <div className="rs-right">
         <header className="rs-top">
           <div className="rs-crumb">
-            Команда / <strong>{SUBTITLES[parsed.section]}</strong>
+            <span className="rs-crumb-root">Команда</span>
+            <span className="rs-crumb-sep" aria-hidden="true">/</span>
+            <strong>{SUBTITLES[parsed.section]}</strong>
           </div>
           <div className="rs-top-controls">
+            <span className="rs-avatar" aria-hidden="true">
+              {actor.trim().slice(0, 1).toUpperCase() || 'Р'}
+            </span>
             <label className="rs-role">
               <span>Участник</span>
               <select
@@ -372,17 +379,20 @@ export default function Shell() {
         </header>
 
         <main className="rs-main">
-          {sandbox && <aside className="rs-card rs-sandbox-banner" aria-label="Режим песочницы">
-            <strong>BroJS · локальная песочница · оболочка {RELEASE_VERSION} · доска {boardVersion}</strong>
-            <p>Используйте только синтетические данные: этот origin общий для приложений курса. Импорт и повестка хранятся в IndexedDB этого браузера, отдельно от серверных данных.</p>
-            <a href={SERVER_WORKSPACE} target="_blank" rel="noreferrer">Открыть защищённое серверное пространство</a>
+          {sandbox && <aside className="rs-card rs-sandbox-banner" aria-label="Локальный режим">
+            <strong>Локальный режим</strong>
+            <p>Локальный режим — данные сохраняются только в этом браузере.</p>
+            <a className="rs-link-btn" href={SERVER_WORKSPACE} target="_blank" rel="noreferrer">Перейти в общее пространство</a>
           </aside>}
+          <div key={parsed.section} className="rs-stage">
           {parsed.section === 'meetings' && <MeetingImportScreen embedded shared={!sandbox} meetingId={parsed.meetingId} navigate={navigate} />}
-          {parsed.section === 'protocol' && sandbox && <section className="rs-card">
-            <h1>Протокол встречи</h1><p>Разбор, публикация поручений и GigaChat работают в защищённом серверном пространстве.</p>
-            <a href={SERVER_WORKSPACE + '/protocols'} target="_blank" rel="noreferrer">Открыть серверный протокол</a>
-            <p>В песочнице можно импортировать синтетическую расшифровку и открыть её исходные реплики.</p>
-            <button type="button" className="rs-btn" onClick={() => navigate('/meetings')}>Импортировать встречу</button>
+          {parsed.section === 'protocol' && sandbox && <section className="rs-card rs-sandbox-protocol">
+            <h1>Протокол встречи</h1>
+            <p className="rs-muted">Автоматический разбор протокола доступен в общем пространстве команды.</p>
+            <div className="rs-row-actions">
+              <a className="rs-btn" href={SERVER_WORKSPACE + '/protocols'} target="_blank" rel="noreferrer">Перейти в общее пространство</a>
+              <button type="button" className="rs-btn rs-btn-alt" onClick={() => navigate('/meetings')}>Импортировать встречу</button>
+            </div>
           </section>}
           {parsed.section === 'protocol' && !sandbox && (
             <RemoteSlot
@@ -457,6 +467,7 @@ export default function Shell() {
               onSeedDemo={handleSeedDemo}
             />
           )}
+          </div>
         </main>
       </div>
 

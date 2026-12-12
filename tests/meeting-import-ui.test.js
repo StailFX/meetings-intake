@@ -139,4 +139,69 @@ test('meetingImport.css follows Replica forest-green tokens and mobile ergonomic
   expect(css).toContain('font-size: 16px')
   expect(css).toMatch(/\.ri-list\s*\{[^}]*list-style:\s*none/)
   expect(css).not.toMatch(/#1d4ed8|#153f72|#275fb4/i)
+  expect(css).toContain('.ri-workspace-grid')
+  expect(css).toContain('appearance: none')
+  expect(css).toContain('prefers-reduced-motion: reduce')
+})
+
+test('Shell renders clean Russian copy, avatar badge, live status, and stage transition without technical jargon', () => {
+  const prevWindow = global.window
+  const prevLocation = global.location
+  const prevSessionStorage = global.sessionStorage
+  try {
+    global.sessionStorage = { getItem: () => 'Анна', setItem: () => {} }
+    const loc = {
+      pathname: '/meetings',
+      search: '',
+      hash: '',
+      origin: 'https://replica.readmepls.ru',
+      hostname: 'replica.readmepls.ru',
+    }
+    global.window = { location: loc }
+    global.location = loc
+    const { default: LiveShell } = loadTsx('Shell.tsx', { './apiClient': apiStub })
+    const liveHtml = renderToStaticMarkup(React.createElement(LiveShell))
+    expect(liveHtml).toContain('Рабочее пространство')
+    expect(liveHtml).toContain('Загрузить примеры')
+    expect(liveHtml).toContain('class="rs-avatar"')
+    expect(liveHtml).toContain('>А</span>')
+    expect(liveHtml).toContain('class="rs-stage"')
+    expect(liveHtml).not.toMatch(/PostgreSQL|GigaChat-Max|из ТЗ|IndexedDB|серверном пространстве/i)
+
+    const sbLoc = {
+      pathname: '/meetings-intake/',
+      search: '?sandbox=1',
+      hash: '#/protocols',
+      origin: 'https://ift-1.brojs.ru',
+      hostname: 'ift-1.brojs.ru',
+    }
+    global.window = { location: sbLoc }
+    global.location = sbLoc
+    const runtimeMod = loadTsx('releaseRuntime.ts')
+    runtimeMod.configureRelease({ local: true, brojs: true })
+    const { default: SandboxShell } = loadTsx('Shell.tsx', { './releaseRuntime': runtimeMod, './apiClient': apiStub })
+    const sandboxHtml = renderToStaticMarkup(React.createElement(SandboxShell))
+    expect(sandboxHtml).toContain('Локальный режим — данные сохраняются только в этом браузере.')
+    expect(sandboxHtml).toContain('Перейти в общее пространство')
+    expect(sandboxHtml).toContain('Автоматический разбор протокола доступен в общем пространстве команды.')
+    expect(sandboxHtml).not.toMatch(/PostgreSQL|GigaChat|IndexedDB|из ТЗ|серверном пространстве/i)
+  } finally {
+    global.window = prevWindow
+    global.location = prevLocation
+    global.sessionStorage = prevSessionStorage
+  }
+})
+
+test('shell.css and agenda.css include custom controls, tabular numerals, and reduced-motion support', () => {
+  const shellCss = fs.readFileSync(path.join(srcDir, 'shell.css'), 'utf8')
+  const agendaCss = fs.readFileSync(path.join(srcDir, 'agenda.css'), 'utf8')
+  for (const css of [shellCss, agendaCss]) {
+    expect(css).toContain('appearance: none')
+    expect(css).toContain('tabular-nums')
+    expect(css).toContain('prefers-reduced-motion: reduce')
+  }
+  expect(shellCss).toContain('@keyframes rsViewEnter')
+  expect(shellCss).toContain('@keyframes rsToastIn')
+  expect(shellCss).toContain('.rs-skeleton')
+  expect(agendaCss).toContain('@keyframes raWaveBreathe')
 })

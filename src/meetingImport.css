@@ -1,12 +1,17 @@
 .replica-import {
   --ri-ink: #172e29;
   --ri-muted: #526961;
-  --ri-paper: #f6f7f1;
+  --ri-paper: #f4f6f0;
   --ri-panel: #ffffff;
   --ri-line: #d5dfd4;
+  --ri-border: rgba(16, 63, 54, 0.11);
+  --ri-border-strong: rgba(16, 63, 54, 0.22);
+  --ri-shadow: 0 1px 2px rgba(16, 63, 54, 0.04), 0 8px 24px -14px rgba(16, 63, 54, 0.12);
+  --ri-shadow-hover: 0 4px 12px -4px rgba(16, 63, 54, 0.08), 0 16px 32px -18px rgba(16, 63, 54, 0.18);
   --ri-pine: #103f36;
   --ri-pine-hover: #165247;
   --ri-red: #933d34;
+  --ri-ease: cubic-bezier(0.22, 1, 0.36, 1);
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -15,13 +20,13 @@
 }
 
 main.replica-import {
-  max-width: 920px;
-  padding: 2rem 1rem;
+  max-width: 1180px;
+  padding: 2rem 1.25rem;
   margin: 0 auto;
 }
 
 section.replica-import {
-  max-width: 960px;
+  max-width: 1240px;
   padding: 0;
   margin: 0;
 }
@@ -33,7 +38,7 @@ section.replica-import {
 }
 
 .replica-import .ri-pagehead {
-  margin-bottom: 20px;
+  margin-bottom: 22px;
 }
 
 .replica-import .ri-eyebrow {
@@ -57,7 +62,7 @@ section.replica-import {
 
 .replica-import h2 {
   margin: 0 0 12px;
-  font-size: 20px;
+  font-size: 19px;
   line-height: 1.2;
   letter-spacing: -0.03em;
   color: var(--ri-ink);
@@ -69,7 +74,8 @@ section.replica-import {
 
 .replica-import .ri-muted {
   color: var(--ri-muted);
-  font-size: 13px;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .replica-import .ri-back {
@@ -81,7 +87,7 @@ section.replica-import {
   font-weight: 620;
   text-decoration: underline;
   text-underline-offset: 3px;
-  text-decoration-color: rgba(16, 63, 54, 0.4);
+  text-decoration-color: rgba(16, 63, 54, 0.35);
   transition: color 0.14s ease, text-decoration-color 0.14s ease;
 }
 
@@ -98,12 +104,32 @@ section.replica-import {
   min-height: 40px;
 }
 
+/* Balanced 2-column desktop workspace */
+.replica-import .ri-workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(290px, 0.85fr);
+  gap: 20px;
+  align-items: start;
+  min-width: 0;
+}
+
+.replica-import .ri-form-col,
+.replica-import .ri-list-col {
+  min-width: 0;
+}
+
+.replica-import .ri-saved-card {
+  position: sticky;
+  top: 82px;
+}
+
 .replica-import .ri-card {
-  margin-block: 16px;
-  padding: 20px;
-  border: 1px solid var(--ri-line);
-  border-radius: 15px;
+  margin-block: 0 18px;
+  padding: 22px;
+  border: 1px solid var(--ri-border);
+  border-radius: 16px;
   background: var(--ri-panel);
+  box-shadow: var(--ri-shadow);
   min-width: 0;
 }
 
@@ -113,16 +139,30 @@ section.replica-import {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .replica-import .ri-card-head h2 {
   margin: 0;
 }
 
+.replica-import .ri-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #edf3ea;
+  color: var(--ri-pine);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .replica-import fieldset {
   display: grid;
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
   margin: 0;
   border: 0;
@@ -130,7 +170,7 @@ section.replica-import {
 }
 
 .replica-import legend {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   padding: 0;
   font-size: 20px;
   font-weight: 680;
@@ -141,23 +181,24 @@ section.replica-import {
 .replica-import .ri-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
 }
 
 .replica-import .ri-stack {
   display: grid;
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
 }
 
 .replica-import label {
   display: grid;
-  gap: 5px;
+  gap: 6px;
   margin-bottom: 0;
   min-width: 0;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--ri-muted);
 }
 
@@ -168,27 +209,117 @@ section.replica-import {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  min-height: 40px;
-  padding: 8px 11px;
-  border: 1px solid #b8c8ba;
-  border-radius: 8px;
-  background: #ffffff;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1.5px solid #cfd9d2;
+  border-radius: 10px;
+  background: #fafbf8;
   color: var(--ri-ink);
   font: inherit;
   font-size: 15px;
   font-weight: 450;
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.replica-import input:hover:not(:disabled),
+.replica-import textarea:hover:not(:disabled),
+.replica-import select:hover:not(:disabled) {
+  border-color: #aebfb4;
+  background: #ffffff;
+}
+
+.replica-import input:focus,
+.replica-import textarea:focus,
+.replica-import select:focus {
+  outline: none;
+  border-color: var(--ri-pine);
+  background: #ffffff;
+  box-shadow: 0 0 0 3.5px rgba(16, 63, 54, 0.12);
+}
+
+.replica-import select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23103f36' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 16px 16px;
+  cursor: pointer;
+}
+
+.replica-import input::placeholder,
+.replica-import textarea::placeholder {
+  color: rgba(82, 105, 97, 0.62);
+}
+
+/* Dropzone file input */
+.replica-import .ri-dropzone {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1.5px dashed #b9c9be;
+  border-radius: 12px;
+  background: #f8faf5;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.replica-import .ri-dropzone:hover {
+  border-color: var(--ri-pine);
+  background: #f2f7ec;
+}
+
+.replica-import .ri-dropzone-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ri-muted);
 }
 
 .replica-import input[type="file"] {
-  padding: 7px 10px;
+  padding: 8px 10px;
+  background: #ffffff;
   overflow: hidden;
   text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.replica-import input[type="file"]::file-selector-button {
+  margin-right: 12px;
+  padding: 6px 12px;
+  border: 1px solid var(--ri-line);
+  border-radius: 8px;
+  background: #f2f6ee;
+  color: var(--ri-pine);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 630;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.replica-import input[type="file"]::file-selector-button:hover {
+  background: #e5efe0;
+  border-color: #b4c7b4;
+}
+
+.replica-import .ri-file-name {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #e7f0e4;
+  color: var(--ri-pine);
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .replica-import textarea {
-  min-height: 140px;
+  min-height: 156px;
   resize: vertical;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 .replica-import button {
@@ -197,22 +328,33 @@ section.replica-import {
   justify-content: center;
   gap: 6px;
   min-height: 40px;
-  padding: 8px 14px;
-  border: 1px solid var(--ri-line);
-  border-radius: 8px;
+  padding: 9px 16px;
+  border: 1.5px solid #cfd9d2;
+  border-radius: 10px;
   background: #ffffff;
   color: var(--ri-pine);
   font: inherit;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 13.5px;
+  font-weight: 640;
   line-height: 1.25;
   cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.16s var(--ri-ease),
+    box-shadow 0.16s ease;
 }
 
 .replica-import button:hover:not(:disabled) {
-  background: #eef4ea;
-  border-color: #b4c7b4;
+  background: #f1f6ec;
+  border-color: #afc2b5;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px -6px rgba(16, 63, 54, 0.18);
+}
+
+.replica-import button:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 .replica-import button[type="submit"],
@@ -226,6 +368,7 @@ section.replica-import {
 .replica-import button.ri-primary:hover:not(:disabled) {
   background: var(--ri-pine-hover);
   border-color: var(--ri-pine-hover);
+  box-shadow: 0 6px 16px -6px rgba(16, 63, 54, 0.42);
 }
 
 .replica-import button:disabled {
@@ -234,19 +377,19 @@ section.replica-import {
 }
 
 .replica-import :focus-visible {
-  outline: 3px solid var(--ri-pine);
+  outline: 3px solid rgba(16, 63, 54, 0.35);
   outline-offset: 2px;
 }
 
 .replica-import [role="alert"] {
   color: var(--ri-red);
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 560;
 }
 
 .replica-import [role="status"] {
   color: var(--ri-muted);
-  font-size: 14px;
+  font-size: 13.5px;
 }
 
 .replica-import .ri-actions {
@@ -254,6 +397,11 @@ section.replica-import {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 4px;
+}
+
+.replica-import .ri-form-footer {
+  padding-top: 10px;
+  border-top: 1px solid rgba(16, 63, 54, 0.08);
 }
 
 .replica-import .ri-protocol-controls {
@@ -264,9 +412,10 @@ section.replica-import {
 }
 
 .replica-import .ri-protocol-controls label {
-  flex: 1 1 200px;
+  flex: 1 1 210px;
 }
 
+/* Saved meetings list cards */
 .replica-import .ri-list {
   list-style: none;
   margin: 0;
@@ -276,49 +425,105 @@ section.replica-import {
 }
 
 .replica-import .ri-list li {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px 14px;
+  gap: 12px;
   min-height: 44px;
-  padding: 10px 14px;
+  padding: 12px 14px;
   margin: 0;
-  border: 1px solid var(--ri-line);
-  border-radius: 12px;
-  background: #f9fbf7;
+  border: 1px solid var(--ri-border);
+  border-radius: 13px;
+  background: #fafbf8;
   overflow-wrap: anywhere;
-  transition: border-color 0.14s ease, background 0.14s ease;
+  transition:
+    border-color 0.18s ease,
+    background-color 0.18s ease,
+    transform 0.18s var(--ri-ease),
+    box-shadow 0.18s ease;
 }
 
 .replica-import .ri-list li:hover {
-  border-color: #b4c8b4;
-  background: #f1f6ec;
+  border-color: var(--ri-border-strong);
+  background: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: var(--ri-shadow-hover);
+}
+
+.replica-import .ri-list-body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
 }
 
 .replica-import .ri-list a {
   display: inline-flex;
   align-items: center;
-  min-height: 40px;
-  color: var(--ri-pine);
-  font-size: 15px;
-  font-weight: 650;
+  min-height: 24px;
+  color: var(--ri-ink);
+  font-size: 14.5px;
+  font-weight: 660;
+  line-height: 1.3;
   text-decoration: none;
 }
 
-.replica-import .ri-list a:hover {
-  color: var(--ri-pine-hover);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.replica-import .ri-list a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 13px;
 }
 
-.replica-import .ri-list span {
+.replica-import .ri-list li:hover a {
+  color: var(--ri-pine);
+}
+
+.replica-import .ri-list-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.replica-import .ri-date-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e9f1e5;
+  color: var(--ri-pine);
+  font-size: 11.5px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+}
+
+.replica-import .ri-seg-pill {
   display: inline-flex;
   align-items: center;
   color: var(--ri-muted);
-  font-size: 13px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
+.replica-import .ri-list-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ri-muted);
+  font-size: 15px;
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: transform 0.18s var(--ri-ease), color 0.18s ease;
+}
+
+.replica-import .ri-list li:hover .ri-list-arrow {
+  transform: translateX(4px);
+  color: var(--ri-pine);
+}
+
+/* Segments list */
 .replica-import .ri-segments {
   list-style: none;
   margin: 12px 0 0;
@@ -328,12 +533,18 @@ section.replica-import {
 }
 
 .replica-import .ri-segments li {
-  padding: 12px 14px;
+  padding: 13px 15px;
   margin: 0;
-  border: 1px solid var(--ri-line);
-  border-radius: 12px;
-  background: #fcfdf9;
+  border: 1px solid var(--ri-border);
+  border-radius: 13px;
+  background: #fbfcf9;
   overflow-wrap: anywhere;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.replica-import .ri-segments li:hover {
+  border-color: var(--ri-border-strong);
+  background: #ffffff;
 }
 
 .replica-import .ri-segments small {
@@ -341,6 +552,7 @@ section.replica-import {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
   color: var(--ri-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .replica-import .ri-segments p {
@@ -351,12 +563,55 @@ section.replica-import {
 
 .replica-import blockquote {
   margin: 12px 0;
-  padding: 10px 14px;
+  padding: 12px 16px;
   border-inline-start: 4px solid var(--ri-pine);
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 10px 10px 0;
   background: var(--ri-paper);
   color: var(--ri-ink);
   white-space: pre-wrap;
+}
+
+/* Shimmer skeletons */
+.replica-import .ri-skeleton-list,
+.replica-import .ri-skeleton-stack {
+  display: grid;
+  gap: 10px;
+}
+
+.replica-import .ri-skeleton {
+  border-radius: 10px;
+  background: linear-gradient(90deg, #e8efe4 25%, #f4f7f1 50%, #e8efe4 75%);
+  background-size: 200% 100%;
+  animation: riShimmer 1.45s ease-in-out infinite;
+}
+
+.replica-import .ri-skel-row {
+  height: 58px;
+  border-radius: 12px;
+}
+
+.replica-import .ri-skel-title {
+  width: 56%;
+  height: 28px;
+}
+
+.replica-import .ri-skel-sub {
+  width: 34%;
+  height: 16px;
+}
+
+@keyframes riShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (max-width: 960px) {
+  .replica-import .ri-workspace-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .replica-import .ri-saved-card {
+    position: static;
+  }
 }
 
 @media (max-width: 600px) {
@@ -374,11 +629,6 @@ section.replica-import {
   .replica-import select {
     font-size: 16px;
   }
-  .replica-import .ri-list li {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-  }
   .replica-import .ri-actions {
     flex-direction: column;
     align-items: stretch;
@@ -386,5 +636,16 @@ section.replica-import {
   .replica-import .ri-actions button {
     width: 100%;
     min-height: 42px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .replica-import .ri-skeleton {
+    animation: none !important;
+  }
+  .replica-import *,
+  .replica-import *::before,
+  .replica-import *::after {
+    transition-duration: 0.01ms !important;
   }
 }

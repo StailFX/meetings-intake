@@ -4,8 +4,30 @@ import { routeHref } from './releaseRuntime'
 
 import { formatTime, uniqueQuoteRange, verifyEvidence, type QuoteRange } from './sourceEvidence'
 
-const formatDate = (date?: string | null) =>
-  date ? date.split('-').reverse().join('.') : 'Дата не указана'
+const RU_MONTHS = [
+  'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+  'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря',
+]
+
+function formatDate(date?: string | null) {
+  if (!date) return 'Дата не указана'
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date.trim())
+  if (!match) return date.split('-').reverse().join('.')
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (month < 1 || month > 12 || day < 1 || day > 31) return date
+  return `${day} ${RU_MONTHS[month - 1]} ${year}`
+}
+
+function pluralizeRu(count: number, one: string, few: string, many: string) {
+  const abs = Math.abs(count) % 100
+  const mod10 = abs % 10
+  if (abs > 10 && abs < 20) return `${count} ${many}`
+  if (mod10 === 1) return `${count} ${one}`
+  if (mod10 >= 2 && mod10 <= 4) return `${count} ${few}`
+  return `${count} ${many}`
+}
 
 function renderHighlighted(text: string, range?: QuoteRange) {
   if (!range) return text
@@ -103,16 +125,24 @@ export function SourcesScreen({
         )}
 
         {!meetings && !error && (
-          <p role="status" className="rs-card">
-            Загружаем встречи…
-          </p>
+          <div role="status" className="rs-meeting-grid" aria-busy="true">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="rs-card rs-skel-card">
+                <div className="rs-skeleton rs-skel-eyebrow" />
+                <div className="rs-skeleton rs-skel-title" />
+                <div className="rs-skeleton rs-skel-line" />
+                <div className="rs-skeleton rs-skel-line rs-skel-short" />
+              </div>
+            ))}
+            <span className="rs-sr-only">Загружаем встречи…</span>
+          </div>
         )}
 
         {meetings && meetings.length === 0 && (
           <div className="rs-card rs-empty-box">
             <h2>Пока нет сохранённых расшифровок</h2>
             <p className="rs-muted">
-              Создайте новый разбор в «Протоколе» или загрузите демонстрационные встречи из ТЗ.
+              Разберите расшифровку в «Протоколе» или загрузите готовые примеры.
             </p>
             <div className="rs-row-actions">
               <button type="button" className="rs-btn" onClick={() => navigate('/protocols')}>
@@ -124,7 +154,7 @@ export function SourcesScreen({
                 disabled={seeding}
                 onClick={() => void loadDemo()}
               >
-                {seeding ? 'Загружаем…' : 'Загрузить демо-встречи'}
+                {seeding ? 'Загружаем…' : 'Загрузить примеры'}
               </button>
             </div>
           </div>
@@ -136,16 +166,16 @@ export function SourcesScreen({
               <li key={meeting.id} className="rs-card rs-meeting-card">
                 <div className="rs-meeting-top">
                   <span className="rs-pill">
-                    {meeting.mode === 'live' ? 'GigaChat' : meeting.mode === 'manual' ? 'Ручной разбор' : 'Импорт'}
+                    {meeting.mode === 'live' ? 'Авторазбор' : meeting.mode === 'manual' ? 'По репликам' : 'Импорт'}
                   </span>
-                  <span className="rs-muted">{formatDate(meeting.meetingDate)}</span>
+                  <span className="rs-muted rs-num">{formatDate(meeting.meetingDate)}</span>
                 </div>
                 <h2>{meeting.title}</h2>
                 <p className="rs-muted">
                   Участники: {meeting.participants.join(', ') || 'не указаны'}
                 </p>
-                <p className="rs-muted">
-                  Реплик: {meeting.segmentCount} · Поручений: {meeting.publishedCount}/{meeting.actionCount} · Вопросов: {meeting.questionCount}
+                <p className="rs-muted rs-num">
+                  {pluralizeRu(meeting.segmentCount, 'реплика', 'реплики', 'реплик')} · Поручений: {meeting.publishedCount}/{meeting.actionCount} · Вопросов: {meeting.questionCount}
                 </p>
                 <div className="rs-row-actions">
                   <button
@@ -195,9 +225,18 @@ export function SourcesScreen({
       )}
 
       {!source && !error && !evidence.error && (
-        <p role="status" className="rs-card">
-          Загружаем реплики встречи…
-        </p>
+        <div role="status" className="rs-card rs-loading" aria-busy="true">
+          <div className="rs-skel-head">
+            <div className="rs-skeleton rs-skel-eyebrow" />
+            <div className="rs-skeleton rs-skel-title" />
+          </div>
+          <div className="rs-skel-stack">
+            <div className="rs-skeleton rs-skel-line" />
+            <div className="rs-skeleton rs-skel-line" />
+            <div className="rs-skeleton rs-skel-line rs-skel-short" />
+          </div>
+          <p className="rs-muted rs-loading-label">Загружаем реплики встречи…</p>
+        </div>
       )}
 
       {source && (
@@ -205,17 +244,21 @@ export function SourcesScreen({
           <div className="rs-hero">
             <p className="rs-eyebrow rs-eyebrow-light">Источники · {formatDate(source.meeting.meetingDate)}</p>
             <h1>{source.meeting.title}</h1>
-            <p className="rs-hero-meta">
-              {source.meeting.timeZone} · Редакция {source.meeting.sourceRevisionId?.slice(0, 8) || 'не указана'} ·{' '}
-              {source.segments.length} реплик · Аудиозапись не приложена
+            <p className="rs-hero-meta rs-num">
+              Текстовая расшифровка · {pluralizeRu(source.segments.length, 'реплика', 'реплики', 'реплик')}
             </p>
+            <div className="rs-hero-wave" aria-hidden="true">
+              {[22, 42, 28, 64, 48, 82, 56, 74, 38, 60, 44, 26].map((h, i) => (
+                <i key={i} style={{ height: `${h}%` }} />
+              ))}
+            </div>
           </div>
 
           <div className="rs-source-layout">
             <section className="rs-card" aria-label="Транскрипт встречи">
               <div className="rs-box-head">
                 <h2>Транскрипт</h2>
-                <span className="rs-count">{source.segments.length} реплик</span>
+                <span className="rs-count rs-num">{pluralizeRu(source.segments.length, 'реплика', 'реплики', 'реплик')}</span>
               </div>
               <ol className="rs-segments">
                 {source.segments.map((seg, idx) => {
@@ -229,16 +272,17 @@ export function SourcesScreen({
                     <li key={seg.id}>
                       <article
                         ref={isSelected ? activeRef : undefined}
+                        data-segment-id={seg.id}
                         className={`rs-segment${isSelected ? ' rs-segment-active' : ''}`}
                       >
                         <div className="rs-segment-head">
-                          <span className="rs-stamp">
-                            #{String(idx + 1).padStart(2, '0')} · {seg.id}
+                          <span className="rs-stamp rs-num">
+                            #{String(idx + 1).padStart(2, '0')}
                           </span>
                           <strong>{seg.speaker || 'Говорящий неизвестен'}</strong>
-                          {seg.startMs != null && seg.endMs != null
-                            ? <span>{formatTime(seg.startMs)}–{formatTime(seg.endMs)}</span>
-                            : <span>Без таймкода</span>}
+                          {seg.startMs != null && seg.endMs != null && (
+                            <span className="rs-time rs-num">{formatTime(seg.startMs)}–{formatTime(seg.endMs)}</span>
+                          )}
                           {isSelected ? (
                             <span className="rs-pill rs-pill-lime">Выбранная реплика</span>
                           ) : (
