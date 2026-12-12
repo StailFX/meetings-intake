@@ -1,5 +1,5 @@
 import styled from '@emotion/styled'
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { resolveTheme, shimmerKeyframes } from './theme'
 
 type MountedRemote = { unmount(): void | Promise<void> }
@@ -128,7 +128,7 @@ export function RemoteSlot({
   const latestContext = useRef(context)
   latestContext.current = context
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const host = containerRef.current
     if (!host) return
     // A delayed remote must only ever own its own mount element.
@@ -139,7 +139,11 @@ export function RemoteSlot({
     setStatus('loading')
     setErrorText('')
 
-    const resolvedUrl = new URL(url, window.location.origin).href
+    const remote = new URL(url, window.location.origin)
+    if (remote.origin === 'https://static.brojs.ru' && /^\/meetings-(board|protocol|followup)\/develop\/index\.js$/.test(remote.pathname)) {
+      remote.searchParams.set('build', '20261212.2')
+    }
+    const resolvedUrl = remote.href
 
     async function load() {
       const system = window.System
@@ -160,7 +164,28 @@ export function RemoteSlot({
         return
       }
       mounted = handle
-      setStatus('ready')
+      // A remote may resolve mount() before React commits its first frame.
+      // Keep just one loader visible until the initial data or an error arrives.
+      const signal = controller.signal
+      const observer = new MutationObserver(checkContent)
+      const timeout = window.setTimeout(reveal, 10000)
+      function dispose() {
+        observer.disconnect()
+        window.clearTimeout(timeout)
+        signal.removeEventListener('abort', dispose)
+      }
+      function reveal() {
+        dispose()
+        if (!signal.aborted) setStatus('ready')
+      }
+      function checkContent() {
+        if (outlet.hasChildNodes() && !outlet.querySelector('[role="status"][aria-busy="true"], .rb-skeleton-grid')) {
+          reveal()
+        }
+      }
+      signal.addEventListener('abort', dispose, { once: true })
+      observer.observe(outlet, { childList: true, subtree: true, attributeFilter: ['aria-busy'] })
+      checkContent()
     }
 
     void load().catch((err: unknown) => {
@@ -214,7 +239,7 @@ export function RemoteSlot({
           </RetryButton>
         </ErrorCard>
       )}
-      <div ref={containerRef} hidden={status === 'error'} />
+      <div ref={containerRef} hidden={status !== 'ready'} />
     </RemoteWrap>
   )
 }

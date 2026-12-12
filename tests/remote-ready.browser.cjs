@@ -1,0 +1,52 @@
+const assert = require('node:assert/strict')
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+
+async function test(browser) {
+  const server = await (await import('vite')).createServer({ server: { host: '127.0.0.1', port: 18590 } })
+  await server.listen()
+  try {
+    const page = await browser.newPage()
+    page.on('pageerror', console.error)
+    page.setDefaultTimeout(5000)
+    await page.route('**/fixture', async route => route.fulfill({
+      contentType: 'text/html',
+      body: await server.transformIndexHtml('/fixture.html', `<div id="app"></div><script type="module">
+        import React from 'react'
+        import { createRoot } from 'react-dom/client'
+        import { RemoteSlot } from '/src/RemoteSlot.tsx'
+        window.System = { import: async url => ({
+          contractVersion: 1,
+          mount(node) {
+            window.loadedUrl = url
+            node.innerHTML = '<div role="status" aria-busy="true">Pending</div>'
+            window.finish = () => { node.innerHTML = '<p>Ready</p>' }
+            return { unmount() {} }
+          }
+        }) }
+        const root = createRoot(document.getElementById('app'))
+        window.openModule = version => root.render(React.createElement(RemoteSlot, {
+          url: 'https://static.brojs.ru/meetings-protocol/' + version + '/index.js',
+          title: 'Protocol', mountKey: version, context: {}
+        }))
+        window.openModule('develop')
+      </script>`),
+    }))
+    await page.goto(server.resolvedUrls.local[0] + 'fixture')
+    await page.waitForFunction(() => window.loadedUrl)
+    assert.match(await page.evaluate(() => window.loadedUrl), /develop\/index\.js\?build=20261212\.2$/)
+    assert.equal(await page.getByText('Pending').isVisible(), false)
+    await page.locator('.rs-loading').waitFor()
+    await page.evaluate(() => window.finish())
+    await page.getByText('Ready').waitFor()
+    await page.evaluate(() => window.openModule('v1.0.0'))
+    await page.waitForFunction(() => window.loadedUrl.includes('v1.0.0'))
+    assert.equal(await page.evaluate(() => window.loadedUrl), 'https://static.brojs.ru/meetings-protocol/v1.0.0/index.js')
+    await page.evaluate(() => window.finish())
+    await page.getByText('Ready').waitFor()
+    console.log('Remote readiness and pinned URLs passed')
+  } finally { await server.close() }
+}
+
+chromium.launch({ channel: 'chrome' }).then(async browser => {
+  try { await test(browser) } finally { await browser.close() }
+}).catch(error => { console.error(error); process.exitCode = 1 })
