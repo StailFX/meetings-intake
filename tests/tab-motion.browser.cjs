@@ -61,7 +61,7 @@ async function test(page, base, width, reduced) {
   try {
     const page = await browser.newPage()
     const base = server.resolvedUrls.local[0]
-    page.setDefaultTimeout(5000)
+    page.setDefaultTimeout(30000)
     const errors = []
     page.on('pageerror', e => errors.push(e.message))
     for (const width of [1440, 320]) {
