@@ -66,6 +66,10 @@ export function listAgendaSources(board: Board): AgendaSource[] {
   ]
 }
 
+export function linkedQuestion(sources: AgendaSource[], id: string) {
+  return sources.find(({ ref }) => ref.kind === 'question' && ref.id === id)
+}
+
 export function moveTopic(items: AgendaItem[], id: string, delta: -1 | 1) {
   const index = items.findIndex((item) => item.id === id)
   const destination = index + delta
