@@ -1,3 +1,4 @@
+import { DatePicker } from '@replica/ui'
 import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
@@ -24,7 +25,6 @@ import {
   saveAgenda as saveLocalAgenda,
 } from './agendaStorage'
 import {
-  SELECT_CHEVRON_PINE,
   replicaTheme,
   resolveTheme,
   shimmerKeyframes,
@@ -55,8 +55,8 @@ const agendaGlobalStyles = css`
   }
 
   .replica-agenda *, .replica-agenda *::before, .replica-agenda *::after { box-sizing: border-box; }
-  .replica-agenda :is(button, input, textarea, select) { font: inherit; }
-  .replica-agenda :is(button, input, textarea, select, a):focus-visible {
+  .replica-agenda :is(button, input, textarea) { font: inherit; }
+  .replica-agenda :is(button, input, textarea, a):focus-visible {
     outline: 3px solid rgba(16, 63, 54, 0.35);
     outline-offset: 2px;
   }
@@ -262,7 +262,7 @@ const agendaGlobalStyles = css`
     min-width: 0;
   }
 
-  .replica-agenda :is(input, textarea, select) {
+  .replica-agenda :is(input, textarea) {
     width: 100%;
     min-width: 0;
     min-height: 40px;
@@ -275,26 +275,16 @@ const agendaGlobalStyles = css`
     transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
   }
 
-  .replica-agenda :is(input, textarea, select):hover:not(:disabled) {
+  .replica-agenda :is(input, textarea):hover:not(:disabled) {
     border-color: #aebfb4;
     background: #ffffff;
   }
 
-  .replica-agenda :is(input, textarea, select):focus {
+  .replica-agenda :is(input, textarea):focus {
     outline: none;
     border-color: var(--ra-pine);
     background: #ffffff;
     box-shadow: ${replicaTheme.shadows.focusRing};
-  }
-
-  .replica-agenda select {
-    appearance: none;
-    -webkit-appearance: none;
-    padding-right: 36px;
-    background-image: ${SELECT_CHEVRON_PINE};
-    background-repeat: no-repeat;
-    background-position: right 11px center;
-    background-size: 16px 16px;
   }
 
   .replica-agenda textarea {
@@ -626,7 +616,7 @@ const agendaGlobalStyles = css`
   }
 
   @media (max-width: 760px) {
-    .replica-agenda :is(input, textarea, select) { font-size: 16px; }
+    .replica-agenda :is(input, textarea) { font-size: 16px; }
     .replica-agenda :is(.ra-button, .ra-alt) { min-height: 42px; }
   }
 
@@ -1238,15 +1228,14 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
                   onChange={(event) => update({ title: event.currentTarget.value })}
                 />
               </label>
-              <label>
-                Дата
-                <input
-                  type="date"
-                  required
-                  value={agenda.date}
-                  onChange={(event) => update({ date: event.currentTarget.value })}
-                />
-              </label>
+              <DatePicker
+                label="Дата"
+                required
+                disabled={busy}
+                clearable={false}
+                value={agenda.date}
+                onChange={(date) => { if (date) update({ date }) }}
+              />
               <label>
                 Бюджет, мин
                 <input

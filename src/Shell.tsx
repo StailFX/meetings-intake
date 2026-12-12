@@ -1,3 +1,4 @@
+import { ReplicaGlobalStyles, Select } from '@replica/ui'
 import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
@@ -37,8 +38,6 @@ import {
   useWorkspaceSelector,
 } from './store'
 import {
-  SELECT_CHEVRON_LIME,
-  SELECT_CHEVRON_PINE,
   pulseKeyframes,
   replicaTheme,
   resolveTheme,
@@ -303,36 +302,8 @@ const shellGlobalStyles = css`
     color: var(--rs-muted);
   }
 
-  .rs-role select {
-    appearance: none;
-    -webkit-appearance: none;
-    min-height: 38px;
-    border: 1.5px solid #cfd9d2;
-    background-color: ${replicaTheme.surfaceSoft};
-    background-image: ${SELECT_CHEVRON_PINE};
-    background-repeat: no-repeat;
-    background-position: right 11px center;
-    background-size: 15px 15px;
-    color: var(--rs-ink);
-    border-radius: 10px;
-    padding: 6px 36px 6px 12px;
-    font: inherit;
-    font-size: 13.5px;
-    font-weight: 620;
-    cursor: pointer;
-    transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
-  }
-
-  .rs-role select:hover {
-    border-color: #aebfb4;
-    background-color: #ffffff;
-  }
-
-  .rs-role select:focus {
-    outline: none;
-    border-color: var(--rs-pine);
-    background-color: #ffffff;
-    box-shadow: ${replicaTheme.shadows.focusRing};
+  .rs-role > div {
+    width: 180px;
   }
 
   .rs-mobile-role {
@@ -730,22 +701,9 @@ const shellGlobalStyles = css`
       font-size: 12px;
       color: #d9e8dd;
     }
-    .rs-mobile-role select {
-      appearance: none;
-      -webkit-appearance: none;
-      min-height: 38px;
-      border: 1.5px solid rgba(255, 255, 255, 0.22);
-      border-radius: 10px;
-      background-color: rgba(255, 255, 255, 0.1);
-      background-image: ${SELECT_CHEVRON_LIME};
-      background-repeat: no-repeat;
-      background-position: right 10px center;
-      background-size: 15px 15px;
-      color: #fff;
-      padding: 5px 34px 5px 11px;
-      font: inherit;
-      font-size: 14px;
-      font-weight: 600;
+    .rs-mobile-role > div {
+      width: min(42vw, 180px);
+      color: var(--rs-ink);
     }
     .rs-nav-list {
       flex-direction: row;
@@ -796,11 +754,8 @@ const shellGlobalStyles = css`
     .rs-card {
       padding: 16px;
     }
-    .rs-mobile-role span {
+    .rs-mobile-role > span {
       display: none;
-    }
-    .rs-mobile-role select {
-      font-size: 16px;
     }
   }
 
@@ -1173,6 +1128,7 @@ function ShellContent() {
   const dispatch = useWorkspaceDispatch()
   const actor = useWorkspaceSelector(selectActor)
   const roles = useWorkspaceSelector(selectRoles)
+  const actorOptions = roles.map((value) => ({ value, label: value }))
   const toast = useWorkspaceSelector(selectToast)
   const seeding = useWorkspaceSelector(selectSeeding)
   const flags = useWorkspaceSelector(selectFlags)
@@ -1322,6 +1278,7 @@ function ShellContent() {
 
   return (
     <ShellLayout className="rs-shell">
+      <ReplicaGlobalStyles />
       <Global styles={shellGlobalStyles} />
       <Sidebar className="rs-side" aria-label="Навигация Реплики">
         <SidebarInner className="rs-side-inner">
@@ -1339,20 +1296,10 @@ function ShellContent() {
               </span>
               Реплика
             </a>
-            <label className="rs-mobile-role">
+            <div className="rs-mobile-role">
               <span>Роль</span>
-              <select
-                aria-label="Участник (мобильный)"
-                value={actor}
-                onChange={(e) => changeActor(e.target.value)}
-              >
-                {roles.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <Select size="sm" aria-label="Участник (мобильный)" value={actor} options={actorOptions} onChange={changeActor} />
+            </div>
           </div>
 
           <div className="rs-space">Рабочее пространство</div>
@@ -1407,20 +1354,10 @@ function ShellContent() {
             <span className="rs-avatar" aria-hidden="true">
               {actor.trim().slice(0, 1).toUpperCase() || 'Р'}
             </span>
-            <label className="rs-role">
+            <div className="rs-role">
               <span>Участник</span>
-              <select
-                aria-label="Участник"
-                value={actor}
-                onChange={(e) => changeActor(e.target.value)}
-              >
-                {roles.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <Select size="sm" aria-label="Участник" value={actor} options={actorOptions} onChange={changeActor} />
+            </div>
           </div>
         </TopBar>
 
