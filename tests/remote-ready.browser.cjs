@@ -34,7 +34,7 @@ async function test(browser) {
     }))
     await page.goto(server.resolvedUrls.local[0] + 'fixture')
     await page.waitForFunction(() => window.loadedUrl)
-    assert.match(await page.evaluate(() => window.loadedUrl), /develop\/index\.js\?build=20261212\.2$/)
+    assert.match(await page.evaluate(() => window.loadedUrl), /develop\/index\.js\?build=20261212\.4$/)
     assert.equal(await page.getByText('Pending').isVisible(), false)
     await page.locator('.rs-loading').waitFor()
     await page.evaluate(() => window.finish())

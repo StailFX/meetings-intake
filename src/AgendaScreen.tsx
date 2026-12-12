@@ -63,8 +63,8 @@ const agendaGlobalStyles = css`
   }
   .replica-agenda a { color: inherit; }
   .replica-agenda h1, .replica-agenda h2 { margin: 0; line-height: 1.12; }
-  .replica-agenda h1 { font-size: clamp(30px, 4vw, 46px); letter-spacing: -0.05em; font-weight: 700; }
-  .replica-agenda h2 { font-size: 20px; letter-spacing: -0.03em; }
+  .replica-agenda h1 { font-size: clamp(30px, 4vw, 44px); letter-spacing: -0.045em; font-weight: 700; }
+  .replica-agenda h2 { font-size: 20px; line-height: 1.25; letter-spacing: -0.03em; }
   .replica-agenda p { margin: 8px 0; }
   .replica-agenda .ra-num { font-variant-numeric: tabular-nums; }
   .replica-agenda .ra-sr-only {
@@ -133,16 +133,16 @@ const agendaGlobalStyles = css`
     flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 14px;
-    margin-bottom: 22px;
+    gap: 16px;
+    margin-bottom: 24px;
   }
 
   .replica-agenda .ra-back {
     display: inline-flex;
     align-items: center;
-    min-height: 36px;
-    margin-bottom: 10px;
-    font-size: 13.5px;
+    min-height: 40px;
+    margin-bottom: 12px;
+    font-size: 14px;
     font-weight: 640;
     color: var(--ra-pine);
     text-decoration: underline;
@@ -160,8 +160,8 @@ const agendaGlobalStyles = css`
     position: relative;
     isolation: isolate;
     overflow: hidden;
-    margin: 18px 0 22px;
-    padding: 26px 30px;
+    margin: 20px 0;
+    padding: 28px 32px;
     border-radius: 18px;
     background:
       radial-gradient(circle at 86% 26%, rgba(216, 246, 162, 0.2), transparent 52%),
@@ -178,6 +178,7 @@ const agendaGlobalStyles = css`
 
   .replica-agenda .ra-hero h2 {
     font-size: clamp(24px, 3.2vw, 38px);
+    line-height: 1.12;
   }
 
   .replica-agenda .ra-hero p {
@@ -221,14 +222,14 @@ const agendaGlobalStyles = css`
   .replica-agenda .ra-stack {
     container-type: inline-size;
     display: grid;
-    gap: 18px;
+    gap: 20px;
     min-width: 0;
   }
 
   .replica-agenda .ra-box {
     min-width: 0;
     margin: 0;
-    padding: 22px;
+    padding: 24px;
     border: 1px solid var(--ra-border);
     border-radius: 16px;
     background: #ffffff;
@@ -237,22 +238,29 @@ const agendaGlobalStyles = css`
 
   .replica-agenda .ra-summary {
     position: sticky;
-    top: 82px;
+    top: 88px;
   }
 
   .replica-agenda legend {
-    padding: 0 4px;
-    font-size: 19px;
-    font-weight: 680;
-    letter-spacing: -0.025em;
+    float: left;
+    width: 100%;
+    margin: 0 0 16px;
+    padding: 0;
+    font-size: 20px;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -0.03em;
     color: var(--ra-ink);
   }
+
+  .replica-agenda legend + * { clear: both; }
+  .replica-agenda .ra-topics:empty { display: none; }
+  .replica-agenda .ra-box > p + .ra-topics:empty + .ra-actions { margin-top: 16px; }
 
   .replica-agenda .ra-meta-fields {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(208px, 0.65fr) 116px;
-    gap: 12px;
-    margin-top: 8px;
+    gap: 16px;
   }
 
   .replica-agenda textarea {
@@ -360,11 +368,11 @@ const agendaGlobalStyles = css`
 
   .replica-agenda .ra-list,
   .replica-agenda .ra-topics {
-    margin: 0 0 14px;
+    margin: 0 0 16px;
     padding: 0;
     list-style: none;
     display: grid;
-    gap: 10px;
+    gap: 12px;
   }
 
   .replica-agenda .ra-list li {
@@ -373,17 +381,16 @@ const agendaGlobalStyles = css`
     justify-content: space-between;
     align-items: center;
     gap: 8px 16px;
-    padding: 16px 18px;
+    padding: 16px;
     border: 1px solid var(--ra-border);
     border-radius: 13px;
     background: ${replicaTheme.surfaceSoft};
-    transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.18s var(--ra-ease), box-shadow 0.18s ease;
+    transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
   }
 
   .replica-agenda .ra-list li:hover {
     border-color: var(--ra-border-strong);
     background: #ffffff;
-    transform: translateY(-1px);
     box-shadow: var(--ra-shadow-hover);
   }
 
@@ -399,6 +406,14 @@ const agendaGlobalStyles = css`
     font-weight: 660;
     color: var(--ra-pine);
     text-decoration: none;
+  }
+
+  .replica-agenda .ra-saved .ra-list li { position: relative; }
+  .replica-agenda .ra-agenda-link::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 13px;
   }
 
   .replica-agenda .ra-agenda-link:hover {
@@ -559,6 +574,7 @@ const agendaGlobalStyles = css`
   }
 
   .replica-agenda .ra-eyebrow {
+    line-height: 1.4;
     margin: 0 0 8px;
     font-size: 11px;
     font-weight: 700;
@@ -576,7 +592,7 @@ const agendaGlobalStyles = css`
     .replica-agenda .ra-meta-fields > :first-child { grid-column: 1 / -1; }
   }
 
-  @media (max-width: 860px) {
+  @media (max-width: 900px) {
     .replica-agenda { display: block; }
     .replica-agenda .ra-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; }
     .replica-agenda .ra-nav nav { margin-top: 0; }
@@ -604,7 +620,11 @@ const agendaGlobalStyles = css`
     .replica-agenda .ra-actions button { width: 100%; }
   }
 
-  @media (max-width: 480px) {
+  @media (max-width: 600px) {
+    .replica-agenda .ra-heading { margin-bottom: 16px; }
+    .replica-agenda .ra-heading .ra-button { width: 100%; }
+    .replica-agenda :is(.ra-stack, .ra-grid, .ra-saved) { gap: 16px; }
+    .replica-agenda .ra-hero { margin: 16px 0; }
     .replica-agenda .ra-box { padding: 16px; }
   }
 
