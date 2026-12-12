@@ -12,6 +12,8 @@ import {
   resolveConfiguredModuleUrl,
   resolveFeatureFlags,
   resolveRemoteVersion,
+  withHostedSettings,
+  type HostedSettings,
 } from './releaseRuntime'
 export { getMeeting, getSegment, listMeetings } from './meetingApi'
 export default { default: Screen }
@@ -33,9 +35,17 @@ function readFeature(config: VirtualModuleConfig | undefined, app: string, key: 
 }
 
 export async function mount(Component: ComponentType, element: HTMLElement) {
+  return renderWorkspace(Component, element)
+}
+
+export async function mountHosted(element: HTMLElement, settings: HostedSettings = {}) {
+  return renderWorkspace(Screen, element, settings)
+}
+
+async function renderWorkspace(Component: ComponentType, element: HTMLElement, host?: HostedSettings) {
   unmount()
   const generation = mountGeneration
-  const brojs = isBrojsHost(location)
+  const brojs = Boolean(host) || isBrojsHost(location)
   const local = isSandboxRequested(location)
   let config: VirtualModuleConfig | undefined
   if ((brojs || local) && window.System) {
@@ -80,7 +90,7 @@ export async function mount(Component: ComponentType, element: HTMLElement) {
     config,
     brojsGlobal,
   })
-  configureRelease({
+  const defaults = {
     local,
     brojs,
     apiBaseUrl,
@@ -102,14 +112,14 @@ export async function mount(Component: ComponentType, element: HTMLElement) {
     }),
     moduleUrls,
     featureFlags,
-  })
-  const store = createWorkspaceStore({ flags: featureFlags })
+  }
+  const settings = host ? withHostedSettings(defaults, host) : defaults
+  configureRelease(settings)
+  const store = createWorkspaceStore({ flags: { ...featureFlags, ...settings.featureFlags } })
   root = createRoot(element)
   root.render(
     <Provider store={store}>
-      <IntakeEmotionProvider>
-        <Component />
-      </IntakeEmotionProvider>
+      {Component === Screen ? <Screen /> : <IntakeEmotionProvider><Component /></IntakeEmotionProvider>}
     </Provider>,
   )
 }
