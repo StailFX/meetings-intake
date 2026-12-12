@@ -56,13 +56,14 @@ const importGlobalStyles = css`
   }
 
   .replica-import .ri-pagehead {
-    margin-bottom: 22px;
+    margin-bottom: 24px;
   }
 
   .replica-import .ri-eyebrow {
     margin: 0 0 8px;
     font-size: 11px;
     font-weight: 700;
+    line-height: 1.4;
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--ri-muted);
@@ -70,8 +71,8 @@ const importGlobalStyles = css`
 
   .replica-import h1 {
     margin: 0;
-    font-size: clamp(28px, 4vw, 44px);
-    line-height: 1.08;
+    font-size: clamp(30px, 4vw, 44px);
+    line-height: 1.12;
     letter-spacing: -0.045em;
     font-weight: 700;
     color: var(--ri-ink);
@@ -79,9 +80,9 @@ const importGlobalStyles = css`
   }
 
   .replica-import h2 {
-    margin: 0 0 12px;
-    font-size: 19px;
-    line-height: 1.2;
+    margin: 0 0 16px;
+    font-size: 20px;
+    line-height: 1.25;
     letter-spacing: -0.03em;
     color: var(--ri-ink);
   }
@@ -90,9 +91,11 @@ const importGlobalStyles = css`
     margin: 6px 0 0;
   }
 
+  .replica-import .ri-pagehead .ri-muted { margin-top: 8px; }
+
   .replica-import .ri-muted {
     color: var(--ri-muted);
-    font-size: 13.5px;
+    font-size: 14px;
     font-variant-numeric: tabular-nums;
   }
 
@@ -141,8 +144,8 @@ const importGlobalStyles = css`
   }
 
   .replica-import .ri-card {
-    margin-block: 0 18px;
-    padding: 22px;
+    margin-block: 0 20px;
+    padding: 24px;
     border: 1px solid var(--ri-border);
     border-radius: 16px;
     background: var(--ri-panel);
@@ -150,13 +153,17 @@ const importGlobalStyles = css`
     min-width: 0;
   }
 
+  .replica-import .ri-workspace-grid .ri-card:last-child {
+    margin-bottom: 0;
+  }
+
   .replica-import .ri-card-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 14px;
+    gap: 12px;
+    margin-bottom: 16px;
   }
 
   .replica-import .ri-card-head h2 {
@@ -179,7 +186,7 @@ const importGlobalStyles = css`
 
   .replica-import fieldset {
     display: grid;
-    gap: 14px;
+    gap: 16px;
     min-width: 0;
     margin: 0;
     border: 0;
@@ -190,21 +197,22 @@ const importGlobalStyles = css`
     margin-bottom: 16px;
     padding: 0;
     font-size: 20px;
-    font-weight: 680;
+    font-weight: 700;
+    line-height: 1.25;
     letter-spacing: -0.03em;
     color: var(--ri-ink);
   }
 
   .replica-import .ri-grid-2 {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: 16px;
     min-width: 0;
   }
 
   .replica-import .ri-stack {
     display: grid;
-    gap: 14px;
+    gap: 16px;
     min-width: 0;
   }
 
@@ -228,7 +236,7 @@ const importGlobalStyles = css`
   .replica-import .ri-sources [role="tab"] {
     flex: 1;
     justify-content: center;
-    min-height: 42px;
+    min-height: 40px;
     padding: 8px 3px;
     border-radius: 10px;
   }
@@ -349,12 +357,12 @@ const importGlobalStyles = css`
   .replica-import .ri-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 12px;
     margin-top: 4px;
   }
 
   .replica-import .ri-form-footer {
-    padding-top: 10px;
+    padding-top: 16px;
     border-top: 1px solid rgba(16, 63, 54, 0.08);
   }
 
@@ -374,7 +382,7 @@ const importGlobalStyles = css`
     margin: 0;
     padding: 0;
     display: grid;
-    gap: 10px;
+    gap: 12px;
   }
 
   .replica-import .ri-list li {
@@ -400,7 +408,6 @@ const importGlobalStyles = css`
   .replica-import .ri-list li:hover {
     border-color: var(--ri-border-strong);
     background: #ffffff;
-    transform: translateY(-1px);
     box-shadow: var(--ri-shadow-hover);
   }
 
@@ -485,7 +492,7 @@ const importGlobalStyles = css`
   }
 
   .replica-import .ri-segments li {
-    padding: 13px 15px;
+    padding: 12px 16px;
     margin: 0;
     border: 1px solid var(--ri-border);
     border-radius: 13px;
@@ -526,7 +533,7 @@ const importGlobalStyles = css`
   .replica-import .ri-skeleton-list,
   .replica-import .ri-skeleton-stack {
     display: grid;
-    gap: 10px;
+    gap: 12px;
   }
 
   .replica-import .ri-skeleton {
@@ -564,7 +571,11 @@ const importGlobalStyles = css`
     main.replica-import {
       padding: 16px 12px 32px;
     }
+    .replica-import .ri-workspace-grid { gap: 16px; }
+    .replica-import .ri-pagehead { margin-bottom: 20px; }
+    .replica-import .ri-protocol-controls { display: grid; grid-template-columns: minmax(0, 1fr); }
     .replica-import .ri-card {
+      margin-bottom: 16px;
       padding: 16px;
     }
     .replica-import .ri-grid-2 {
@@ -610,8 +621,8 @@ export const ImportMainSurface = styled.main`
 `
 
 const ImportCard = styled.section`
-  margin-block: 0 18px;
-  padding: 22px;
+  margin-block: 0 20px;
+  padding: 24px;
   border: 1px solid ${({ theme }) => resolveTheme(theme).border};
   border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
   background: ${({ theme }) => resolveTheme(theme).surface};
@@ -620,8 +631,8 @@ const ImportCard = styled.section`
 `
 
 const ImportFormCard = styled.form`
-  margin-block: 0 18px;
-  padding: 22px;
+  margin-block: 0 20px;
+  padding: 24px;
   border: 1px solid ${({ theme }) => resolveTheme(theme).border};
   border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
   background: ${({ theme }) => resolveTheme(theme).surface};

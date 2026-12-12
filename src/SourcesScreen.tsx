@@ -41,14 +41,15 @@ export const SourcesSurface = styled.section`
 
   h1 {
     margin: 0;
-    font-size: clamp(28px, 4vw, 44px);
-    line-height: 1.08;
+    font-size: clamp(30px, 4vw, 44px);
+    line-height: 1.12;
     letter-spacing: -0.045em;
   }
 
   h2 {
-    margin: 0 0 10px;
-    font-size: 19px;
+    margin: 0 0 12px;
+    font-size: 20px;
+    line-height: 1.25;
     letter-spacing: -0.03em;
   }
 
@@ -57,8 +58,21 @@ export const SourcesSurface = styled.section`
     font-size: 14.5px;
   }
 
-  p {
-    margin: 6px 0 0;
+  p { margin: 8px 0 0; }
+  .rs-eyebrow { margin: 0 0 8px; }
+  .rs-pagehead .rs-muted { font-size: 14px; }
+  .rs-box-head h2, .rs-meeting-card h2 { margin: 0; }
+  .rs-meeting-card .rs-muted { font-size: 13px; }
+  .rs-box-head { flex-wrap: wrap; }
+  .rs-meeting-top, .rs-meeting-card, .rs-source-aside { overflow-wrap: anywhere; }
+  .rs-meeting-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 20px; }
+  .rs-linked-group { padding-top: 16px; margin-top: 16px; }
+  .rs-linked-list li { padding: 12px 16px; gap: 4px; }
+  .rs-linked-list li:hover { transform: none; }
+  .rs-back-row { margin: 0 0 16px; }
+  @media (max-width: 600px) {
+    .rs-meeting-grid { gap: 16px; }
+    .rs-pagehead > button { width: 100%; }
   }
 `
 
@@ -71,8 +85,8 @@ const SourcesHero = styled.div`
     radial-gradient(circle at 86% 24%, rgba(216, 246, 162, 0.2), transparent 52%),
     linear-gradient(135deg, #0d322b 0%, #13443a 62%, #185145 100%);
   color: #fff;
-  padding: clamp(20px, 3vw, 30px);
-  margin-bottom: 22px;
+  padding: clamp(20px, 3vw, 28px) clamp(20px, 3vw, 32px);
+  margin-bottom: 20px;
   box-shadow: ${({ theme }) => resolveTheme(theme).shadows.hero};
 
   h1,
@@ -114,7 +128,7 @@ const SourcesMeetingCard = styled.li`
   background: ${({ theme }) => resolveTheme(theme).surface};
   border: 1px solid ${({ theme }) => resolveTheme(theme).border};
   border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
-  padding: 22px;
+  padding: 24px;
   min-width: 0;
   box-shadow: ${({ theme }) => resolveTheme(theme).shadows.card};
   transition:
@@ -123,19 +137,23 @@ const SourcesMeetingCard = styled.li`
     transform 0.2s ${({ theme }) => resolveTheme(theme).motion.ease};
 
   &:hover {
-    transform: translateY(-2px);
     border-color: ${({ theme }) => resolveTheme(theme).borderStrong};
     box-shadow: ${({ theme }) => resolveTheme(theme).shadows.cardHover};
   }
 
   .rs-row-actions {
     margin-top: auto;
-    padding-top: 16px;
+    padding-top: 20px;
+    display: grid;
+    gap: 8px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
   }
+  .rs-row-actions button { padding-inline: 8px; font-size: 13px; }
+  .rs-row-actions button:only-child { grid-column: 1 / -1; }
 `
 
 const SourceSegmentArticle = styled.article<{ $active?: boolean }>`
-  padding: 14px 16px;
+  padding: 16px;
   border-radius: ${({ theme }) => resolveTheme(theme).radii.lg};
   border: 1px solid ${({ $active }) => ($active ? '#a9cc84' : 'rgba(16, 63, 54, 0.08)')};
   background: ${({ $active }) =>
@@ -158,7 +176,7 @@ const SourcesSkeletonCard = styled.div`
   background: ${({ theme }) => resolveTheme(theme).surface};
   border: 1px solid ${({ theme }) => resolveTheme(theme).border};
   border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
-  padding: 22px;
+  padding: 24px;
   box-shadow: ${({ theme }) => resolveTheme(theme).shadows.card};
 `
 
