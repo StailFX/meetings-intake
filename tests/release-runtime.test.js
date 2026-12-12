@@ -293,6 +293,7 @@ test('resolveFeatureFlags reads intake and remote-scoped BroJS flags with query 
   expect(flags).toEqual({
     agenda: false,
     followup: false,
+    auth: false,
     demoSeed: false,
     aiParse: false,
     monetization: false,
@@ -302,4 +303,12 @@ test('resolveFeatureFlags reads intake and remote-scoped BroJS flags with query 
   runtime.configureRelease({ local: false, brojs: true, featureFlags: flags })
   expect(runtime.featureFlags).toEqual(flags)
   expect(runtime.getEffectiveFeatureFlags('?ff_agenda=1').agenda).toBe(true)
+})
+
+test('auth defaults off and accepts Fire and hosted overrides', () => {
+  const runtime = load()
+  expect(runtime.resolveFeatureFlags().auth).toBe(false)
+  const flags = runtime.resolveFeatureFlags({ config: { getFeatures: () => ({ auth: { on: true } }) } })
+  expect(flags.auth).toBe(true)
+  expect(runtime.withHostedSettings({ featureFlags: flags }, { featureFlags: { auth: false } }).featureFlags.auth).toBe(false)
 })

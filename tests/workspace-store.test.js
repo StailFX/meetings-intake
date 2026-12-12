@@ -61,6 +61,7 @@ test('workspaceSlice reducer updates actor, roles, toast, seeding, and flags cle
   expect(storeMod.selectFlags(store.getState())).toEqual({
     agenda: true,
     followup: true,
+    auth: false,
     demoSeed: true,
     aiParse: true,
     monetization: true,
@@ -86,6 +87,7 @@ test('workspaceSlice reducer updates actor, roles, toast, seeding, and flags cle
   expect(storeMod.selectFlags(store.getState())).toEqual({
     agenda: false,
     followup: true,
+    auth: false,
     demoSeed: false,
     aiParse: true,
     monetization: true,
