@@ -140,9 +140,9 @@ const agendaGlobalStyles = css`
   .replica-agenda .ra-back {
     display: inline-flex;
     align-items: center;
-    min-height: 36px;
-    margin-bottom: 10px;
-    font-size: 13.5px;
+    min-height: 40px;
+    margin-bottom: 12px;
+    font-size: 14px;
     font-weight: 640;
     color: var(--ra-pine);
     text-decoration: underline;

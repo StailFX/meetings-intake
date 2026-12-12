@@ -117,6 +117,8 @@ const importGlobalStyles = css`
     text-decoration-color: var(--ri-pine-hover);
   }
 
+  .replica-import .ri-back a { font-size: 14px; font-weight: 640; }
+
   .replica-import .ri-back a,
   .replica-import .ri-segments a,
   .replica-import .ri-protocol-link a {
@@ -140,7 +142,7 @@ const importGlobalStyles = css`
 
   .replica-import .ri-saved-card {
     position: sticky;
-    top: 82px;
+    top: 88px;
   }
 
   .replica-import .ri-card {
