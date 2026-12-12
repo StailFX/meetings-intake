@@ -63,10 +63,12 @@ export const SELECT_CHEVRON_LIME =
 
 export const viewEnterKeyframes = keyframes`
   from {
-    opacity: 0.88;
+    opacity: 0.45;
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
+    transform: none;
   }
 `
 
