@@ -973,6 +973,8 @@ const SeedButton = styled.button`
   }
 `
 
+const AudioLink = SeedButton.withComponent('a')
+
 const ActionButton = styled.button`
   display: inline-flex;
   align-items: center;
@@ -1373,9 +1375,9 @@ function ShellContent() {
 
           <div className="rs-side-foot">
             {!sandbox && writable && parsed.section !== 'meetings' && parsed.section !== 'protocol' && (
-              <SeedButton as="a" href={routeHref(audioPath)} onClick={(event) => onNavClick(event, audioPath)}>
+              <AudioLink href={routeHref(audioPath)} onClick={(event) => onNavClick(event, audioPath)}>
                 Загрузить аудио
-              </SeedButton>
+              </AudioLink>
             )}
             {!sandbox && writable && flags.demoSeed && (
               <SeedButton
