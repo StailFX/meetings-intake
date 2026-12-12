@@ -75,6 +75,12 @@ async function exercise(browser) {
   await Promise.all([changed('DELETE'), dialog.getByRole('button', { name: 'Удалить' }).press('Enter')])
   await page.getByText('Анна', { exact: true }).waitFor({ state: 'hidden' })
   assert.equal(deletes(), 1)
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await page.getByRole('link', { name: 'Загрузить аудио' }).click()
+  await page.waitForURL(/#\/meetings\?source=audio$/)
+  const audio = page.getByRole('tab', { name: 'Аудио' })
+  await audio.waitFor()
+  assert.equal(await audio.getAttribute('aria-selected'), 'true')
   expired = true
   await page.getByRole('link', { name: 'Реплики', exact: true }).click()
   await page.getByRole('heading', { name: 'Вход' }).waitFor()
@@ -86,6 +92,7 @@ async function exercise(browser) {
   await page.getByRole('link', { name: 'Встречи', exact: true }).click()
   await page.getByText('Реплики встреч', { exact: true }).waitFor()
   assert.equal(await page.locator('.replica-import, a[href$="/team"], a[href$="/agendas"]').count(), 0)
+  assert.equal(await page.getByRole('link', { name: 'Загрузить аудио' }).count(), 0)
   role = 'member'
   await page.setViewportSize({ width: 390, height: 830 })
   await page.goto(base + '/les#/invite/' + token)
