@@ -681,6 +681,11 @@ const shellGlobalStyles = css`
    * here would lose the cascade.
    */
   @media (max-width: 900px) {
+    /* Keep a consistent viewport without reserving a second gutter for overlay scrollbars. */
+    html:has(.rs-shell) {
+      scrollbar-gutter: auto;
+      overflow-y: scroll;
+    }
     .rs-brand {
       font-size: 20px;
       padding: 0 2px;
