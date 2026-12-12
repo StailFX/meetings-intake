@@ -11,7 +11,7 @@ async function main() {
     page.setDefaultTimeout(7500)
     page.on('pageerror', console.error)
     let uploads = 0, polls = 0, deleted = false, saved, recorded = false
-    const { segments } = require('../.tasks/fixtures/audio_sample.json')
+    const { segments } = require('./fixtures/audio_sample.json')
     let releaseList
     const listReady = new Promise(resolve => { releaseList = resolve })
     await page.route('**/demo-api/**', async route => {
