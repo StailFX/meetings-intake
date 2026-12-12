@@ -69,7 +69,8 @@ export const SourcesSurface = styled.section`
   .rs-linked-group { padding-top: 16px; margin-top: 16px; }
   .rs-linked-list li { padding: 12px 16px; gap: 4px; }
   .rs-linked-list li:hover { transform: none; }
-  .rs-back-row { margin: 0 0 16px; }
+  .rs-back-row { margin: 0 0 12px; }
+  .rs-back-row .rs-link-btn { min-height: 40px; }
   @media (max-width: 600px) {
     .rs-meeting-grid { gap: 16px; }
     .rs-pagehead > button { width: 100%; }
