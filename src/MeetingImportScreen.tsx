@@ -9,7 +9,7 @@ import type { SavedMeeting } from './meetingStorage'
 import { sharedMeetings, localMeetings, protocolHref, type MeetingAccess, type MeetingSummary } from './meetingApi'
 import { parseText, readTranscriptFile, type ParsedTranscript } from './transcriptImport'
 import { sandbox, SERVER_WORKSPACE, routeHref } from './releaseRuntime'
-import { replicaTheme, resolveTheme, shimmerKeyframes } from './theme'
+import { replicaTheme, resolveTheme, shimmerKeyframes, viewEnterKeyframes } from './theme'
 
 type ImportRoute = { initialSource?: 'audio'; meetingId?: string; segmentId?: string; shared?: boolean; embedded?: boolean; navigate?: (path: string) => void }
 type Field = 'title' | 'meetingDate' | 'timeZone' | 'transcript'
@@ -229,6 +229,8 @@ const importGlobalStyles = css`
   }
 
   .replica-import .ri-sources [role="tablist"] {
+    position: relative;
+    gap: 4px;
     padding: 4px;
     background: #edf3ea;
     border: 0;
@@ -250,6 +252,32 @@ const importGlobalStyles = css`
   .replica-import .ri-sources [role="tab"][aria-selected="true"] {
     background: var(--ri-pine);
     color: white;
+  }
+
+  @supports selector(:has(*)) {
+    .replica-import .ri-sources [role="tablist"]::before {
+      content: '';
+      position: absolute;
+      inset: 4px auto 4px 4px;
+      width: calc((100% - 12px) / 2);
+      border-radius: 10px;
+      pointer-events: none;
+      background: var(--ri-pine);
+    }
+    .replica-import .ri-sources [role="tablist"]:has(> :nth-child(3))::before {
+      width: calc((100% - 16px) / 3);
+    }
+    .replica-import .ri-sources [role="tablist"]:has(> :nth-child(2)[aria-selected="true"])::before {
+      transform: translateX(calc(100% + 4px));
+    }
+    .replica-import .ri-sources [role="tablist"]:has(> :nth-child(3)[aria-selected="true"])::before {
+      transform: translateX(calc(200% + 8px));
+    }
+    .replica-import .ri-sources [role="tab"][aria-selected="true"] { background: transparent; }
+    @media (prefers-reduced-motion: no-preference) {
+      .replica-import .ri-sources [role="tablist"]::before { transition: transform 240ms var(--ri-ease); }
+      .replica-import .ri-sources [role="tabpanel"] { animation: ${viewEnterKeyframes} 220ms var(--ri-ease); }
+    }
   }
 
   .replica-import .ri-sources [role="tab"]:focus-visible {
@@ -598,6 +626,7 @@ const importGlobalStyles = css`
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .replica-import .ri-sources [role="tablist"]::before { transition: none !important; }
     .replica-import .ri-skeleton,
     .replica-import [role="progressbar"] > * {
       animation: none !important;
