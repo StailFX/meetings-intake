@@ -1,14 +1,15 @@
 // Run the F1 preview with a local API proxy and VITE_PROTOCOL_URL pointing to F2.
 const assert = require('node:assert/strict')
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const chooseMeetingDate = require('./meeting-date.cjs')
 const fixture = require('../fixtures/transcript_v1_sample.json')
 
 const base = process.env.F1_IMPORT_URL || 'http://127.0.0.1:18564'
 const meetingList = `${base}/meetings`
 
 async function selectFile(page, name, mimeType, source) {
-  await page.getByLabel('Ввод расшифровки').selectOption('file')
-  await page.getByLabel('Файл расшифровки').setInputFiles({ name, mimeType, buffer: Buffer.from(source) })
+  await page.getByRole('tab', { name: 'Файл' }).click()
+  await page.getByRole('tabpanel').locator('input[type="file"]').setInputFiles({ name, mimeType, buffer: Buffer.from(source) })
 }
 
 async function main() {
@@ -18,7 +19,7 @@ async function main() {
     await page.goto(meetingList)
     await page.getByText('Пока нет сохранённых встреч.').waitFor()
     await page.getByLabel('Название').fill('Контрольный импорт Glossa')
-    await page.getByLabel('Дата встречи').fill('2026-12-09')
+    await chooseMeetingDate(page, '2026-12-09')
     await page.getByLabel('Участники для протокола').fill('Анна, Олег')
     await selectFile(page, 'broken.json', 'application/json', '{"words":[')
     await page.getByRole('button', { name: 'Сохранить встречу' }).click()
