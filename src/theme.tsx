@@ -41,7 +41,7 @@ export const replicaTheme = {
     ease: 'cubic-bezier(0.22, 1, 0.36, 1)',
     fast: '160ms',
     base: '180ms',
-    enter: '240ms',
+    enter: '220ms',
   },
 } as const
 
@@ -63,7 +63,7 @@ export const SELECT_CHEVRON_LIME =
 
 export const viewEnterKeyframes = keyframes`
   from {
-    opacity: 0.8;
+    opacity: 0.88;
   }
   to {
     opacity: 1;
@@ -73,11 +73,11 @@ export const viewEnterKeyframes = keyframes`
 export const toastInKeyframes = keyframes`
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.98);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 `
 
@@ -106,7 +106,7 @@ export const waveBreatheKeyframes = keyframes`
     transform: scaleY(1);
   }
   50% {
-    transform: scaleY(0.74);
+    transform: scaleY(0.86);
   }
 `
 
