@@ -93,6 +93,18 @@ test('MeetingImportScreen omits nested <main> when embedded and keeps <main> whe
       React.createElement(IntakeEmotionProvider, null, React.createElement(MeetingImportScreen, {})),
     )
     expect(countMainTags(standaloneHtml)).toBe(1)
+    expect(standaloneHtml).toContain('Загрузка встреч…')
+    expect(standaloneHtml).not.toContain('Пока нет сохранённых встреч.')
+    const renderAudio = shared => renderToStaticMarkup(
+      React.createElement(IntakeEmotionProvider, null, React.createElement(MeetingImportScreen, { shared, initialSource: 'audio' })),
+    )
+    expect(renderAudio(false)).not.toContain('Записать с микрофона')
+    const audio = renderAudio(true)
+    expect(audio.indexOf('role="tablist"')).toBeLessThan(audio.indexOf('Название'))
+    expect(audio).toContain('Записать с микрофона')
+    expect(audio).toContain('в карточке встречи')
+    expect(audio).toContain('черновик протокола')
+    expect(audio).toMatch(/<form[^>]*novalidate/i)
     expect(standaloneHtml).toMatch(/<main[^>]*class="[^"]*\breplica-import\b[^"]*"/)
   } finally {
     delete global.window

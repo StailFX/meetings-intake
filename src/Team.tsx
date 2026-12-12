@@ -30,13 +30,20 @@ const Panel = styled.section`
   }
 `
 const Center = styled.main`
-  min-height: 80vh;
+  min-height: 100vh;
+  min-height: 100svh;
+  box-sizing: border-box;
   display: grid;
-  place-items: center;
+  place-items: start center;
   background: #f3f7f4;
-  padding: 16px;
+  padding: clamp(32px, 12vh, 132px) 16px 32px;
+  h1 { font-size: 30px; letter-spacing: -0.035em; }
+  strong { display: flex; gap: 10px; align-items: center; font-size: 19px; }
+  svg { background: #d8f6a2; border-radius: 10px; }
   > section { width: min(100%, 430px); min-width: 0; }
 `
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function message(error: unknown) {
   if (error instanceof Error && 'status' in error && Number(error.status) < 500) return error.message
@@ -93,7 +100,12 @@ export function Access({ session, retry, invite, onSuccess }: {
     event.preventDefault()
     const body: Record<string, string> = {}
     new FormData(event.currentTarget).forEach((value, key) => { body[key] = String(value) })
-    if (!body.name) delete body.name
+    body.email = body.email.trim()
+    if (!body.email || !body.password) return setError('Введите email и пароль.')
+    if (!emailPattern.test(body.email)) return setError('Проверьте адрес электронной почты.')
+    if (register && (!body.name.trim() || !body.teamName.trim())) return setError('Укажите имя и название команды.')
+    if (register && body.password.length < 10) return setError('В пароле должно быть не менее 10 символов.')
+    if (!body.name?.trim()) delete body.name
     setBusy(true)
     setError('')
     try {
@@ -106,7 +118,12 @@ export function Access({ session, retry, invite, onSuccess }: {
   }
 
   return <Center><Panel>
-    <strong>Реплика</strong>
+    <strong>
+      <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+        <path d="M9 15v6m6-11v16m6-11v6m6-11v16" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+      </svg>
+      Реплика
+    </strong>
     {session === 'loading' ? <p role="status">Открываем рабочее пространство…</p>
       : session === 'error' ? <>
         <p role="alert">Не удалось проверить сессию.</p>
@@ -114,7 +131,7 @@ export function Access({ session, retry, invite, onSuccess }: {
       </> : <>
         <h1>{title}</h1>
         {invite && <p>Если у вас уже есть аккаунт, введите свой email и пароль. Для нового аккаунта укажите также имя.</p>}
-        <form onSubmit={submit}>
+        <form noValidate onSubmit={submit}>
           {register && <TextField name="teamName" label="Название команды" required maxLength={150} autoComplete="organization" />}
           {(register || invite) && <TextField name="name" label="Имя" required={register} maxLength={150} autoComplete="name" />}
           <TextField name="email" label="Email" type="email" required maxLength={254} autoComplete="username" />
@@ -161,7 +178,7 @@ type Members = { members: Member[] }
 
 export function Team({ account }: { account: Identity }) {
   const [pendingRemoval, setPendingRemoval] = useState<Member | null>(null)
-  const [members, setMembers] = useState<Member[]>([])
+  const [members, setMembers] = useState<Member[] | null>(null)
   const [role, setRole] = useState<Role>('member')
   const [url, setUrl] = useState('')
   const [copied, setCopied] = useState('')
@@ -188,6 +205,7 @@ export function Team({ account }: { account: Identity }) {
   function invite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const email = String(new FormData(event.currentTarget).get('email')).trim()
+    if (email && !emailPattern.test(email)) return setError('Проверьте адрес электронной почты.')
     setCopied('')
     setUrl('')
     void run(async () => {
@@ -205,9 +223,14 @@ export function Team({ account }: { account: Identity }) {
     } catch { setCopied('Выделите ссылку и скопируйте вручную.') }
   }
 
+  if (!members) return <Panel>
+    {error ? <><p role="alert">{error}</p><Button onClick={load}>Повторить</Button></>
+      : <p role="status" aria-busy="true">Загружаем участников…</p>}
+  </Panel>
+
   return <Panel>
     <h1>Команда · {account.team.name}</h1>
-    <form onSubmit={invite}>
+    <form noValidate onSubmit={invite}>
       <TextField label="Email приглашённого (необязательно)" name="email" type="email" maxLength={254} />
       <Select label="Роль в команде" options={options} value={role} onChange={setRole} />
       <Button type="submit" disabled={busy}>Создать приглашение</Button>
@@ -219,7 +242,6 @@ export function Team({ account }: { account: Identity }) {
     </>}
     {error && <p role="alert">{error}</p>}
     <h2>Участники</h2>
-    {!members.length && (busy ? <p role="status">Загружаем…</p> : <Button onClick={load}>Повторить</Button>)}
     {members.map(member => <article key={member.id}>
       <div><strong>{member.name}</strong><br />{member.email}</div>
       {member.id === account.user.id ? <p>{labels[member.role]} · Вы</p> : <>

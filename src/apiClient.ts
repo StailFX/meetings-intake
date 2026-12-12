@@ -112,6 +112,7 @@ export type Identity = {
 }
 
 let teamMode = false
+let signedOut = false
 const unauthorized = new Set<() => void>()
 export function subscribeUnauthorized(listener: () => void) {
   unauthorized.add(listener)
@@ -130,6 +131,9 @@ function identity(data: Identity): Identity {
 
 export async function getIdentity(enabled: boolean, apiBaseUrl?: string): Promise<Identity | null> {
   await ensureSession(apiBaseUrl)
+  if (teamMode && signedOut) {
+    throw Object.assign(new Error('Войдите в Реплику.'), { status: 401 })
+  }
   if (!teamMode && !enabled) return null
   const data = await apiJson<Identity | { mode: 'legacy' }>('/auth/me', undefined, { apiBaseUrl })
   teamMode = data.mode === 'team'
@@ -139,6 +143,7 @@ export async function getIdentity(enabled: boolean, apiBaseUrl?: string): Promis
 export async function signIn(path: '/auth/login' | '/auth/register' | `/invites/${string}/accept`, body: object, apiBaseUrl?: string) {
   const data = await apiJson<Identity & { sessionToken?: string }>(path, body, { apiBaseUrl })
   const account = identity(data)
+  signedOut = false
   teamMode = true
   writeSessionToken(typeof data.sessionToken === 'string' ? data.sessionToken : null)
   return account
@@ -194,11 +199,13 @@ function writeSessionToken(token: string | null) {
 // Keep team mode while the login form is visible. Concurrent 401s must never
 // fall back to the legacy anonymous retry after the first request expires.
 export function expireTeamSession() {
+  signedOut = true
   writeSessionToken(null)
   teamMode = true
 }
 
 export function clearSession() {
+  signedOut = false
   sessionPromise = null
   teamMode = false
   sessionBase = null
@@ -224,9 +231,10 @@ export function ensureSession(apiBaseUrl?: string): Promise<void> {
     }
     sessionPromise = fetch(`${base}/session`, init)
       .then(async (res) => {
-        const data = (await res.json().catch(() => null)) as { sessionToken?: unknown; mode?: string } | null
+        const data = (await res.json().catch(() => null)) as { sessionToken?: unknown; mode?: string; authenticated?: boolean } | null
         if (!res.ok) throw new Error('Не удалось открыть сессию.')
         teamMode = data?.mode === 'team'
+        signedOut = teamMode && data?.authenticated === false
         if (typeof data?.sessionToken === 'string' && data.sessionToken.trim()) {
           writeSessionToken(data.sessionToken.trim())
         }

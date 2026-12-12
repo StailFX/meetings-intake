@@ -11,17 +11,16 @@ async function main() {
     page.setDefaultTimeout(7500)
     page.on('pageerror', console.error)
     let uploads = 0, polls = 0, deleted = false, saved, recorded = false
-    const segments = [
-      { id: 'a1', startMs: 5000, endMs: 6500, text: 'Олег проверит договор.' },
-      { id: 'a2', startMs: 9000, endMs: 9400, text: 'Хорошо.' },
-    ]
+    const { segments } = require('./fixtures/audio_sample.json')
+    let releaseList
+    const listReady = new Promise(resolve => { releaseList = resolve })
     await page.route('**/demo-api/**', async route => {
       const req = route.request()
       const path = new URL(req.url()).pathname.slice('/demo-api'.length)
       const reply = (json, status = 200) => route.fulfill({ json, status })
       if (path === '/session') return reply({ sessionToken: 'test-token' })
       assert.equal(req.headers()['x-replica-session'], 'test-token')
-      if (path === '/meetings') return reply({ meetings: [] })
+      if (path === '/meetings') { await listReady; return reply({ meetings: [] }) }
       if (path === '/transcriptions') {
         if (saved) {
           assert.match(req.postDataBuffer().toString(), /name="file"; filename="meeting.webm"/)
@@ -57,12 +56,29 @@ async function main() {
       import Screen from '/src/MeetingImportScreen.tsx'
       configureRelease({local:false, apiBaseUrl:'/demo-api'})
       createRoot(document.querySelector('#root')).render(React.createElement(Screen, {
-        shared:true, navigate:path => location.hash = path
+        shared:true, initialSource:location.hash ? 'audio' : undefined, navigate:path => location.hash = path
       }))
       </script>`) }))
     await page.goto(server.resolvedUrls.local[0] + 'fixture')
     const click = name => page.getByRole('button', { name, exact: true }).click()
-    await page.getByRole('tab', { name: 'Аудио' }).click()
+    await page.getByText('Загрузка встреч…').waitFor()
+    assert.equal(await page.getByText('Пока нет сохранённых встреч.').count(), 0)
+    releaseList()
+    await page.getByText('Пока нет сохранённых встреч.').waitFor()
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const checkWidth = async width => {
+      await page.setViewportSize({ width, height: 800 })
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overflow at ' + width)
+    }
+    await checkWidth(320)
+    await click('Сохранить встречу')
+    await page.getByText('Укажите название встречи.').waitFor()
+    assert.ok(await page.locator('form').evaluate(form => form.noValidate))
+    await page.getByRole('tab', { name: 'Текст' }).press('End')
+    const audio = page.getByRole('tab', { name: 'Аудио' })
+    assert.equal(await audio.getAttribute('aria-selected'), 'true')
+    assert.ok((await audio.boundingBox()).y < (await page.getByLabel('Название').boundingBox()).y)
+    for (const width of [320, 768, 1440, 320]) await checkWidth(width)
     await page.getByLabel('Название').fill('Демо')
     await page.getByLabel('Участники для протокола').fill('Анна, Олег')
     const upload = () => page.locator('input[type=file]').setInputFiles({
@@ -72,13 +88,24 @@ async function main() {
     await page.getByRole('alert').first().waitFor()
     assert.doesNotMatch(await page.locator('body').innerText(), /internal failure/)
     await click('Повторить')
+    const bar = page.getByRole('progressbar')
     await page.getByText(/В очереди/).waitFor()
+    assert.equal(await bar.getAttribute('aria-busy'), 'true')
+    assert.equal((await bar.boundingBox()).height, 14)
+    assert.equal(await page.getByRole('tab', { name: 'Текст' }).isDisabled(), true)
     await click('Отменить')
     await page.locator('input[type=file]').waitFor({ state: 'attached' })
     assert.ok(deleted)
+    assert.equal(await page.getByLabel('Название').inputValue(), 'Демо')
+    assert.ok(await page.getByRole('tab', { name: 'Текст' }).isEnabled())
     await upload()
-    await page.getByText('Распознавание 45%').waitFor()
+    await page.getByRole('progressbar', { name: 'Распознавание речи' }).waitFor()
+    assert.equal(await bar.getAttribute('aria-valuenow'), '45')
+    assert.equal((await page.locator('body').innerText()).match(/45%/g)?.length, 1)
     await page.getByText(/00:05/).waitFor()
+    await checkWidth(320)
+    const saveButton = page.getByRole('button', { name: 'Сохранить встречу' })
+    assert.equal(await saveButton.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(16, 63, 54)')
     await page.getByLabel('Текст реплики 1').fill('Анна проверит договор.')
     await page.getByRole('combobox', { name: 'Говорящий 1' }).click()
     await page.getByRole('option', { name: 'Анна' }).click()
@@ -89,7 +116,8 @@ async function main() {
     assert.deepEqual(saved.textMap, { a1: 'Анна проверит договор.' })
     assert.deepEqual(saved.participants, ['Анна', 'Олег'])
     await page.reload()
-    await page.getByRole('tab', { name: 'Аудио' }).click()
+    await page.getByRole('button', { name: 'Записать с микрофона' }).waitFor()
+    assert.equal(await audio.getAttribute('aria-selected'), 'true')
     await click('Записать с микрофона')
     await page.getByRole('timer').filter({ hasText: '00:01' }).waitFor()
     await click('Остановить')

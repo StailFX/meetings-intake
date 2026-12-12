@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { FileDropzone, Select } from '@replica/ui'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Button, FileDropzone, ProgressBar, Select, TextArea } from '@replica/ui'
 import * as api from './audioApi'
 
 const limit = 100 * 1024 * 1024
@@ -10,13 +10,14 @@ export function timecode(ms: number) {
 }
 
 type Props = {
+  children?: ReactNode
   meeting: api.MeetingFields
   onSaved: (id: string) => void
   onActive: (active: boolean) => void
   onSaving: (busy: boolean) => void
 }
 
-export function AudioImport({ meeting, onSaved, onSaving, onActive }: Props) {
+export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: Props) {
   const [file, setFile] = useState<File>()
   const [job, setJob] = useState<api.Job>()
   const [progress, setProgress] = useState(0)
@@ -193,25 +194,41 @@ export function AudioImport({ meeting, onSaved, onSaving, onActive }: Props) {
 
   const segments = job?.status === 'done' ? job.result.segments : []
   const options = [{ value: '', label: 'Не назначен' }, ...meeting.participants.map(value => ({ value, label: value }))]
-  return <div className="ri-stack" style={{ minHeight: 180 }}>
+  const stage = cancelling ? 'Отменяем обработку…'
+    : elapsed === -1 ? 'Запрашиваем доступ к микрофону…'
+    : job?.status === 'queued' ? 'В очереди'
+    : job?.status === 'processing' ? 'Распознавание речи'
+    : progress === 100 ? 'Ожидаем подтверждения загрузки…' : 'Загрузка аудио'
+  const percent = cancelling || elapsed === -1 ? undefined
+    : job?.status === 'processing' ? job.progress
+    : !job && progress > 0 && progress < 100 ? progress : undefined
+  return <div className="ri-stack">
     {!file && elapsed === undefined && <>
+      <p>Загрузите запись или включите микрофон. Распознавание начнётся автоматически после загрузки или остановки записи.</p>
       <FileDropzone label="Аудиофайл" accept=".wav,.mp3,.m4a,.ogg,.webm,.flac" maxSize={limit}
         hint="WAV, MP3, M4A, OGG, WEBM или FLAC · до 100 МБ и 3 часов"
         onFiles={([selected]) => void upload(selected)}
         onReject={([issue]) => { begin(); setError(issue.message) }} />
-      <button type="button" onClick={() => void record()}>Записать с микрофона</button>
+      <Button variant="secondary" type="button" onClick={() => void record()}>Записать с микрофона</Button>
     </>}
-    {elapsed === -1 && <p role="status">Запрашиваем доступ к микрофону…</p>}
     {elapsed !== undefined && elapsed >= 0 && <div className="ri-actions">
       <span role="timer">{timecode(elapsed)}</span>
-      <button type="button" onClick={stop}>Остановить</button>
+      <Button variant="secondary" type="button" onClick={stop}>Остановить</Button>
     </div>}
     {file && <span className="ri-file-name">{file.name}</span>}
-    {file && !error && !cancelling && <>
-      <p role="status">{!job ? 'Загрузка ' + progress + '%' : job.status === 'queued' ? 'В очереди'
-        : job.status === 'done' ? 'Готово' : 'Распознавание ' + job.progress + '%'}</p>
-      {!segments.length && <progress aria-label="Обработка аудио" max={100} value={job?.progress ?? progress} style={{ width: '100%' }} />}
-    </>}
+    {!error && (cancelling || elapsed === -1 || (file && !segments.length)) && (
+      <div role="status">
+        <ProgressBar label={stage} value={percent} height={14} tone="pine" />
+      </div>
+    )}
+    {!!segments.length && <p role="status">Расшифровка готова. Проверьте реплики ниже и сохраните встречу.</p>}
+    {active && <div className="ri-actions">
+      <Button variant="secondary" type="button" disabled={cancelling} onClick={() => void cancel()}>Отменить</Button>
+    </div>}
+    {!segments.length && <p className="ri-muted">Расшифровка появится здесь. Проверьте реплики и сохраните встречу. Затем в карточке встречи подготовьте черновик протокола.</p>}
+    {!segments.length && error && <p role="alert">{error}</p>}
+    {!segments.length && retry && <Button variant="secondary" type="button" onClick={repeat}>Повторить</Button>}
+    {children}
     {!!segments.length && <>
       {!meeting.participants.length && <p className="ri-muted">Добавьте участников выше, чтобы назначить говорящих.</p>}
       <ol className="ri-segments" start={offset + 1}>
@@ -220,21 +237,20 @@ export function AudioImport({ meeting, onSaved, onSaving, onActive }: Props) {
           <Select aria-label={'Говорящий ' + (offset + i + 1)} options={options}
             value={meeting.participants.includes(speakers[id]) ? speakers[id] : ''}
             onChange={name => setSpeakers(prev => ({ ...prev, [id]: name }))} />
-          <textarea rows={2} style={{ minHeight: 76, marginTop: 8 }} maxLength={20000} aria-label={'Текст реплики ' + (offset + i + 1)}
+          <TextArea minRows={2} hideLabel maxLength={20000} label={'Текст реплики ' + (offset + i + 1)}
             value={Object.hasOwn(edits, id) ? edits[id] : text}
             onChange={e => setEdits({ ...edits, [id]: e.currentTarget.value })} />
         </li>)}
       </ol>
       {segments.length > 25 && <nav className="ri-actions">
-        <button type="button" disabled={!offset} onClick={() => setOffset(offset - 25)}>Предыдущие 25</button>
-        <button type="button" disabled={offset + 25 >= segments.length} onClick={() => setOffset(offset + 25)}>Следующие 25</button>
+        <Button variant="secondary" type="button" disabled={!offset} onClick={() => setOffset(offset - 25)}>Предыдущие 25</Button>
+        <Button variant="secondary" type="button" disabled={offset + 25 >= segments.length} onClick={() => setOffset(offset + 25)}>Следующие 25</Button>
       </nav>}
     </>}
-    {error && <p role="alert">{error}</p>}
-    <div className="ri-actions">
-      {retry && <button type="button" onClick={repeat}>Повторить</button>}
-      {!!segments.length && !cancelling && <button type="button" className="ri-primary" onClick={() => void save()}>Сохранить встречу</button>}
-      {active && <button type="button" disabled={cancelling} onClick={() => void cancel()}>Отменить</button>}
-    </div>
+    {!!segments.length && error && <p role="alert">{error}</p>}
+    {!!segments.length && !cancelling && <div className="ri-actions">
+      {retry && <Button variant="secondary" type="button" onClick={repeat}>Повторить</Button>}
+      <Button type="button" className="ri-primary" onClick={() => void save()}>Сохранить встречу</Button>
+    </div>}
   </div>
 }
