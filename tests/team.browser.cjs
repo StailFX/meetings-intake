@@ -81,6 +81,22 @@ async function exercise(browser) {
   const audio = page.getByRole('tab', { name: 'Аудио' })
   await audio.waitFor()
   assert.equal(await audio.getAttribute('aria-selected'), 'true')
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 640 })
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+    await page.getByRole('button', { name: /Дата встречи/ }).click()
+    const calendar = page.getByRole('dialog').filter({ has: page.getByRole('grid') })
+    await calendar.waitFor()
+    const visible = await calendar.evaluate(async el => {
+      await Promise.allSettled(el.getAnimations().map(anim => anim.finished))
+      const box = el.getBoundingClientRect()
+      return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight &&
+        box.top >= document.querySelector('.rs-side').getBoundingClientRect().bottom
+    })
+    assert.ok(visible, 'calendar overlaps navigation at ' + width)
+    await page.keyboard.press('Escape')
+  }
+  await page.setViewportSize({ width: 1366, height: 900 })
   expired = true
   await page.getByRole('link', { name: 'Реплики', exact: true }).click()
   await page.getByRole('heading', { name: 'Вход' }).waitFor()
