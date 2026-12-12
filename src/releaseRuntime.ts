@@ -120,7 +120,7 @@ function sanitizeConfiguredApiBaseUrl(value: unknown): string | undefined {
   const trimmed = value.trim()
   if (!trimmed || /[\s\r\n]/.test(trimmed)) return undefined
   if (trimmed.startsWith('/')) {
-    if (trimmed.startsWith('//') || trimmed.includes('..')) return undefined
+    if (trimmed.startsWith('//') || trimmed.includes('..') || /[\\?#]/.test(trimmed)) return undefined
     const stripped = trimmed.replace(/\/+$/, '')
     return stripped || '/'
   }
@@ -433,6 +433,39 @@ export type ReleaseOptions = {
   navigationBase?: unknown
   moduleUrls?: Partial<Record<RemoteApp, unknown>>
   featureFlags?: Partial<FeatureFlags>
+}
+
+export type HostedSettings = {
+  apiBaseUrl?: string
+  moduleUrls?: Partial<Record<RemoteApp, string>>
+  featureFlags?: Partial<FeatureFlags>
+}
+
+export function withHostedSettings(defaults: ReleaseOptions, host: HostedSettings): ReleaseOptions {
+  const moduleUrls = { ...defaults.moduleUrls }
+  for (const app of Object.keys(REMOTE_APP_NAMES) as RemoteApp[]) {
+    const url = sanitizeConfiguredModuleUrl(host.moduleUrls?.[app])
+    if (!url) continue
+    const prefix = url.startsWith('/') ? '/modules/' + app + '/' : CDN + '/' + REMOTE_APP_NAMES[app] + '/'
+    if (!url.startsWith(prefix)) continue
+    const parts = url.slice(prefix.length).split('/')
+    if (parts.pop() !== 'index.js') continue
+    if ((parts.length === 1 && isSafeVersion(parts[0])) || (parts.length === 0 && url.startsWith('/'))) {
+      moduleUrls[app] = url
+    }
+  }
+  const flags = { ...defaults.featureFlags }
+  for (const key of Object.keys(DEFAULT_FEATURE_FLAGS) as FeatureFlagKey[]) {
+    const value = host.featureFlags?.[key]
+    if (typeof value === 'boolean') flags[key] = value
+  }
+  return {
+    ...defaults,
+    brojs: true,
+    apiBaseUrl: sanitizeConfiguredApiBaseUrl(host.apiBaseUrl) ?? defaults.apiBaseUrl,
+    moduleUrls,
+    featureFlags: flags,
+  }
 }
 
 export function configureRelease(localOrOptions: boolean | ReleaseOptions, requestedBoard?: unknown) {

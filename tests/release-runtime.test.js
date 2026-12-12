@@ -10,6 +10,34 @@ function load() {
   return exports
 }
 
+test('Les overlays only trusted settings and keeps the original hash link and defaults on remount', () => {
+  const runtime = load()
+  const defaults = {
+    apiBaseUrl: '/api', moduleUrls: { board: '/modules/board/index.js' },
+    featureFlags: { ...runtime.DEFAULT_FEATURE_FLAGS, agenda: true },
+  }
+  const host = {
+    apiBaseUrl: 'https://replica.readmepls.ru/api/',
+    moduleUrls: {
+      board: 'https://static.brojs.ru/meetings-board/v1.2.0/index.js',
+      protocol: 'https://static.brojs.ru/meetings-board/develop/index.js',
+      followup: 'https://elsewhere.test/index.js',
+    },
+    featureFlags: { agenda: false, followup: 'false' },
+  }
+  runtime.configureRelease(runtime.withHostedSettings(defaults, host))
+  expect(runtime.routeHref('/board', { pathname: '/les', search: '?x=2' })).toBe('/les?x=2#/board')
+  expect(runtime.getEffectiveApiBaseUrl()).toBe('https://replica.readmepls.ru/api')
+  expect(runtime.configuredModuleUrls.board).toBe(host.moduleUrls.board)
+  expect(runtime.configuredModuleUrls.protocol).toContain('/meetings-protocol/develop/')
+  expect(runtime.configuredModuleUrls.followup).toContain('/meetings-followup/develop/')
+  expect(runtime.featureFlags).toEqual({ ...defaults.featureFlags, agenda: false })
+  expect(runtime.withHostedSettings(defaults, { apiBaseUrl: '/\\evil.test/api' }).apiBaseUrl).toBe('/api')
+  runtime.configureRelease(defaults)
+  expect(runtime.configuredModuleUrls.board).toBe('/modules/board/index.js')
+  expect(runtime.featureFlags.agenda).toBe(true)
+})
+
 test('only safe versioned remote assets can be selected independently', () => {
   const runtime = load()
   expect(runtime.boardModuleUrl('f4-v2', 'f4-v1')).toBe('https://static.brojs.ru/meetings-board/f4-v2/index.js')
