@@ -252,7 +252,7 @@ const agendaGlobalStyles = css`
     margin-top: 8px;
   }
 
-  .replica-agenda label {
+  .replica-agenda label:not([for]) {
     display: grid;
     gap: 5px;
     color: var(--ra-muted);
