@@ -9,6 +9,7 @@ import {
   agendaText,
   formatDate,
   isPositiveMinutes,
+  linkedQuestion,
   listAgendaSources,
   moveTopic,
   sourceKey,
@@ -700,6 +701,7 @@ export type AgendaHostServices = {
 }
 
 export type AgendaHostContext = {
+  questionId?: string | null
   embedded?: boolean
   navigate?: (path: string) => void
   services?: AgendaHostServices
@@ -1042,6 +1044,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
   const [sourceError, setSourceError] = useState(false)
   const [sourceAttempt, setSourceAttempt] = useState(0)
   const [sources, setSources] = useState<AgendaSource[]>(() => (services ? [] : defaultSources))
+  const pendingQuestion = useRef(host?.questionId)
   const [meetingNames, setMeetingNames] = useState<Map<string, string>>(() =>
     services ? new Map() : defaultMeetingNames,
   )
@@ -1083,13 +1086,18 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
         }
         setSourceLinks(links)
         setMeetingNames(new Map(meetings.map((m) => [m.id, m.title])))
-        setSources(
-          listAgendaSources({
-            meetings,
-            questions,
-            tasks: tasks.map((t) => ({ ...t, assignee: t.assignee ?? null })),
-          }),
-        )
+        const available = listAgendaSources({
+          meetings,
+          questions,
+          tasks: tasks.map((t) => ({ ...t, assignee: t.assignee ?? null })),
+        })
+        setSources(available)
+        if (pendingQuestion.current) {
+          const question = linkedQuestion(available, pendingQuestion.current)
+          pendingQuestion.current = null
+          if (question) addTopic(question)
+          else setError('Вопрос уже закрыт или недоступен. Выберите другую тему.')
+        }
       } catch {
         if (active && generation === latest) setSourceError(true)
       }
@@ -1397,7 +1405,7 @@ export default function AgendaScreen({ id, host }: { id?: string; host?: AgendaH
   return (
     <Layout embedded={host?.embedded}>
       {id === 'new' ? (
-        <NewAgenda host={host} />
+        <NewAgenda key={host?.questionId} host={host} />
       ) : id ? (
         <OpenAgenda key={id} id={id} host={host} />
       ) : (
