@@ -146,3 +146,47 @@ test('401 retry happens at most once and falls back to memory token when session
   expect(global.fetch.mock.calls[1][1].headers).toEqual({ 'X-Replica-Session': 'mem-1' })
   expect(global.fetch.mock.calls[3][1].headers).toEqual({ 'X-Replica-Session': 'mem-2' })
 })
+
+const me = {
+  mode: 'team', role: 'viewer', permissions: ['read'],
+  team: { id: 't', name: 'Лес' }, user: { id: 'u', name: 'Анна', email: 'a@example.org' },
+}
+
+test('team mode without a flag restores identity and never retries a protected 401 anonymously', async () => {
+  const client = loadApiClient()
+  const expired = jest.fn()
+  client.subscribeUnauthorized(expired)
+  global.fetch.mockReset()
+    .mockResolvedValueOnce(Response.json({ mode: 'team' }))
+    .mockResolvedValueOnce(Response.json(me))
+    .mockResolvedValueOnce(Response.json({ ...me, sessionToken: 'x'.repeat(64) }))
+    .mockResolvedValueOnce(Response.json({ detail: 'Войдите' }, { status: 401 }))
+  expect(await client.getIdentity(false)).toEqual(me)
+  expect(await client.signIn('/auth/login', { email: me.user.email, password: 'example' })).toEqual(me)
+  await expect(client.apiJson('/runs')).rejects.toMatchObject({ status: 401 })
+  expect(global.fetch.mock.calls.map(([url]) => url)).toEqual(['/api/session', '/api/auth/me', '/api/auth/login', '/api/runs'])
+  expect(global.fetch.mock.calls[3][1].headers['X-Replica-Session']).toBe('x'.repeat(64))
+  expect(expired).toHaveBeenCalledTimes(1)
+  expect(client.readSessionToken()).toBeNull()
+})
+
+test('anonymous session skips me and flagged legacy server stays anonymous', async () => {
+  const client = loadApiClient()
+  expect(await client.getIdentity(false)).toBeNull()
+  expect(global.fetch).toHaveBeenCalledTimes(1)
+  global.fetch.mockResolvedValueOnce(Response.json({ mode: 'legacy' }))
+  expect(await client.getIdentity(true)).toBeNull()
+})
+
+test.each([400, 500])('team login reports HTTP %i', async status => {
+  const client = loadApiClient()
+  global.fetch.mockResolvedValueOnce(Response.json({ detail: 'Ошибка' }, { status }))
+  await expect(client.signIn('/auth/login', {})).rejects.toMatchObject({ status })
+})
+
+test('team bootstrap propagates timeouts and can be retried', async () => {
+  const client = loadApiClient()
+  global.fetch.mockReset().mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce(Response.json({ ok: true }))
+  await expect(client.getIdentity(false)).rejects.toThrow('timeout')
+  expect(await client.getIdentity(false)).toBeNull()
+})
