@@ -1,4 +1,4 @@
-import { DatePicker } from '@replica/ui'
+import { Button, DatePicker, ProgressBar, TextArea, TextField } from '@replica/ui'
 import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
@@ -57,7 +57,7 @@ const agendaGlobalStyles = css`
 
   .replica-agenda *, .replica-agenda *::before, .replica-agenda *::after { box-sizing: border-box; }
   .replica-agenda :is(button, input, textarea) { font: inherit; }
-  .replica-agenda :is(button, input, textarea, a):focus-visible {
+  .replica-agenda :is(button, a):focus-visible {
     outline: 3px solid rgba(16, 63, 54, 0.35);
     outline-offset: 2px;
   }
@@ -112,6 +112,7 @@ const agendaGlobalStyles = css`
     border-radius: 11px;
     background: var(--ra-lime);
     color: #0f342c;
+    font-size: 16px;
     font-weight: 660;
     text-decoration: none;
     box-shadow: 0 4px 16px -4px rgba(216, 246, 162, 0.35);
@@ -218,6 +219,7 @@ const agendaGlobalStyles = css`
   }
 
   .replica-agenda .ra-stack {
+    container-type: inline-size;
     display: grid;
     gap: 18px;
     min-width: 0;
@@ -248,48 +250,13 @@ const agendaGlobalStyles = css`
 
   .replica-agenda .ra-meta-fields {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(145px, 0.55fr) 108px;
+    grid-template-columns: minmax(0, 1fr) minmax(208px, 0.65fr) 116px;
     gap: 12px;
     margin-top: 8px;
   }
 
-  .replica-agenda label:not([for]) {
-    display: grid;
-    gap: 5px;
-    color: var(--ra-muted);
-    font-size: 12.5px;
-    font-weight: 600;
-    letter-spacing: 0.01em;
-    min-width: 0;
-  }
-
-  .replica-agenda :is(input, textarea) {
-    width: 100%;
-    min-width: 0;
-    min-height: 40px;
-    padding: 8px 11px;
-    border: 1.5px solid #cfd9d2;
-    border-radius: 10px;
-    color: var(--ra-ink);
-    background: ${replicaTheme.surfaceSoft};
-    font-weight: 450;
-    transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
-  }
-
-  .replica-agenda :is(input, textarea):hover:not(:disabled) {
-    border-color: #aebfb4;
-    background: #ffffff;
-  }
-
-  .replica-agenda :is(input, textarea):focus {
-    outline: none;
-    border-color: var(--ra-pine);
-    background: #ffffff;
-    box-shadow: ${replicaTheme.shadows.focusRing};
-  }
-
   .replica-agenda textarea {
-    resize: vertical;
+    resize: none;
     line-height: 1.55;
   }
 
@@ -298,6 +265,8 @@ const agendaGlobalStyles = css`
     align-items: center;
     justify-content: center;
     gap: 5px;
+    max-width: 100%;
+    white-space: normal;
     min-height: 40px;
     padding: 9px 14px;
     border: 1.5px solid transparent;
@@ -373,6 +342,22 @@ const agendaGlobalStyles = css`
     gap: 10px;
   }
 
+  .replica-agenda .ra-saved {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    justify-items: start;
+  }
+
+  .replica-agenda .ra-saved > :is(.ra-list, .ra-skeleton-stack) {
+    width: 100%;
+    margin: 0;
+  }
+
+  .replica-agenda :is(.ra-list, .ra-hero, .ra-source) {
+    overflow-wrap: anywhere;
+  }
+
   .replica-agenda .ra-list,
   .replica-agenda .ra-topics {
     margin: 0 0 14px;
@@ -387,8 +372,8 @@ const agendaGlobalStyles = css`
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
-    gap: 8px 14px;
-    padding: 13px 15px;
+    gap: 8px 16px;
+    padding: 16px 18px;
     border: 1px solid var(--ra-border);
     border-radius: 13px;
     background: ${replicaTheme.surfaceSoft};
@@ -410,6 +395,7 @@ const agendaGlobalStyles = css`
   }
 
   .replica-agenda .ra-agenda-link {
+    font-size: 16px;
     font-weight: 660;
     color: var(--ra-pine);
     text-decoration: none;
@@ -456,7 +442,7 @@ const agendaGlobalStyles = css`
   .replica-agenda .ra-topic-fields {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 92px;
-    gap: 8px 10px;
+    gap: 14px 12px;
   }
 
   .replica-agenda .ra-topic-fields > :first-child,
@@ -514,11 +500,11 @@ const agendaGlobalStyles = css`
   .replica-agenda .ra-summary-actions {
     display: grid;
     gap: 8px;
-    margin-top: 16px;
+    margin-top: 20px;
   }
 
   .replica-agenda .ra-budget {
-    margin: 12px 0;
+    margin: 20px 0 16px;
     font-size: 16px;
     font-variant-numeric: tabular-nums;
   }
@@ -530,30 +516,11 @@ const agendaGlobalStyles = css`
     color: var(--ra-pine);
   }
 
-  .replica-agenda progress {
-    width: 100%;
-    height: 9px;
-    border: 0;
-    border-radius: 999px;
-    overflow: hidden;
-    background: #dde7d5;
-    vertical-align: middle;
-  }
-
-  .replica-agenda progress::-webkit-progress-bar {
-    background: #dde7d5;
-    border-radius: 999px;
-  }
-
-  .replica-agenda progress::-webkit-progress-value {
-    background: linear-gradient(90deg, #103f36 0%, #3d7a5a 100%);
-    border-radius: 999px;
-    transition: width 0.28s var(--ra-ease);
-  }
-
-  .replica-agenda progress::-moz-progress-bar {
-    background: linear-gradient(90deg, #103f36 0%, #3d7a5a 100%);
-    border-radius: 999px;
+  .replica-agenda .ra-balance {
+    margin: 12px 0 0;
+    color: var(--ra-pine);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 
   .replica-agenda .ra-over {
@@ -602,7 +569,10 @@ const agendaGlobalStyles = css`
 
   @media (max-width: 1060px) {
     .replica-agenda:not(.ra-embedded) { grid-template-columns: 175px minmax(0, 1fr); }
-    .replica-agenda .ra-meta-fields { grid-template-columns: minmax(0, 1fr) 108px; }
+  }
+
+  @container (max-width: 600px) {
+    .replica-agenda .ra-meta-fields { grid-template-columns: minmax(0, 1fr) 116px; }
     .replica-agenda .ra-meta-fields > :first-child { grid-column: 1 / -1; }
   }
 
@@ -626,8 +596,15 @@ const agendaGlobalStyles = css`
     .replica-agenda .ra-wave { display: none; }
   }
 
-  @media (max-width: 440px) {
-    .replica-agenda .ra-topic-fields { grid-template-columns: minmax(0, 1fr) 78px; }
+  @container (max-width: 400px) {
+    .replica-agenda .ra-meta-fields,
+    .replica-agenda .ra-topic-fields,
+    .replica-agenda .ra-topic { grid-template-columns: minmax(0, 1fr); }
+    .replica-agenda .ra-topic-actions { grid-column: 1; }
+    .replica-agenda .ra-actions button { width: 100%; }
+  }
+
+  @media (max-width: 480px) {
     .replica-agenda .ra-box { padding: 16px; }
   }
 
@@ -819,16 +796,25 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
   const [openingDemo, setOpeningDemo] = useState(false)
   const services = host?.services
 
+  const request = useRef(0)
   const load = useCallback(() => {
+    const current = ++request.current
     setError('')
     const promise = services ? services.listAgendas() : listLocalAgendas(board.teamId)
-    promise.then(setAgendas).catch(() => setError('Не удалось загрузить повестки.'))
+    promise.then((rows) => {
+      if (current === request.current) setAgendas(rows)
+    }).catch(() => {
+      if (current === request.current) setError('Не удалось загрузить повестки.')
+    })
   }, [services])
 
   useEffect(() => {
     load()
     const unsub = services?.subscribe?.('agenda', load)
-    return () => unsub?.()
+    return () => {
+      request.current++
+      unsub?.()
+    }
   }, [load, services])
 
   async function openDemo() {
@@ -864,14 +850,14 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
           Создать повестку
         </SpaLink>
       </div>
-      <AgendaBox className="ra-box">
+      <AgendaBox className="ra-box ra-saved">
         <h2>Сохранённые повестки</h2>
         {error && (
           <p role="alert">
             {error}{' '}
-            <button type="button" className="ra-alt" onClick={load}>
+            <Button type="button" variant="secondary" className="ra-alt" onClick={load}>
               Повторить
-            </button>
+            </Button>
           </p>
         )}
         {!agendas && !error && (
@@ -881,7 +867,7 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
             <span className="ra-sr-only">Загружаем повестки…</span>
           </div>
         )}
-        {agendas?.length === 0 && <p>Пока нет сохранённых повесток.</p>}
+        {!error && agendas?.length === 0 && <p>Пока нет сохранённых повесток.</p>}
         {agendas && agendas.length > 0 && (
           <ul className="ra-list">
             {agendas.map((agenda) => (
@@ -896,9 +882,9 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
             ))}
           </ul>
         )}
-        {!services && <button type="button" className="ra-alt" onClick={() => void openDemo()} disabled={openingDemo}>
+        {!services && <Button type="button" variant="secondary" className="ra-alt" onClick={() => void openDemo()} disabled={openingDemo}>
           Открыть пример повестки
-        </button>}
+        </Button>}
       </AgendaBox>
     </>
   )
@@ -922,10 +908,11 @@ function SourcePicker({
 
   return (
     <div className="ra-picker">
-      <label>
-        Поиск по теме или встрече
-        <input type="search" value={search} onChange={(event) => setSearch(event.currentTarget.value)} />
-      </label>
+      <TextField
+        label="Поиск по теме или встрече" type="search"
+        value={search}
+        onValueChange={setSearch}
+      />
       {results.length === 0 && <p>Подходящих вопросов или поручений нет.</p>}
       <ul className="ra-list">
         {results.map((source) => {
@@ -938,15 +925,16 @@ function SourcePicker({
                   {source.ref.kind === 'question' ? 'Вопрос' : 'Поручение'} · {source.meeting}
                 </span>
               </div>
-              <button
+              <Button
                 type="button"
+                variant="secondary"
                 className="ra-alt"
                 disabled={alreadyAdded}
                 onClick={() => onAdd(source)}
                 aria-label={alreadyAdded ? `Добавлено: ${source.title}` : `Добавить: ${source.title}`}
               >
                 {alreadyAdded ? 'Добавлено' : 'Добавить'}
-              </button>
+              </Button>
             </li>
           )
         })}
@@ -974,10 +962,11 @@ function TopicEditor({ item, index, count, meetingNames, sourceHref, update, mov
         {String(index + 1).padStart(2, '0')}
       </span>
       <div className="ra-topic-fields">
-        <label>
-          Тема
-          <input required value={item.title} onChange={(event) => update({ title: event.currentTarget.value })} />
-        </label>
+        <TextField
+          label="Тема" required
+          value={item.title}
+          onValueChange={(title) => update({ title })}
+        />
         {item.ref && (
           <span className="ra-source">
             Из встречи «{meetingNames.get(item.ref.meetingId) ?? item.ref.meetingId}» ·{' '}
@@ -985,53 +974,47 @@ function TopicEditor({ item, index, count, meetingNames, sourceHref, update, mov
             {sourceHref && <a href={routeHref(sourceHref)} target="_blank" rel="noreferrer">Открыть исходную реплику</a>}
           </span>
         )}
-        <label>
-          Ведущий
-          <input
-            value={item.lead}
-            placeholder="Не назначен"
-            onChange={(event) => update({ lead: event.currentTarget.value })}
-          />
-        </label>
-        <label>
-          Минуты
-          <input
-            type="number"
-            min="1"
-            step="1"
-            required
-            value={item.minutes}
-            onChange={(event) => update({ minutes: event.currentTarget.value })}
-          />
-        </label>
+        <TextField
+          label="Ведущий"
+          value={item.lead} placeholder="Не назначен"
+          onValueChange={(lead) => update({ lead })}
+        />
+        <TextField
+          label="Минуты" inputMode="numeric" required
+          value={item.minutes}
+          onValueChange={(minutes) => update({ minutes })}
+        />
       </div>
       <div className="ra-topic-actions">
-        <button
+        <Button
           type="button"
+          variant="secondary"
           className="ra-alt"
           onClick={() => move(-1)}
           disabled={index === 0}
           aria-label={`Выше: ${title}`}
         >
           ↑ <span>Выше</span>
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="secondary"
           className="ra-alt"
           onClick={() => move(1)}
           disabled={index === count - 1}
           aria-label={`Ниже: ${title}`}
         >
           ↓ <span>Ниже</span>
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="secondary"
           className="ra-alt ra-delete"
           onClick={remove}
           aria-label={`Удалить: ${title}`}
         >
           Удалить
-        </button>
+        </Button>
       </div>
     </AgendaTopicItem>
   )
@@ -1043,7 +1026,8 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
   const [sourceLinks, setSourceLinks] = useState(new Map<string, string>())
   const [sourceError, setSourceError] = useState(false)
   const [sourceAttempt, setSourceAttempt] = useState(0)
-  const [sources, setSources] = useState<AgendaSource[]>(() => (services ? [] : defaultSources))
+  const [sources, setSources] = useState<AgendaSource[] | null>(() => (services ? null : defaultSources))
+  const needsQuestion = sources === null && !!host?.questionId
   const pendingQuestion = useRef(host?.questionId)
   const [meetingNames, setMeetingNames] = useState<Map<string, string>>(() =>
     services ? new Map() : defaultMeetingNames,
@@ -1144,7 +1128,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy) return
+    if (busy || needsQuestion || conflict) return
     const validation = validationError(agenda)
     setStatus('')
     setError(validation)
@@ -1223,19 +1207,16 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
           )}
         </div>
       </AgendaHero>
-      <form onSubmit={(e) => void save(e)} className="ra-grid">
+      <form noValidate onSubmit={(e) => void save(e)} className="ra-grid">
         <div className="ra-stack">
           <fieldset className="ra-box" disabled={busy}>
             <legend>Данные встречи</legend>
             <div className="ra-meta-fields">
-              <label>
-                Название
-                <input
-                  required
-                  value={agenda.title}
-                  onChange={(event) => update({ title: event.currentTarget.value })}
-                />
-              </label>
+              <TextField
+                label="Название" required
+                value={agenda.title}
+                onValueChange={(title) => update({ title })}
+              />
               <DatePicker
                 label="Дата"
                 required
@@ -1244,22 +1225,22 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
                 value={agenda.date}
                 onChange={(date) => { if (date) update({ date }) }}
               />
-              <label>
-                Бюджет, мин
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  required
-                  value={agenda.budgetMinutes}
-                  onChange={(event) => update({ budgetMinutes: event.currentTarget.value })}
-                />
-              </label>
+              <TextField
+                label="Бюджет, мин" inputMode="numeric" required
+                value={agenda.budgetMinutes}
+                onValueChange={(budgetMinutes) => update({ budgetMinutes })}
+              />
             </div>
           </fieldset>
           <fieldset className="ra-box" disabled={busy}>
             <legend>Порядок обсуждения</legend>
-            {agenda.items.length === 0 && (
+            {(needsQuestion || picker) && sources === null && !sourceError && (
+              <div role="status" className="ra-skeleton-stack" aria-busy="true">
+                <AgendaSkeletonBar className="ra-skeleton ra-skel-row" />
+                Загружаем вопросы и поручения…
+              </div>
+            )}
+            {!needsQuestion && agenda.items.length === 0 && (
               <p>Добавь первую тему вручную или выбери её из прошлых встреч.</p>
             )}
             <ol className="ra-topics">
@@ -1282,22 +1263,23 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
               ))}
             </ol>
             <div className="ra-actions">
-              <button type="button" className="ra-alt" onClick={() => addTopic()}>
+              <Button type="button" variant="secondary" className="ra-alt" onClick={() => addTopic()}>
                 Добавить свою тему
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="secondary"
                 className="ra-alt"
                 aria-expanded={picker}
                 onClick={() => setPicker(!picker)}
               >
                 {picker ? 'Скрыть прошлые встречи' : 'Выбрать из прошлых встреч'}
-              </button>
+              </Button>
             </div>
-            {picker && sourceError && <p role="alert">Не удалось загрузить вопросы и поручения.{' '}
-              <button type="button" className="ra-alt" onClick={() => setSourceAttempt((attempt) => attempt + 1)}>Повторить</button>
+            {(picker || needsQuestion) && sourceError && <p role="alert">Не удалось загрузить вопросы и поручения.{' '}
+              <Button type="button" variant="secondary" className="ra-alt" onClick={() => setSourceAttempt((attempt) => attempt + 1)}>Повторить</Button>
             </p>}
-            {picker && !sourceError && <SourcePicker added={agenda.items} sources={sources} onAdd={addTopic} />}
+            {picker && sources && <SourcePicker added={agenda.items} sources={sources} onAdd={addTopic} />}
           </fieldset>
         </div>
         <AgendaSummaryAside className="ra-box ra-summary" aria-label="Бюджет времени и действия">
@@ -1305,46 +1287,46 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
           <p className="ra-budget">
             <strong>{total}</strong> / {budget || '—'} мин
           </p>
-          <progress
+          <ProgressBar
+            hideLabel
+            height={14}
+            tone={over ? 'amber' : 'pine'}
             aria-label="Использованное время"
+            valueText={`${total} из ${budget || '—'} мин`}
             value={budget ? Math.min(total, budget) : 0}
             max={budget || 1}
           />
-          {over > 0 && (
-            <p className="ra-over" role="status">
-              Превышение на {over} мин
-            </p>
-          )}
+          <p className={over ? 'ra-balance ra-over' : 'ra-balance'} role="status">
+            {!budget ? 'Укажите бюджет времени' : over ? `Превышение на ${over} мин` : `Осталось ${budget - total} мин`}
+          </p>
           <div className="ra-summary-actions">
-            <button type="submit" className="ra-button" disabled={busy || conflict}>
+            <Button type="submit" className="ra-button" loading={busy && !conflict} disabled={busy || conflict || needsQuestion}>
               Сохранить повестку
-            </button>
-            <button type="button" className="ra-alt" onClick={() => void copy()}>
+            </Button>
+            <Button type="button" variant="secondary" className="ra-alt" disabled={needsQuestion} onClick={() => void copy()}>
               Скопировать повестку
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="ghost"
               className="ra-text-button"
               aria-expanded={preview}
               aria-controls="ra-preview"
               onClick={() => setPreview(!preview)}
             >
               {preview ? 'Скрыть предпросмотр' : 'Показать предпросмотр'}
-            </button>
+            </Button>
           </div>
           {error && <p role="alert">{error}</p>}
           {conflict && (
-            <button type="button" className="ra-alt" onClick={() => void reloadSaved()} disabled={busy}>
+            <Button type="button" variant="secondary" className="ra-alt" onClick={() => void reloadSaved()} disabled={busy}>
               Загрузить сохранённую версию
-            </button>
+            </Button>
           )}
           {status && <p role="status">{status}</p>}
           {copyStatus && <p role="status">{copyStatus}</p>}
           <div id="ra-preview" hidden={!preview}>
-            <label>
-              Текст повестки
-              <textarea ref={previewRef} rows={10} value={text} readOnly />
-            </label>
+            <TextArea label="Текст повестки" ref={previewRef} autosize={false} rows={10} value={text} readOnly />
           </div>
         </AgendaSummaryAside>
       </form>
