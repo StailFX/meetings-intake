@@ -41,6 +41,9 @@ async function exercise(browser) {
   }
 
   await page.goto(base + '/les#/team')
+  await page.getByRole('button', { name: 'Войти', exact: true }).click()
+  await page.getByRole('alert').filter({ hasText: 'Введите email и пароль.' }).waitFor()
+  assert.equal(calls.some(([p]) => p === '/auth/login'), false)
   await submit('Войти')
   await page.getByText('Анна', { exact: true }).waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
