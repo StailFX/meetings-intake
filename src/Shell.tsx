@@ -5,7 +5,8 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Mou
 import { Provider, ReactReduxContext } from 'react-redux'
 import MeetingImportScreen from './MeetingImportScreen'
 import AgendaScreen from './AgendaScreen'
-import { createApiServices } from './apiClient'
+import { Access, Team, UserMenu, useSession } from './Team'
+import { apiJson, expireTeamSession, createApiServices } from './apiClient'
 import { RemoteSlot } from './RemoteSlot'
 import { SourcesScreen } from './SourcesScreen'
 import { ShellErrorBoundary } from './ShellErrorBoundary'
@@ -1004,9 +1005,10 @@ const ActionButton = styled.button`
   }
 `
 
-type SectionKey = 'meetings' | 'protocol' | 'board' | 'followup' | 'agenda' | 'sources'
+type SectionKey = 'team' | 'meetings' | 'protocol' | 'board' | 'followup' | 'agenda' | 'sources'
 
 type ParsedRoute =
+  | { section: 'team'; route: string }
   | { section: 'meetings'; meetingId?: string; route: string }
   | { section: 'protocol'; route: string }
   | { section: 'board'; route: string }
@@ -1015,6 +1017,7 @@ type ParsedRoute =
   | { section: 'sources'; meetingId?: string; segmentId?: string; route: string }
 
 const NAV_ITEMS: { key: SectionKey; label: string; shortLabel: string; href: string; icon: string }[] = [
+  { key: 'team', label: 'Команда', shortLabel: 'Команда', href: '/team', icon: 'M8 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8 M1 21a7 7 0 0 1 14 0 M16 6h6m-3-3v6' },
   { key: 'meetings', label: 'Встречи', shortLabel: 'Встречи', href: '/meetings', icon: 'M3 5h18v15H3z M7 3v4m10-4v4M3 10h18' },
   {
     key: 'protocol',
@@ -1056,6 +1059,7 @@ const NAV_ITEMS: { key: SectionKey; label: string; shortLabel: string; href: str
 const SECTION_TITLES = Object.fromEntries(NAV_ITEMS.map((item) => [item.key, item.label])) as Record<SectionKey, string>
 
 const SUBTITLES: Record<SectionKey, string> = {
+  team: 'Участники',
   meetings: 'Импорт встреч',
   protocol: 'Разбор встречи',
   board: 'Командная доска',
@@ -1074,6 +1078,7 @@ function decodePart(value: string) {
 
 function parseRoute(pathname: string): ParsedRoute {
   const clean = pathname.replace(/\/+$/, '') || '/'
+  if (clean === '/team') return { section: 'team', route: clean }
   const meeting = /^\/meetings(?:\/([^/]+))?$/.exec(clean)
   if (meeting) return { section: 'meetings', meetingId: meeting[1] && decodePart(meeting[1]), route: clean }
   if (clean === '/' || clean === '/protocols' || clean.startsWith('/protocols/')) {
@@ -1130,7 +1135,7 @@ function NavIcon({ path }: { path: string }) {
 
 function ShellContent() {
   const dispatch = useWorkspaceDispatch()
-  const actor = useWorkspaceSelector(selectActor)
+  const legacyActor = useWorkspaceSelector(selectActor)
   const roles = useWorkspaceSelector(selectRoles)
   const actorOptions = roles.map((value) => ({ value, label: value }))
   const toast = useWorkspaceSelector(selectToast)
@@ -1138,11 +1143,14 @@ function ShellContent() {
   const flags = useWorkspaceSelector(selectFlags)
 
   const [locationPath, setLocationPath] = useState(() => readRoute())
+  const apiBaseUrl = getEffectiveApiBaseUrl()
+  const { session, account, setSession, retry } = useSession(flags.auth, apiBaseUrl)
+  const actor = account?.user.name ?? legacyActor
+  const writable = !account || account.role === 'owner' || account.role === 'lead'
   const actorRef = useRef(actor)
   actorRef.current = actor
   const toastTimerRef = useRef<number | undefined>(undefined)
 
-  const apiBaseUrl = getEffectiveApiBaseUrl()
   const hashMode = useHashRouting()
   const useCdnRemotes = brojsHost || sandbox
   const services = useMemo(
@@ -1210,10 +1218,11 @@ function ShellContent() {
   }, [dispatch, services])
 
   useEffect(() => {
+    if (session !== 'legacy') return
     refreshRoles()
     const unsub = services.subscribe('run', refreshRoles)
     return () => unsub()
-  }, [refreshRoles, services])
+  }, [refreshRoles, services, session])
 
   function changeActor(next: string) {
     dispatch(setActor(next))
@@ -1238,24 +1247,28 @@ function ShellContent() {
   }
 
   const currentUrl = new URL(locationPath, location.origin)
-  const parsed = parseRoute(currentUrl.pathname)
+  const requested = parseRoute(currentUrl.pathname)
+  const parsed = requested.section === 'team' && account?.role !== 'owner'
+    ? parseRoute('/meetings') : requested
+  const invite = /^\/invite\/([^/]+)\/?$/.exec(currentUrl.pathname)?.[1]
   const activeNavRef = useRef<HTMLAnchorElement>(null)
 
   const visibleNavItems = useMemo(
     () =>
       NAV_ITEMS.filter((item) => {
-        if (item.key === 'agenda' && !flags.agenda) return false
+        if (item.key === 'team') return account?.role === 'owner'
+        if (item.key === 'agenda' && (!flags.agenda || !writable)) return false
         if (item.key === 'followup' && !flags.followup) return false
         return true
       }),
-    [flags.agenda, flags.followup],
+    [flags.agenda, flags.followup, writable, account?.role],
   )
 
   useEffect(() => {
     const current = NAV_ITEMS.find((item) => item.key === parsed.section)
     document.title = current ? `${current.label} · Реплика` : 'Реплика'
     activeNavRef.current?.scrollIntoView?.({ inline: 'center', block: 'nearest' })
-  }, [parsed.section])
+  }, [parsed.section, session])
 
   function onNavClick(event: MouseEvent<HTMLAnchorElement>, href: string) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
@@ -1278,7 +1291,34 @@ function ShellContent() {
       : import.meta.env.VITE_FOLLOWUP_MODULE_URL || '/modules/followup/index.js',
   }
 
-  const forwardedFlags = useMemo(() => ({ ...flags }), [flags])
+  const forwardedFlags = useMemo(() => ({ ...flags, auth: Boolean(account) }), [flags, account])
+  const onUnauthorized = useCallback(() => {
+    expireTeamSession()
+    setSession('login')
+  }, [setSession])
+  const hostAuth = account ? {
+    auth: { user: account.user, role: account.role, permissions: account.permissions },
+    onUnauthorized,
+  } : {}
+
+  async function logout() {
+    try {
+      await apiJson('/auth/logout', {})
+      onUnauthorized()
+    } catch {
+      showToast('Не удалось выйти. Повторите попытку.')
+    }
+  }
+
+  if (session !== 'legacy' && (!account || invite)) {
+    return <Access key={invite} session={session} invite={invite} retry={retry} onSuccess={next => {
+      if (invite) {
+        window.history.replaceState(null, '', routeHref('/meetings'))
+        setLocationPath('/meetings')
+      }
+      setSession(next)
+    }} />
+  }
 
   return (
     <ShellLayout className="rs-shell">
@@ -1300,10 +1340,11 @@ function ShellContent() {
               </span>
               Реплика
             </a>
+            {account ? <div className="rs-mobile-role"><UserMenu mobile account={account} logout={logout} /></div> :
             <div className="rs-mobile-role">
               <span>Роль</span>
               <Select size="sm" aria-label="Участник (мобильный)" value={actor} options={actorOptions} onChange={changeActor} />
-            </div>
+            </div>}
           </div>
 
           <div className="rs-space">Рабочее пространство</div>
@@ -1329,7 +1370,7 @@ function ShellContent() {
           </nav>
 
           <div className="rs-side-foot">
-            {!sandbox && flags.demoSeed && (
+            {!sandbox && writable && flags.demoSeed && (
               <SeedButton
                 type="button"
                 className="rs-seed-side"
@@ -1352,9 +1393,10 @@ function ShellContent() {
           <div className="rs-crumb">
             <span className="rs-crumb-root">Команда</span>
             <span className="rs-crumb-sep" aria-hidden="true">/</span>
-            <strong>{SUBTITLES[parsed.section]}</strong>
+            <strong>{!writable && parsed.section === 'meetings' ? 'Встречи' : SUBTITLES[parsed.section]}</strong>
           </div>
           <div className="rs-top-controls">
+            {account ? <UserMenu account={account} logout={logout} /> : <>
             <span className="rs-avatar" aria-hidden="true">
               {actor.trim().slice(0, 1).toUpperCase() || 'Р'}
             </span>
@@ -1362,6 +1404,7 @@ function ShellContent() {
               <span>Участник</span>
               <Select size="sm" aria-label="Участник" value={actor} options={actorOptions} onChange={changeActor} />
             </div>
+            </>}
           </div>
         </TopBar>
 
@@ -1379,7 +1422,8 @@ function ShellContent() {
               title={SECTION_TITLES[parsed.section]}
               onHome={parsed.route === '/meetings' ? undefined : () => navigate('/meetings')}
             >
-              {parsed.section === 'meetings' && (
+              {parsed.section === 'team' && account?.role === 'owner' && <Team account={account} />}
+              {parsed.section === 'meetings' && writable && (
                 <MeetingImportScreen embedded shared={!sandbox} meetingId={parsed.meetingId} navigate={navigate} />
               )}
 
@@ -1400,6 +1444,7 @@ function ShellContent() {
                   title="Протокол встречи"
                   mountKey={`protocol:${parsed.route}`}
                   context={{
+                    ...hostAuth,
                     basePath: hashMode ? routeHref('') : '/',
                     route: parsed.route,
                     apiBaseUrl,
@@ -1419,6 +1464,7 @@ function ShellContent() {
                   title="Доска поручений"
                   mountKey={`board:${parsed.route}:${actor}`}
                   context={{
+                    ...hostAuth,
                     basePath: hashMode ? routeHref('') : '/',
                     route: parsed.route,
                     actor,
@@ -1453,6 +1499,7 @@ function ShellContent() {
                   title="Сводка"
                   mountKey="followup"
                   context={{
+                    ...hostAuth,
                     basePath: hashMode ? routeHref('') : '/',
                     apiBaseUrl,
                     sandbox: Boolean(sandbox),
@@ -1464,7 +1511,7 @@ function ShellContent() {
                 />
               )}
 
-              {parsed.section === 'agenda' && !flags.agenda && (
+              {parsed.section === 'agenda' && (!flags.agenda || !writable) && (
                 <DisabledSectionCard className="rs-card rs-disabled-section" aria-label="Раздел отключён">
                   <p className="rs-eyebrow">Реплика / Настройки стенда</p>
                   <h1>Раздел «Повестка» отключён в настройках стенда</h1>
@@ -1479,7 +1526,7 @@ function ShellContent() {
                 </DisabledSectionCard>
               )}
 
-              {parsed.section === 'agenda' && flags.agenda && (
+              {parsed.section === 'agenda' && writable && flags.agenda && (
                 <AgendaScreen
                   id={parsed.id}
                   host={{
@@ -1490,15 +1537,15 @@ function ShellContent() {
                 />
               )}
 
-              {parsed.section === 'sources' && (
+              {(parsed.section === 'sources' || (parsed.section === 'meetings' && !writable)) && (
                 <SourcesScreen
                   meetingId={parsed.meetingId}
-                  segmentId={parsed.segmentId}
+                  segmentId={parsed.section === 'sources' ? parsed.segmentId : undefined}
                   search={currentUrl.search}
                   services={services}
                   navigate={navigate}
                   onSeedDemo={handleSeedDemo}
-                  allowDemoSeed={!sandbox && flags.demoSeed}
+                  allowDemoSeed={!sandbox && writable && flags.demoSeed}
                 />
               )}
             </ShellErrorBoundary>

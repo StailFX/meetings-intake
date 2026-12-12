@@ -191,6 +191,13 @@ function writeSessionToken(token: string | null) {
   }
 }
 
+// Keep team mode while the login form is visible. Concurrent 401s must never
+// fall back to the legacy anonymous retry after the first request expires.
+export function expireTeamSession() {
+  writeSessionToken(null)
+  teamMode = true
+}
+
 export function clearSession() {
   sessionPromise = null
   teamMode = false
@@ -267,7 +274,7 @@ export async function apiJson<T>(
 
   let response = await perform()
   if (response.status === 401 && !credentialsRequest && teamMode && sentToken === readSessionToken()) {
-    writeSessionToken(null)
+    expireTeamSession()
     unauthorized.forEach(listener => listener())
   } else if (response.status === 401 && !credentialsRequest && !teamMode) {
     await response.text().catch(() => '')
