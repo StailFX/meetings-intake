@@ -84,6 +84,10 @@ test('MeetingImportScreen omits nested <main> when embedded and keeps <main> whe
     expect(countMainTags(embeddedHtml)).toBe(0)
     expect(embeddedHtml).toMatch(/<section[^>]*class="[^"]*\breplica-import\b[^"]*"[^>]*aria-label="Импорт и список встреч"/)
     expect(embeddedHtml).toContain('data-emotion="ri')
+    expect(embeddedHtml).toContain('role="tablist" aria-label="Ввод расшифровки"')
+    expect(embeddedHtml).toContain('aria-haspopup="dialog"')
+    expect(embeddedHtml).toContain('role="combobox"')
+    expect(embeddedHtml).not.toMatch(/<select|type="date"/)
 
     const standaloneHtml = renderToStaticMarkup(
       React.createElement(IntakeEmotionProvider, null, React.createElement(MeetingImportScreen, {})),
@@ -252,6 +256,9 @@ test('Shell and AgendaScreen Emotion styles include custom controls, tabular num
     expect(html).toContain('tabular-nums')
     expect(html).toContain('prefers-reduced-motion: reduce')
     expect(html).toContain('.rs-skeleton')
+    expect(html).toContain('aria-label="Участник (мобильный)"')
+    expect(html).toContain('aria-label="Участник"')
+    expect(html).not.toContain('<select')
     expect(html).toContain('@keyframes')
   } finally {
     global.window = prevWindow
