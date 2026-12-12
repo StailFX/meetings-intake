@@ -1456,7 +1456,7 @@ function ShellContent() {
           {sandbox && (
             <SandboxBanner className="rs-card rs-sandbox-banner" aria-label="Локальный режим">
               <strong>Локальный режим</strong>
-              <p>Локальный режим — данные сохраняются только в этом браузере.</p>
+              <p>Данные сохраняются только в этом браузере.</p>
               <a className="rs-link-btn" href={SERVER_WORKSPACE} target="_blank" rel="noreferrer">Перейти в общее пространство</a>
             </SandboxBanner>
           )}
@@ -1530,11 +1530,8 @@ function ShellContent() {
 
               {parsed.section === 'followup' && !flags.followup && (
                 <DisabledSectionCard className="rs-card rs-disabled-section" aria-label="Раздел отключён">
-                  <p className="rs-eyebrow">Реплика / Настройки стенда</p>
-                  <h1>Раздел «Сводка» отключён в настройках стенда</h1>
-                  <p className="rs-muted">
-                    Доступ к этому разделу временно ограничен конфигурацией рабочего пространства.
-                  </p>
+                  <h1>Раздел «Сводка» недоступен</h1>
+                  <p className="rs-muted">Сводка отключена для этой команды.</p>
                   <div className="rs-row-actions">
                     <ActionButton type="button" className="rs-btn" onClick={() => navigate('/meetings')}>
                       Перейти ко встречам
@@ -1563,11 +1560,8 @@ function ShellContent() {
 
               {parsed.section === 'agenda' && (!flags.agenda || !writable) && (
                 <DisabledSectionCard className="rs-card rs-disabled-section" aria-label="Раздел отключён">
-                  <p className="rs-eyebrow">Реплика / Настройки стенда</p>
-                  <h1>Раздел «Повестка» отключён в настройках стенда</h1>
-                  <p className="rs-muted">
-                    Доступ к этому разделу временно ограничен конфигурацией рабочего пространства.
-                  </p>
+                  <h1>Раздел «Повестка» недоступен</h1>
+                  <p className="rs-muted">{!writable ? 'Повестки доступны владельцу и ведущему команды.' : 'Повестки отключены для этой команды.'}</p>
                   <div className="rs-row-actions">
                     <ActionButton type="button" className="rs-btn" onClick={() => navigate('/meetings')}>
                       Перейти ко встречам

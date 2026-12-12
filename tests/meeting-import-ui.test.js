@@ -234,7 +234,8 @@ test('Shell renders clean Russian copy, avatar badge, no demo actions, Emotion s
     const sandboxHtml = renderToStaticMarkup(
       React.createElement(IntakeEmotionProvider, null, React.createElement(SandboxShell)),
     )
-    expect(sandboxHtml).toContain('Локальный режим — данные сохраняются только в этом браузере.')
+    expect(sandboxHtml).toContain('Локальный режим')
+    expect(sandboxHtml).toContain('Данные сохраняются только в этом браузере.')
     expect(sandboxHtml).toContain('Перейти в общее пространство')
     expect(sandboxHtml).toContain('Автоматический разбор протокола доступен в общем пространстве команды.')
     expect(sandboxHtml).not.toMatch(/PostgreSQL|GigaChat|IndexedDB|из ТЗ|серверном пространстве/i)
@@ -318,7 +319,8 @@ test('Shell respects BroJS feature flags and Redux store state for disabled sect
         ),
       ),
     )
-    expect(agendaHtml).toContain('Раздел «Повестка» отключён в настройках стенда')
+    expect(agendaHtml).toContain('Раздел «Повестка» недоступен')
+    expect(agendaHtml).not.toContain('стенда')
     expect(agendaHtml).toContain('Перейти ко встречам')
     expect(agendaHtml).not.toContain('aria-label="Повестка"')
     expect(agendaHtml).not.toContain('Загрузить примеры')
@@ -349,7 +351,8 @@ test('Shell respects BroJS feature flags and Redux store state for disabled sect
         ),
       ),
     )
-    expect(followupHtml).toContain('Раздел «Сводка» отключён в настройках стенда')
+    expect(followupHtml).toContain('Раздел «Сводка» недоступен')
+    expect(followupHtml).not.toContain('стенда')
     expect(followupHtml).toContain('Перейти ко встречам')
     expect(followupHtml).not.toContain('aria-label="Сводка"')
   } finally {
