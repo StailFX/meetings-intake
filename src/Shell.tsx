@@ -706,7 +706,7 @@ const shellGlobalStyles = css`
       font-size: 12px;
       color: #d9e8dd;
     }
-    .rs-mobile-role > div {
+    .rs-mobile-role-picker > div {
       width: min(42vw, 180px);
       color: var(--rs-ink);
     }
@@ -1341,7 +1341,7 @@ function ShellContent() {
               Реплика
             </a>
             {account ? <div className="rs-mobile-role"><UserMenu mobile account={account} logout={logout} /></div> :
-            <div className="rs-mobile-role">
+            <div className="rs-mobile-role rs-mobile-role-picker">
               <span>Роль</span>
               <Select size="sm" aria-label="Участник (мобильный)" value={actor} options={actorOptions} onChange={changeActor} />
             </div>}
