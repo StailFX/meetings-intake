@@ -521,7 +521,7 @@ export function boardModuleUrl(requested: unknown, fallback: string = DEFAULT_BO
   return remoteModuleUrl('board', requested, fallback)
 }
 
-type RouteLocation = { pathname: string; search: string; hash?: string }
+export type RouteLocation = { pathname: string; search: string; hash?: string }
 export function readRoute(current: RouteLocation = window.location, local?: boolean) {
   const hashMode = local !== undefined ? local : useHashRouting()
   if (!hashMode) return current.pathname + current.search

@@ -2,7 +2,7 @@ import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import sample from '../fixtures/agenda_sample.json'
-import { routeHref } from './releaseRuntime'
+import { routeHref, type RouteLocation } from './releaseRuntime'
 import board from '../fixtures/team_board_sample.json'
 import {
   agendaText,
@@ -722,6 +722,15 @@ function agendaLink(id: string) {
   return `/agendas/${encodeURIComponent(id)}`
 }
 
+/**
+ * Browser URL for an agenda. Keeps the host prefix in hash mode
+ * (`/meetings-intake#/agendas/…`, `/les#/agendas/…`) so a reload after
+ * history.replaceState or location.assign still lands in the app.
+ */
+export function agendaLocation(id: string, current?: RouteLocation, hashMode?: boolean) {
+  return routeHref(agendaLink(id), current, hashMode)
+}
+
 function dateToday() {
   const date = new Date()
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
@@ -845,7 +854,7 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
         }
       }
       if (host?.navigate) host.navigate(agendaLink(demo.id))
-      else window.location.assign(agendaLink(demo.id))
+      else window.location.assign(agendaLocation(demo.id))
     } catch {
       setError('Не удалось открыть пример.')
       setOpeningDemo(false)
@@ -1148,7 +1157,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
         ? await services.saveAgenda(agenda, agenda.revision)
         : await saveLocalAgenda(agenda, agenda.revision)
       setAgenda(saved)
-      if (initial.revision === 0) history.replaceState(null, '', agendaLink(saved.id))
+      if (initial.revision === 0) history.replaceState(null, '', agendaLocation(saved.id))
       setConflict(false)
       setStatus('Повестка сохранена.')
     } catch (err) {

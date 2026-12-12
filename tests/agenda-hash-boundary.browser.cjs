@@ -1,0 +1,48 @@
+// Agenda save keeps the hash prefix across reload; a crashing screen shows ErrorState.
+// Run against a dev server: F4_TEST_URL=http://localhost:5173 node tests/agenda-hash-boundary.browser.cjs
+const assert = require('node:assert/strict')
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const base = process.env.F4_TEST_URL || 'http://127.0.0.1:5173'
+;(async () => {
+  const browser = await chromium.launch({ channel: 'chrome' })
+  let page = await browser.newPage({ viewport: { width: 390, height: 800 } })
+  const errors = []; page.on('pageerror', e => errors.push(e.message))
+  // 1. Agenda save keeps hash prefix and survives reload (sandbox = hash mode).
+  await page.goto(base + '/meetings-intake/?sandbox=1#/agendas/new')
+  await page.getByLabel('Название').fill('Планёрка e2e')
+  await page.getByRole('button', { name: 'Добавить свою тему' }).click()
+  await page.locator('.ra-topics li input').first().fill('Смета')
+  await page.getByRole('button', { name: 'Сохранить повестку' }).click()
+  await page.getByText('Повестка сохранена.').waitFor()
+  const saved = new URL(page.url())
+  console.log('after save:', saved.pathname + saved.search + saved.hash)
+  assert.equal(saved.pathname, '/meetings-intake/')
+  assert.match(saved.hash, /^#\/agendas\/[^/]+$/)
+  await page.reload()
+  await page.getByRole('heading', { name: 'Планёрка e2e' }).first().waitFor({ timeout: 5000 })
+  console.log('reload OK')
+  // 2. A crashing screen shows ErrorState; nav and meetings stay usable.
+  page = await browser.newPage({ viewport: { width: 390, height: 800 } })
+  page.on('pageerror', e => errors.push(e.message))
+  await page.route(/\/src\/SourcesScreen\.tsx/, async route => {
+    const res = await route.fetch(); const body = await res.text()
+    await route.fulfill({ response: res, body: body.replace(/export function SourcesScreen\(\{[\s\S]*?\}\)\s*\{/, m => m + " if (globalThis.__crash !== false) throw new Error('boom')") })
+  })
+  await page.goto(base + '/meetings-intake/?sandbox=1#/sources')
+  const alert = page.getByRole('alert').filter({ hasText: 'не открылся' })
+  await alert.waitFor({ timeout: 5000 })
+  if (process.env.OUT) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.OUT + '/intake-390-error-state.png' }) }
+  await page.evaluate(() => { globalThis.__crash = false })
+  await alert.getByRole('button', { name: 'Повторить' }).click()
+  await page.getByRole('heading', { level: 1 }).first().waitFor()
+  assert.equal(await alert.count(), 0)
+  console.log('retry OK')
+  await page.evaluate(() => { globalThis.__crash = true })
+  await page.getByRole('link', { name: 'Встречи' }).click()
+  await page.getByRole('link', { name: 'Реплики' }).click()
+  await alert.waitFor()
+  await alert.getByRole('button', { name: 'К списку встреч' }).click()
+  await page.getByText('Сохранённые встречи').waitFor()
+  console.log('home OK; pageerrors:', [...new Set(errors)])
+  await browser.close()
+})().catch(e => { console.error('FAIL', e.message); process.exit(1) })
