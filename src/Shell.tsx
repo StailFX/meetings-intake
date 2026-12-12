@@ -951,6 +951,7 @@ const SeedButton = styled.button`
   font-weight: 600;
   cursor: pointer;
   text-align: left;
+  text-decoration: none;
   transition:
     background 0.16s ease,
     border-color 0.16s ease,
@@ -1279,6 +1280,7 @@ function ShellContent() {
   }
 
   const brandHome = '/meetings'
+  const audioPath = '/meetings?source=audio'
   const moduleUrls = {
     protocol: useCdnRemotes
       ? configuredModuleUrls.protocol
@@ -1370,6 +1372,11 @@ function ShellContent() {
           </nav>
 
           <div className="rs-side-foot">
+            {!sandbox && writable && parsed.section !== 'meetings' && parsed.section !== 'protocol' && (
+              <SeedButton as="a" href={routeHref(audioPath)} onClick={(event) => onNavClick(event, audioPath)}>
+                Загрузить аудио
+              </SeedButton>
+            )}
             {!sandbox && writable && flags.demoSeed && (
               <SeedButton
                 type="button"
@@ -1424,7 +1431,13 @@ function ShellContent() {
             >
               {parsed.section === 'team' && account?.role === 'owner' && <Team account={account} />}
               {parsed.section === 'meetings' && writable && (
-                <MeetingImportScreen embedded shared={!sandbox} meetingId={parsed.meetingId} navigate={navigate} />
+                <MeetingImportScreen
+                  embedded
+                  shared={!sandbox}
+                  initialSource={!sandbox && currentUrl.searchParams.get('source') === 'audio' ? 'audio' : undefined}
+                  meetingId={parsed.meetingId}
+                  navigate={navigate}
+                />
               )}
 
               {parsed.section === 'protocol' && sandbox && (
