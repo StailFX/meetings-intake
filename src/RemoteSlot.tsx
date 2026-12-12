@@ -141,7 +141,7 @@ export function RemoteSlot({
 
     const remote = new URL(url, window.location.origin)
     if (remote.origin === 'https://static.brojs.ru' && /^\/meetings-(board|protocol|followup)\/develop\/index\.js$/.test(remote.pathname)) {
-      remote.searchParams.set('build', '20261212.2')
+      remote.searchParams.set('build', '20261212.4')
     }
     const resolvedUrl = remote.href
 
