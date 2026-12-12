@@ -1,10 +1,16 @@
 import type { ComponentType } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { Provider } from 'react-redux'
 import Screen from './Screen'
+import { createWorkspaceStore } from './store'
+import { IntakeEmotionProvider } from './theme'
 import {
   configureRelease,
   isBrojsHost,
   isSandboxRequested,
+  resolveConfiguredApiBaseUrl,
+  resolveConfiguredModuleUrl,
+  resolveFeatureFlags,
   resolveRemoteVersion,
 } from './releaseRuntime'
 export { getMeeting, getSegment, listMeetings } from './meetingApi'
@@ -14,7 +20,16 @@ let root: Root | undefined
 let mountGeneration = 0
 
 type VirtualModuleConfig = {
+  getConfigValue?: (key: string) => unknown
   getFeatureValue?: (app: string, key: string, fallback?: unknown) => unknown
+  getFeatures?: (app: string) => Record<string, unknown> | undefined
+  getNavigationValue?: (key: string) => unknown
+}
+
+function readFeature(config: VirtualModuleConfig | undefined, app: string, key: string): unknown {
+  const direct = config?.getFeatureValue?.(app, key)
+  if (direct !== undefined) return direct
+  return config?.getFeatures?.(app)?.[key]
 }
 
 export async function mount(Component: ComponentType, element: HTMLElement) {
@@ -31,27 +46,72 @@ export async function mount(Component: ComponentType, element: HTMLElement) {
   }
   if (generation !== mountGeneration) return
   const brojsGlobal = (window as Window & { __brojs__?: unknown }).__brojs__
+  const boardFeature = readFeature(config, 'meetings-intake', 'boardVersion')
+  const protocolFeature = readFeature(config, 'meetings-intake', 'protocolVersion')
+  const followupFeature = readFeature(config, 'meetings-intake', 'followupVersion')
+  const apiBaseUrl = resolveConfiguredApiBaseUrl(
+    config?.getConfigValue?.('meetings-intake.api'),
+    location,
+    brojsGlobal,
+  )
+  const navigationBase = config?.getNavigationValue?.('meetings-intake.main')
+  const moduleUrls = {
+    protocol: resolveConfiguredModuleUrl('protocol', {
+      search: location.search,
+      feature: protocolFeature,
+      configUrl: config?.getConfigValue?.('meetings-intake.module.protocol'),
+      brojsGlobal,
+    }),
+    board: resolveConfiguredModuleUrl('board', {
+      search: location.search,
+      feature: boardFeature,
+      configUrl: config?.getConfigValue?.('meetings-intake.module.board'),
+      brojsGlobal,
+    }),
+    followup: resolveConfiguredModuleUrl('followup', {
+      search: location.search,
+      feature: followupFeature,
+      configUrl: config?.getConfigValue?.('meetings-intake.module.followup'),
+      brojsGlobal,
+    }),
+  }
+  const featureFlags = resolveFeatureFlags({
+    search: location.search,
+    config,
+    brojsGlobal,
+  })
   configureRelease({
     local,
     brojs,
+    apiBaseUrl,
+    navigationBase,
     boardVersion: resolveRemoteVersion('boardVersion', {
       search: location.search,
-      feature: config?.getFeatureValue?.('meetings-intake', 'boardVersion'),
+      feature: boardFeature,
       brojsGlobal,
     }),
     protocolVersion: resolveRemoteVersion('protocolVersion', {
       search: location.search,
-      feature: config?.getFeatureValue?.('meetings-intake', 'protocolVersion'),
+      feature: protocolFeature,
       brojsGlobal,
     }),
     followupVersion: resolveRemoteVersion('followupVersion', {
       search: location.search,
-      feature: config?.getFeatureValue?.('meetings-intake', 'followupVersion'),
+      feature: followupFeature,
       brojsGlobal,
     }),
+    moduleUrls,
+    featureFlags,
   })
+  const store = createWorkspaceStore({ flags: featureFlags })
   root = createRoot(element)
-  root.render(<Component />)
+  root.render(
+    <Provider store={store}>
+      <IntakeEmotionProvider>
+        <Component />
+      </IntakeEmotionProvider>
+    </Provider>,
+  )
 }
 
 export function unmount() {

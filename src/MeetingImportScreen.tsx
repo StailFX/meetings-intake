@@ -1,15 +1,715 @@
 /// <reference types="vite/client" />
 
+import { Global, css } from '@emotion/react'
+import styled from '@emotion/styled'
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import type { SavedMeeting } from './meetingStorage'
 import { sharedMeetings, localMeetings, protocolHref, type MeetingAccess, type MeetingSummary } from './meetingApi'
 import { parseText, readTranscriptFile, type ParsedTranscript } from './transcriptImport'
-import styles from './meetingImport.css?inline'
 import { sandbox, SERVER_WORKSPACE, routeHref } from './releaseRuntime'
+import { SELECT_CHEVRON_PINE, replicaTheme, resolveTheme, shimmerKeyframes } from './theme'
 
 type ImportRoute = { meetingId?: string; segmentId?: string; shared?: boolean; embedded?: boolean; navigate?: (path: string) => void }
 type Field = 'title' | 'meetingDate' | 'timeZone' | 'transcript'
 type Errors = Partial<Record<Field, string>>
+
+const importGlobalStyles = css`
+  .replica-import {
+    --ri-ink: ${replicaTheme.ink};
+    --ri-muted: ${replicaTheme.muted};
+    --ri-paper: ${replicaTheme.paper};
+    --ri-panel: ${replicaTheme.surface};
+    --ri-line: ${replicaTheme.line};
+    --ri-border: ${replicaTheme.border};
+    --ri-border-strong: ${replicaTheme.borderStrong};
+    --ri-shadow: ${replicaTheme.shadows.card};
+    --ri-shadow-hover: ${replicaTheme.shadows.cardHover};
+    --ri-pine: ${replicaTheme.pine};
+    --ri-pine-hover: ${replicaTheme.pineHover};
+    --ri-red: ${replicaTheme.red};
+    --ri-ease: ${replicaTheme.motion.ease};
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    font: 15px/1.5 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    color: var(--ri-ink);
+  }
+
+  main.replica-import {
+    max-width: 1180px;
+    padding: 2rem 1.25rem;
+    margin: 0 auto;
+  }
+
+  section.replica-import {
+    max-width: 1240px;
+    padding: 0;
+    margin: 0;
+  }
+
+  .replica-import *,
+  .replica-import *::before,
+  .replica-import *::after {
+    box-sizing: border-box;
+  }
+
+  .replica-import .ri-pagehead {
+    margin-bottom: 22px;
+  }
+
+  .replica-import .ri-eyebrow {
+    margin: 0 0 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ri-muted);
+  }
+
+  .replica-import h1 {
+    margin: 0;
+    font-size: clamp(28px, 4vw, 44px);
+    line-height: 1.08;
+    letter-spacing: -0.045em;
+    font-weight: 700;
+    color: var(--ri-ink);
+    overflow-wrap: anywhere;
+  }
+
+  .replica-import h2 {
+    margin: 0 0 12px;
+    font-size: 19px;
+    line-height: 1.2;
+    letter-spacing: -0.03em;
+    color: var(--ri-ink);
+  }
+
+  .replica-import p {
+    margin: 6px 0 0;
+  }
+
+  .replica-import .ri-muted {
+    color: var(--ri-muted);
+    font-size: 13.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .replica-import .ri-back {
+    margin: 0 0 12px;
+  }
+
+  .replica-import a {
+    color: var(--ri-pine);
+    font-weight: 620;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: rgba(16, 63, 54, 0.35);
+    transition: color 0.14s ease, text-decoration-color 0.14s ease;
+  }
+
+  .replica-import a:hover {
+    color: var(--ri-pine-hover);
+    text-decoration-color: var(--ri-pine-hover);
+  }
+
+  .replica-import .ri-back a,
+  .replica-import .ri-segments a,
+  .replica-import .ri-protocol-link a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+
+  .replica-import .ri-workspace-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(290px, 0.85fr);
+    gap: 20px;
+    align-items: start;
+    min-width: 0;
+  }
+
+  .replica-import .ri-form-col,
+  .replica-import .ri-list-col {
+    min-width: 0;
+  }
+
+  .replica-import .ri-saved-card {
+    position: sticky;
+    top: 82px;
+  }
+
+  .replica-import .ri-card {
+    margin-block: 0 18px;
+    padding: 22px;
+    border: 1px solid var(--ri-border);
+    border-radius: 16px;
+    background: var(--ri-panel);
+    box-shadow: var(--ri-shadow);
+    min-width: 0;
+  }
+
+  .replica-import .ri-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .replica-import .ri-card-head h2 {
+    margin: 0;
+  }
+
+  .replica-import .ri-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 26px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #edf3ea;
+    color: var(--ri-pine);
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .replica-import fieldset {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+    margin: 0;
+    border: 0;
+    padding: 0;
+  }
+
+  .replica-import legend {
+    margin-bottom: 16px;
+    padding: 0;
+    font-size: 20px;
+    font-weight: 680;
+    letter-spacing: -0.03em;
+    color: var(--ri-ink);
+  }
+
+  .replica-import .ri-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .replica-import .ri-stack {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .replica-import label {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 0;
+    min-width: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--ri-muted);
+  }
+
+  .replica-import input,
+  .replica-import textarea,
+  .replica-import select {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    padding: 9px 12px;
+    border: 1.5px solid #cfd9d2;
+    border-radius: 10px;
+    background: ${replicaTheme.surfaceSoft};
+    color: var(--ri-ink);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 450;
+    transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+  }
+
+  .replica-import input:hover:not(:disabled),
+  .replica-import textarea:hover:not(:disabled),
+  .replica-import select:hover:not(:disabled) {
+    border-color: #aebfb4;
+    background: #ffffff;
+  }
+
+  .replica-import input:focus,
+  .replica-import textarea:focus,
+  .replica-import select:focus {
+    outline: none;
+    border-color: var(--ri-pine);
+    background: #ffffff;
+    box-shadow: ${replicaTheme.shadows.focusRing};
+  }
+
+  .replica-import select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 36px;
+    background-image: ${SELECT_CHEVRON_PINE};
+    background-repeat: no-repeat;
+    background-position: right 11px center;
+    background-size: 16px 16px;
+    cursor: pointer;
+  }
+
+  .replica-import input::placeholder,
+  .replica-import textarea::placeholder {
+    color: rgba(82, 105, 97, 0.62);
+  }
+
+  .replica-import .ri-dropzone {
+    display: grid;
+    gap: 8px;
+    padding: 16px;
+    border: 1.5px dashed #b9c9be;
+    border-radius: 12px;
+    background: #f8faf5;
+    transition: border-color 0.16s ease, background-color 0.16s ease;
+  }
+
+  .replica-import .ri-dropzone:hover {
+    border-color: var(--ri-pine);
+    background: #f2f7ec;
+  }
+
+  .replica-import .ri-dropzone-hint {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--ri-muted);
+  }
+
+  .replica-import input[type="file"] {
+    padding: 8px 10px;
+    background: #ffffff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+
+  .replica-import input[type="file"]::file-selector-button {
+    margin-right: 12px;
+    padding: 6px 12px;
+    border: 1px solid var(--ri-line);
+    border-radius: 8px;
+    background: #f2f6ee;
+    color: var(--ri-pine);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 630;
+    cursor: pointer;
+    transition: background 0.14s ease, border-color 0.14s ease;
+  }
+
+  .replica-import input[type="file"]::file-selector-button:hover {
+    background: #e5efe0;
+    border-color: #b4c7b4;
+  }
+
+  .replica-import .ri-file-name {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    max-width: 100%;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #e7f0e4;
+    color: var(--ri-pine);
+    font-size: 12.5px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .replica-import textarea {
+    min-height: 156px;
+    resize: vertical;
+    line-height: 1.55;
+  }
+
+  .replica-import button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 9px 16px;
+    border: 1.5px solid #cfd9d2;
+    border-radius: 10px;
+    background: #ffffff;
+    color: var(--ri-pine);
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 640;
+    line-height: 1.25;
+    cursor: pointer;
+    transition:
+      background 0.16s ease,
+      border-color 0.16s ease,
+      color 0.16s ease,
+      transform 0.16s var(--ri-ease),
+      box-shadow 0.16s ease;
+  }
+
+  .replica-import button:hover:not(:disabled) {
+    background: #f1f6ec;
+    border-color: #afc2b5;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px -6px rgba(16, 63, 54, 0.18);
+  }
+
+  .replica-import button:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  .replica-import button[type="submit"],
+  .replica-import button.ri-primary {
+    background: var(--ri-pine);
+    border-color: var(--ri-pine);
+    color: #ffffff;
+  }
+
+  .replica-import button[type="submit"]:hover:not(:disabled),
+  .replica-import button.ri-primary:hover:not(:disabled) {
+    background: var(--ri-pine-hover);
+    border-color: var(--ri-pine-hover);
+    box-shadow: 0 6px 16px -6px rgba(16, 63, 54, 0.42);
+  }
+
+  .replica-import button:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+
+  .replica-import :focus-visible {
+    outline: 3px solid rgba(16, 63, 54, 0.35);
+    outline-offset: 2px;
+  }
+
+  .replica-import [role="alert"] {
+    color: var(--ri-red);
+    font-size: 13px;
+    font-weight: 560;
+  }
+
+  .replica-import [role="status"] {
+    color: var(--ri-muted);
+    font-size: 13.5px;
+  }
+
+  .replica-import .ri-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 4px;
+  }
+
+  .replica-import .ri-form-footer {
+    padding-top: 10px;
+    border-top: 1px solid rgba(16, 63, 54, 0.08);
+  }
+
+  .replica-import .ri-protocol-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+  }
+
+  .replica-import .ri-protocol-controls label {
+    flex: 1 1 210px;
+  }
+
+  .replica-import .ri-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+  }
+
+  .replica-import .ri-list li {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+    padding: 12px 14px;
+    margin: 0;
+    border: 1px solid var(--ri-border);
+    border-radius: 13px;
+    background: ${replicaTheme.surfaceSoft};
+    overflow-wrap: anywhere;
+    transition:
+      border-color 0.18s ease,
+      background-color 0.18s ease,
+      transform 0.18s var(--ri-ease),
+      box-shadow 0.18s ease;
+  }
+
+  .replica-import .ri-list li:hover {
+    border-color: var(--ri-border-strong);
+    background: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: var(--ri-shadow-hover);
+  }
+
+  .replica-import .ri-list-body {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .replica-import .ri-list a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    color: var(--ri-ink);
+    font-size: 14.5px;
+    font-weight: 660;
+    line-height: 1.3;
+    text-decoration: none;
+  }
+
+  .replica-import .ri-list a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 13px;
+  }
+
+  .replica-import .ri-list li:hover a {
+    color: var(--ri-pine);
+  }
+
+  .replica-import .ri-list-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .replica-import .ri-date-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #e9f1e5;
+    color: var(--ri-pine);
+    font-size: 11.5px;
+    font-weight: 620;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .replica-import .ri-seg-pill {
+    display: inline-flex;
+    align-items: center;
+    color: var(--ri-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .replica-import .ri-list-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ri-muted);
+    font-size: 15px;
+    font-weight: 600;
+    flex-shrink: 0;
+    transition: transform 0.18s var(--ri-ease), color 0.18s ease;
+  }
+
+  .replica-import .ri-list li:hover .ri-list-arrow {
+    transform: translateX(4px);
+    color: var(--ri-pine);
+  }
+
+  .replica-import .ri-segments {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+  }
+
+  .replica-import .ri-segments li {
+    padding: 13px 15px;
+    margin: 0;
+    border: 1px solid var(--ri-border);
+    border-radius: 13px;
+    background: #fbfcf9;
+    overflow-wrap: anywhere;
+    transition: border-color 0.16s ease, background-color 0.16s ease;
+  }
+
+  .replica-import .ri-segments li:hover {
+    border-color: var(--ri-border-strong);
+    background: #ffffff;
+  }
+
+  .replica-import .ri-segments small {
+    display: inline-block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    color: var(--ri-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .replica-import .ri-segments p {
+    margin: 4px 0 2px;
+    color: var(--ri-ink);
+    white-space: pre-wrap;
+  }
+
+  .replica-import blockquote {
+    margin: 12px 0;
+    padding: 12px 16px;
+    border-inline-start: 4px solid var(--ri-pine);
+    border-radius: 0 10px 10px 0;
+    background: var(--ri-paper);
+    color: var(--ri-ink);
+    white-space: pre-wrap;
+  }
+
+  .replica-import .ri-skeleton-list,
+  .replica-import .ri-skeleton-stack {
+    display: grid;
+    gap: 10px;
+  }
+
+  .replica-import .ri-skeleton {
+    border-radius: 10px;
+    background: linear-gradient(90deg, #e8efe4 25%, #f4f7f1 50%, #e8efe4 75%);
+    background-size: 200% 100%;
+    animation: ${shimmerKeyframes} 1.45s ease-in-out infinite;
+  }
+
+  .replica-import .ri-skel-row {
+    height: 58px;
+    border-radius: 12px;
+  }
+
+  .replica-import .ri-skel-title {
+    width: 56%;
+    height: 28px;
+  }
+
+  .replica-import .ri-skel-sub {
+    width: 34%;
+    height: 16px;
+  }
+
+  @media (max-width: 960px) {
+    .replica-import .ri-workspace-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .replica-import .ri-saved-card {
+      position: static;
+    }
+  }
+
+  @media (max-width: 600px) {
+    main.replica-import {
+      padding: 16px 12px 32px;
+    }
+    .replica-import .ri-card {
+      padding: 16px;
+    }
+    .replica-import .ri-grid-2 {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .replica-import input,
+    .replica-import textarea,
+    .replica-import select {
+      font-size: 16px;
+    }
+    .replica-import .ri-actions {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .replica-import .ri-actions button {
+      width: 100%;
+      min-height: 42px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .replica-import .ri-skeleton {
+      animation: none !important;
+    }
+    .replica-import *,
+    .replica-import *::before,
+    .replica-import *::after {
+      transition-duration: 0.01ms !important;
+    }
+  }
+`
+
+export const ImportSurface = styled.section`
+  width: 100%;
+  min-width: 0;
+  color: ${({ theme }) => resolveTheme(theme).ink};
+`
+
+export const ImportMainSurface = styled.main`
+  width: 100%;
+  min-width: 0;
+  color: ${({ theme }) => resolveTheme(theme).ink};
+`
+
+const ImportCard = styled.section`
+  margin-block: 0 18px;
+  padding: 22px;
+  border: 1px solid ${({ theme }) => resolveTheme(theme).border};
+  border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
+  background: ${({ theme }) => resolveTheme(theme).surface};
+  box-shadow: ${({ theme }) => resolveTheme(theme).shadows.card};
+  min-width: 0;
+`
+
+const ImportFormCard = styled.form`
+  margin-block: 0 18px;
+  padding: 22px;
+  border: 1px solid ${({ theme }) => resolveTheme(theme).border};
+  border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
+  background: ${({ theme }) => resolveTheme(theme).surface};
+  box-shadow: ${({ theme }) => resolveTheme(theme).shadows.card};
+  min-width: 0;
+`
+
+const ImportDropzone = styled.div`
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1.5px dashed #b9c9be;
+  border-radius: 12px;
+  background: #f8faf5;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+
+  &:hover {
+    border-color: ${({ theme }) => resolveTheme(theme).pine};
+    background: #f2f7ec;
+  }
+`
+
+const ImportSkeletonBar = styled.div`
+  border-radius: 10px;
+  background: linear-gradient(90deg, #e8efe4 25%, #f4f7f1 50%, #e8efe4 75%);
+  background-size: 200% 100%;
+  animation: ${shimmerKeyframes} 1.45s ease-in-out infinite;
+`
 
 const meetingHref = (id: string) => routeHref(`/meetings/${encodeURIComponent(id)}`)
 const segmentHref = (id: string, segmentId: string) =>
@@ -70,9 +770,9 @@ function MeetingList({ meetings, navigate }: { meetings: MeetingSummary[] | null
   if (!meetings) {
     return (
       <div role="status" className="ri-skeleton-list" aria-busy="true">
-        <div className="ri-skeleton ri-skel-row" />
-        <div className="ri-skeleton ri-skel-row" />
-        <div className="ri-skeleton ri-skel-row" />
+        <ImportSkeletonBar className="ri-skeleton ri-skel-row" />
+        <ImportSkeletonBar className="ri-skeleton ri-skel-row" />
+        <ImportSkeletonBar className="ri-skeleton ri-skel-row" />
         <span className="ri-muted">Загрузка встреч…</span>
       </div>
     )
@@ -172,10 +872,9 @@ function SavedMeetingView({ meeting: initial, access, navigate }: { meeting: Sav
       <h1>{meeting.title}</h1>
       <p className="ri-muted">
         {formatMeetingDate(meeting.meetingDate)} · {meeting.timeZone}
-        {meeting.revision > 1 ? ` · Редакция ${meeting.revision}` : ''}
       </p>
     </header>
-    <section className="ri-card" aria-label="Протокол">
+    <ImportCard className="ri-card" aria-label="Протокол">
       <h2>Протокол встречи</h2>
       {sandbox ? <p><a href={SERVER_WORKSPACE + '/meetings'} target="_blank" rel="noreferrer">Перейти в общее пространство</a></p> : meeting.participants.length > 0 ? <div className="ri-protocol-controls">
         <label>Способ разбора <select disabled={busy} value={mode} onChange={(event) => {
@@ -203,14 +902,14 @@ function SavedMeetingView({ meeting: initial, access, navigate }: { meeting: Sav
           </a>
         </p>
       )}
-    </section>
-    <section className="ri-card">
+    </ImportCard>
+    <ImportCard className="ri-card">
       <div className="ri-card-head">
         <h2>Расшифровка</h2>
         <button type="button" disabled={busy} onClick={() => setEditing(true)}>Новая редакция расшифровки</button>
       </div>
       <SegmentPreview key={meeting.sourceRevisionId} transcript={meeting.transcript} meetingId={meeting.id} navigate={navigate} />
-    </section>
+    </ImportCard>
   </>
 }
 
@@ -273,7 +972,7 @@ function MeetingForm({ onSaved, access, previous, onCancel }: {
   const errorAttr = (field: Field) => ({ 'aria-invalid': Boolean(errors[field]), 'aria-describedby': errors[field] ? `ri-error-${field}` : undefined })
 
   return <>
-    <form className="ri-card" noValidate onSubmit={submit}>
+    <ImportFormCard className="ri-card" noValidate onSubmit={submit}>
       <fieldset disabled={busy}>
         <legend>{previous ? 'Обновление встречи' : 'Новая встреча'}</legend>
         <label>Название <input maxLength={200} required placeholder="Например, Еженедельная планёрка" value={title} {...errorAttr('title')} onChange={(e) => { setTitle(e.currentTarget.value); update('title') }} />{fieldError('title')}</label>
@@ -286,20 +985,20 @@ function MeetingForm({ onSaved, access, previous, onCancel }: {
           <option value="text">Вставить текст</option><option value="file">Загрузить файл (TXT или JSON)</option>
         </select></label>
         {source === 'text' ? <label>Расшифровка <textarea rows={7} placeholder={'Анна: Смету отправим к пятнице.\nОлег: Договор проверю завтра.'} value={text} {...errorAttr('transcript')} onChange={(e) => { setText(e.currentTarget.value); update('transcript') }} /></label>
-          : <div className="ri-dropzone">
+          : <ImportDropzone className="ri-dropzone">
             <label htmlFor="ri-file-input">Файл расшифровки</label>
             <p className="ri-dropzone-hint">Поддерживаются текстовые расшифровки TXT и JSON</p>
             <input id="ri-file-input" type="file" accept=".txt,.json,text/plain,application/json" {...errorAttr('transcript')} onChange={(e) => { setFile(e.currentTarget.files?.[0]); update('transcript') }} />
             {file && <span className="ri-file-name">{file.name}</span>}
-          </div>}
+          </ImportDropzone>}
         {fieldError('transcript')}
         <div className="ri-actions ri-form-footer"><button type="button" onClick={() => void prepare(false)}>Предпросмотр</button><button type="submit">{previous ? 'Сохранить редакцию' : 'Сохранить встречу'}</button>
           {onCancel && <button type="button" onClick={onCancel}>Отмена</button>}</div>
       </fieldset>
       {busy && <p role="status">Обрабатываем расшифровку…</p>}
       {error && <p role="alert">{error}</p>}
-    </form>
-    {preview && <section className="ri-card"><h2>Предпросмотр расшифровки</h2><SegmentPreview transcript={preview} /></section>}
+    </ImportFormCard>
+    {preview && <ImportCard className="ri-card"><h2>Предпросмотр расшифровки</h2><SegmentPreview transcript={preview} /></ImportCard>}
   </>
 }
 
@@ -323,13 +1022,13 @@ function MeetingIndex({ access, navigate }: { access: MeetingAccess; navigate?: 
         <MeetingForm access={access} onSaved={(meeting) => navigate ? navigate(`/meetings/${encodeURIComponent(meeting.id)}`) : location.assign(meetingHref(meeting.id))} />
       </div>
       <aside className="ri-list-col" aria-label="Сохранённые встречи">
-        <section className="ri-card ri-saved-card">
+        <ImportCard className="ri-card ri-saved-card">
           <div className="ri-card-head">
             <h2>Сохранённые встречи</h2>
             {meetings && meetings.length > 0 && <span className="ri-count">{meetings.length}</span>}
           </div>
           {error ? <p role="alert">{error}</p> : <MeetingList meetings={meetings} navigate={navigate} />}
-        </section>
+        </ImportCard>
       </aside>
     </div>
   </>
@@ -357,10 +1056,10 @@ function SavedRoute({ meetingId, segmentId, access, navigate }: { meetingId: str
   if (!saved) {
     return (
       <div role="status" className="ri-card ri-skeleton-stack" aria-busy="true">
-        <div className="ri-skeleton ri-skel-title" />
-        <div className="ri-skeleton ri-skel-sub" />
-        <div className="ri-skeleton ri-skel-row" />
-        <div className="ri-skeleton ri-skel-row" />
+        <ImportSkeletonBar className="ri-skeleton ri-skel-title" />
+        <ImportSkeletonBar className="ri-skeleton ri-skel-sub" />
+        <ImportSkeletonBar className="ri-skeleton ri-skel-row" />
+        <ImportSkeletonBar className="ri-skeleton ri-skel-row" />
         <span className="ri-muted">Загрузка встречи…</span>
       </div>
     )
@@ -376,13 +1075,13 @@ function SavedRoute({ meetingId, segmentId, access, navigate }: { meetingId: str
   return <>
     <p className="ri-back"><a href={meetingHref(saved.id)} onClick={spaClick(savedMeetingPath, navigate)}>К встрече</a></p>
     <h1>Исходная реплика</h1>
-    <section className="ri-card">
+    <ImportCard className="ri-card">
       <h2>{saved.title}</h2>
       {segment.startMs !== null && <p className="ri-muted">{segment.startMs / 1000}–{(segment.endMs ?? segment.startMs) / 1000} с</p>}
       {before && <p className="ri-muted">Перед репликой: {before.rawText}</p>}
       <blockquote>{segment.rawText}</blockquote>
       {after && <p className="ri-muted">После реплики: {after.rawText}</p>}
-    </section>
+    </ImportCard>
   </>
 }
 
@@ -390,7 +1089,7 @@ export default function MeetingImportScreen({ meetingId, segmentId, shared = fal
   const access = shared ? sharedMeetings : localMeetings
   const content = (
     <>
-      <style>{styles}</style>
+      <Global styles={importGlobalStyles} />
       {meetingId ? (
         <SavedRoute
           access={access}
@@ -406,10 +1105,10 @@ export default function MeetingImportScreen({ meetingId, segmentId, shared = fal
   )
   if (embedded) {
     return (
-      <section className="replica-import" aria-label="Импорт и список встреч">
+      <ImportSurface className="replica-import" aria-label="Импорт и список встреч">
         {content}
-      </section>
+      </ImportSurface>
     )
   }
-  return <main className="replica-import">{content}</main>
+  return <ImportMainSurface className="replica-import">{content}</ImportMainSurface>
 }

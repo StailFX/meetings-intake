@@ -1,3 +1,5 @@
+import { Global, css } from '@emotion/react'
+import styled from '@emotion/styled'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import sample from '../fixtures/agenda_sample.json'
 import { routeHref } from './releaseRuntime'
@@ -21,7 +23,676 @@ import {
   listAgendas as listLocalAgendas,
   saveAgenda as saveLocalAgenda,
 } from './agendaStorage'
-import styles from './agenda.css?inline'
+import {
+  SELECT_CHEVRON_PINE,
+  replicaTheme,
+  resolveTheme,
+  shimmerKeyframes,
+  waveBreatheKeyframes,
+} from './theme'
+
+const agendaGlobalStyles = css`
+  .replica-agenda {
+    --ra-ink: ${replicaTheme.ink};
+    --ra-muted: ${replicaTheme.muted};
+    --ra-paper: ${replicaTheme.paper};
+    --ra-line: ${replicaTheme.line};
+    --ra-border: ${replicaTheme.border};
+    --ra-border-strong: ${replicaTheme.borderStrong};
+    --ra-shadow: ${replicaTheme.shadows.card};
+    --ra-shadow-hover: ${replicaTheme.shadows.cardHover};
+    --ra-pine: ${replicaTheme.pine};
+    --ra-pine-hover: ${replicaTheme.pineHover};
+    --ra-lime: ${replicaTheme.lime};
+    --ra-ease: ${replicaTheme.motion.ease};
+    display: grid;
+    grid-template-columns: 224px minmax(0, 1fr);
+    min-height: 100vh;
+    margin: -8px;
+    background: var(--ra-paper);
+    color: var(--ra-ink);
+    font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+
+  .replica-agenda *, .replica-agenda *::before, .replica-agenda *::after { box-sizing: border-box; }
+  .replica-agenda :is(button, input, textarea, select) { font: inherit; }
+  .replica-agenda :is(button, input, textarea, select, a):focus-visible {
+    outline: 3px solid rgba(16, 63, 54, 0.35);
+    outline-offset: 2px;
+  }
+  .replica-agenda a { color: inherit; }
+  .replica-agenda h1, .replica-agenda h2 { margin: 0; line-height: 1.12; }
+  .replica-agenda h1 { font-size: clamp(30px, 4vw, 46px); letter-spacing: -0.05em; font-weight: 700; }
+  .replica-agenda h2 { font-size: 20px; letter-spacing: -0.03em; }
+  .replica-agenda p { margin: 8px 0; }
+  .replica-agenda .ra-num { font-variant-numeric: tabular-nums; }
+  .replica-agenda .ra-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .replica-agenda .ra-nav {
+    background: linear-gradient(180deg, #0d322b 0%, #134138 100%);
+    color: white;
+    padding: 28px 16px;
+  }
+  .replica-agenda .ra-brand {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 0 10px;
+    color: white;
+    font-size: 24px;
+    font-weight: 730;
+    letter-spacing: -0.05em;
+    text-decoration: none;
+  }
+  .replica-agenda .ra-brand span {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    color: var(--ra-pine);
+    background: var(--ra-lime);
+    font-size: 16px;
+  }
+  .replica-agenda .ra-nav nav { margin-top: 36px; }
+  .replica-agenda .ra-nav nav a {
+    display: block;
+    padding: 11px 14px;
+    border-radius: 11px;
+    background: var(--ra-lime);
+    color: #0f342c;
+    font-weight: 660;
+    text-decoration: none;
+    box-shadow: 0 4px 16px -4px rgba(216, 246, 162, 0.35);
+  }
+  .replica-agenda .ra-workspace { min-width: 0; }
+  .replica-agenda .ra-top {
+    padding: 18px clamp(18px, 4vw, 58px);
+    border-bottom: 1px solid rgba(16, 63, 54, 0.09);
+    background: rgba(244, 246, 240, 0.88);
+    color: var(--ra-muted);
+    font-size: 13px;
+  }
+  .replica-agenda .ra-top span { margin: 0 5px; }
+  .replica-agenda .ra-main { max-width: 1330px; margin: auto; padding: 26px clamp(16px, 4vw, 58px) 42px; }
+
+  .replica-agenda .ra-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 22px;
+  }
+
+  .replica-agenda .ra-back {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    margin-bottom: 10px;
+    font-size: 13.5px;
+    font-weight: 640;
+    color: var(--ra-pine);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: rgba(16, 63, 54, 0.35);
+    transition: color 0.14s ease, text-decoration-color 0.14s ease;
+  }
+
+  .replica-agenda .ra-back:hover {
+    color: var(--ra-pine-hover);
+    text-decoration-color: var(--ra-pine-hover);
+  }
+
+  .replica-agenda .ra-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    margin: 18px 0 22px;
+    padding: 26px 30px;
+    border-radius: 18px;
+    background:
+      radial-gradient(circle at 86% 26%, rgba(216, 246, 162, 0.2), transparent 52%),
+      linear-gradient(135deg, #0d322b 0%, #13443a 62%, #185145 100%);
+    color: white;
+    box-shadow: ${replicaTheme.shadows.hero};
+  }
+
+  .replica-agenda .ra-hero h2,
+  .replica-agenda .ra-hero p {
+    max-width: 72%;
+    overflow-wrap: anywhere;
+  }
+
+  .replica-agenda .ra-hero h2 {
+    font-size: clamp(24px, 3.2vw, 38px);
+  }
+
+  .replica-agenda .ra-hero p {
+    color: #def0df;
+    font-size: 13.5px;
+    margin-bottom: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .replica-agenda .ra-wave {
+    display: flex;
+    position: absolute;
+    inset: 14% 4% 14% auto;
+    z-index: -1;
+    width: 23%;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(2px, 0.4vw, 5px);
+    opacity: 0.78;
+  }
+
+  .replica-agenda .ra-wave i {
+    flex: 0 1 5px;
+    background: linear-gradient(180deg, #d8f6a2 0%, rgba(185, 223, 135, 0.5) 100%);
+    border-radius: 6px;
+    transform-origin: center;
+    animation: ${waveBreatheKeyframes} 4.4s ease-in-out infinite;
+  }
+
+  .replica-agenda .ra-wave i:nth-child(2n) { animation-delay: 0.4s; }
+  .replica-agenda .ra-wave i:nth-child(3n) { animation-delay: 0.85s; }
+  .replica-agenda .ra-wave i:nth-child(5n) { animation-delay: 1.3s; }
+
+  .replica-agenda .ra-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(265px, 0.44fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  .replica-agenda .ra-stack {
+    display: grid;
+    gap: 18px;
+    min-width: 0;
+  }
+
+  .replica-agenda .ra-box {
+    min-width: 0;
+    margin: 0;
+    padding: 22px;
+    border: 1px solid var(--ra-border);
+    border-radius: 16px;
+    background: #ffffff;
+    box-shadow: var(--ra-shadow);
+  }
+
+  .replica-agenda .ra-summary {
+    position: sticky;
+    top: 82px;
+  }
+
+  .replica-agenda legend {
+    padding: 0 4px;
+    font-size: 19px;
+    font-weight: 680;
+    letter-spacing: -0.025em;
+    color: var(--ra-ink);
+  }
+
+  .replica-agenda .ra-meta-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(145px, 0.55fr) 108px;
+    gap: 12px;
+    margin-top: 8px;
+  }
+
+  .replica-agenda label {
+    display: grid;
+    gap: 5px;
+    color: var(--ra-muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    min-width: 0;
+  }
+
+  .replica-agenda :is(input, textarea, select) {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 8px 11px;
+    border: 1.5px solid #cfd9d2;
+    border-radius: 10px;
+    color: var(--ra-ink);
+    background: ${replicaTheme.surfaceSoft};
+    font-weight: 450;
+    transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+  }
+
+  .replica-agenda :is(input, textarea, select):hover:not(:disabled) {
+    border-color: #aebfb4;
+    background: #ffffff;
+  }
+
+  .replica-agenda :is(input, textarea, select):focus {
+    outline: none;
+    border-color: var(--ra-pine);
+    background: #ffffff;
+    box-shadow: ${replicaTheme.shadows.focusRing};
+  }
+
+  .replica-agenda select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 36px;
+    background-image: ${SELECT_CHEVRON_PINE};
+    background-repeat: no-repeat;
+    background-position: right 11px center;
+    background-size: 16px 16px;
+  }
+
+  .replica-agenda textarea {
+    resize: vertical;
+    line-height: 1.55;
+  }
+
+  .replica-agenda :is(.ra-button, .ra-alt, .ra-text-button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 40px;
+    padding: 9px 14px;
+    border: 1.5px solid transparent;
+    border-radius: 10px;
+    font-size: 13.5px;
+    font-weight: 640;
+    line-height: 1.25;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      background 0.16s ease,
+      border-color 0.16s ease,
+      color 0.16s ease,
+      transform 0.16s var(--ra-ease),
+      box-shadow 0.16s ease;
+  }
+
+  .replica-agenda .ra-button {
+    color: white;
+    background: var(--ra-pine);
+    border-color: var(--ra-pine);
+  }
+
+  .replica-agenda .ra-button:hover:not(:disabled) {
+    background: var(--ra-pine-hover);
+    border-color: var(--ra-pine-hover);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px -6px rgba(16, 63, 54, 0.42);
+  }
+
+  .replica-agenda .ra-button:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  .replica-agenda .ra-alt {
+    color: var(--ra-pine);
+    border-color: #cfd9d2;
+    background: #ffffff;
+  }
+
+  .replica-agenda .ra-alt:hover:not(:disabled) {
+    background: #f1f6ec;
+    border-color: #afc2b5;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px -6px rgba(16, 63, 54, 0.16);
+  }
+
+  .replica-agenda .ra-alt:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  .replica-agenda .ra-text-button {
+    color: var(--ra-pine);
+    background: transparent;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: rgba(16, 63, 54, 0.35);
+  }
+
+  .replica-agenda .ra-text-button:hover {
+    color: var(--ra-pine-hover);
+    text-decoration-color: var(--ra-pine-hover);
+  }
+
+  .replica-agenda button:disabled {
+    opacity: 0.48;
+    cursor: default;
+  }
+
+  .replica-agenda .ra-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .replica-agenda .ra-list,
+  .replica-agenda .ra-topics {
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 10px;
+  }
+
+  .replica-agenda .ra-list li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 13px 15px;
+    border: 1px solid var(--ra-border);
+    border-radius: 13px;
+    background: ${replicaTheme.surfaceSoft};
+    transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.18s var(--ra-ease), box-shadow 0.18s ease;
+  }
+
+  .replica-agenda .ra-list li:hover {
+    border-color: var(--ra-border-strong);
+    background: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: var(--ra-shadow-hover);
+  }
+
+  .replica-agenda .ra-list span,
+  .replica-agenda .ra-source {
+    display: block;
+    color: var(--ra-muted);
+    font-size: 12.5px;
+  }
+
+  .replica-agenda .ra-agenda-link {
+    font-weight: 660;
+    color: var(--ra-pine);
+    text-decoration: none;
+  }
+
+  .replica-agenda .ra-agenda-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .replica-agenda .ra-topic {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    align-items: start;
+    gap: 10px 12px;
+    padding: 14px;
+    border: 1px solid var(--ra-border);
+    border-radius: 14px;
+    background: #fbfcf9;
+    transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .replica-agenda .ra-topic:hover {
+    border-color: var(--ra-border-strong);
+    background: #ffffff;
+    box-shadow: 0 4px 14px -10px rgba(16, 63, 54, 0.22);
+  }
+
+  .replica-agenda .ra-number {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 30px;
+    border-radius: 9px;
+    background: #e7f0e4;
+    color: var(--ra-pine);
+    text-align: center;
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .replica-agenda .ra-topic-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 92px;
+    gap: 8px 10px;
+  }
+
+  .replica-agenda .ra-topic-fields > :first-child,
+  .replica-agenda .ra-source {
+    grid-column: 1 / -1;
+  }
+
+  .replica-agenda .ra-topic-fields > :first-child input {
+    font-weight: 640;
+  }
+
+  .replica-agenda .ra-source a {
+    color: var(--ra-pine);
+    font-weight: 620;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .replica-agenda .ra-topic-actions {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .replica-agenda .ra-topic-actions button {
+    min-height: 34px;
+    padding: 5px 10px;
+    font-size: 12.5px;
+  }
+
+  .replica-agenda .ra-delete {
+    color: ${replicaTheme.red};
+  }
+
+  .replica-agenda .ra-delete:hover:not(:disabled) {
+    background: #fff3f1;
+    border-color: #dfb2aa;
+  }
+
+  .replica-agenda .ra-picker {
+    margin-top: 14px;
+    padding: 14px;
+    border: 1px solid var(--ra-border);
+    border-radius: 14px;
+    background: #f4f7f0;
+    display: grid;
+    gap: 12px;
+  }
+
+  .replica-agenda .ra-picker .ra-list {
+    margin-bottom: 0;
+  }
+
+  .replica-agenda .ra-summary-actions {
+    display: grid;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .replica-agenda .ra-budget {
+    margin: 12px 0;
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .replica-agenda .ra-budget strong {
+    font-size: 42px;
+    line-height: 1;
+    letter-spacing: -0.055em;
+    color: var(--ra-pine);
+  }
+
+  .replica-agenda progress {
+    width: 100%;
+    height: 9px;
+    border: 0;
+    border-radius: 999px;
+    overflow: hidden;
+    background: #dde7d5;
+    vertical-align: middle;
+  }
+
+  .replica-agenda progress::-webkit-progress-bar {
+    background: #dde7d5;
+    border-radius: 999px;
+  }
+
+  .replica-agenda progress::-webkit-progress-value {
+    background: linear-gradient(90deg, #103f36 0%, #3d7a5a 100%);
+    border-radius: 999px;
+    transition: width 0.28s var(--ra-ease);
+  }
+
+  .replica-agenda progress::-moz-progress-bar {
+    background: linear-gradient(90deg, #103f36 0%, #3d7a5a 100%);
+    border-radius: 999px;
+  }
+
+  .replica-agenda .ra-over {
+    padding: 7px 10px;
+    border-radius: 10px;
+    background: #fff0d6;
+    color: ${replicaTheme.amberDark};
+    font-size: 13px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .replica-agenda [role="alert"] { color: ${replicaTheme.red}; font-weight: 560; }
+  .replica-agenda #ra-preview { margin-top: 12px; }
+
+  .replica-agenda .ra-skeleton-stack {
+    display: grid;
+    gap: 12px;
+  }
+
+  .replica-agenda .ra-skeleton {
+    border-radius: 10px;
+    background: linear-gradient(90deg, #e8efe4 25%, #f4f7f1 50%, #e8efe4 75%);
+    background-size: 200% 100%;
+    animation: ${shimmerKeyframes} 1.45s ease-in-out infinite;
+  }
+
+  .replica-agenda .ra-skel-title { width: 52%; height: 28px; }
+  .replica-agenda .ra-skel-row { width: 100%; height: 54px; border-radius: 12px; }
+
+  .replica-agenda.ra-embedded {
+    display: block;
+    min-height: 0;
+    margin: 0;
+    background: transparent;
+  }
+
+  .replica-agenda .ra-eyebrow {
+    margin: 0 0 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ra-muted);
+  }
+
+  @media (max-width: 1060px) {
+    .replica-agenda:not(.ra-embedded) { grid-template-columns: 175px minmax(0, 1fr); }
+    .replica-agenda .ra-meta-fields { grid-template-columns: minmax(0, 1fr) 108px; }
+    .replica-agenda .ra-meta-fields > :first-child { grid-column: 1 / -1; }
+  }
+
+  @media (max-width: 860px) {
+    .replica-agenda { display: block; }
+    .replica-agenda .ra-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; }
+    .replica-agenda .ra-nav nav { margin-top: 0; }
+    .replica-agenda .ra-top { padding: 10px 16px; }
+    .replica-agenda .ra-hero { padding: 20px; }
+    .replica-agenda .ra-grid { grid-template-columns: minmax(0, 1fr); }
+    .replica-agenda .ra-summary { position: static; }
+  }
+
+  @media (max-width: 760px) {
+    .replica-agenda :is(input, textarea, select) { font-size: 16px; }
+    .replica-agenda :is(.ra-button, .ra-alt) { min-height: 42px; }
+  }
+
+  @media (max-width: 520px) {
+    .replica-agenda .ra-hero h2, .replica-agenda .ra-hero p { max-width: 100%; }
+    .replica-agenda .ra-wave { display: none; }
+  }
+
+  @media (max-width: 440px) {
+    .replica-agenda .ra-topic-fields { grid-template-columns: minmax(0, 1fr) 78px; }
+    .replica-agenda .ra-box { padding: 16px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .replica-agenda .ra-wave i,
+    .replica-agenda .ra-skeleton {
+      animation: none !important;
+    }
+    .replica-agenda *,
+    .replica-agenda *::before,
+    .replica-agenda *::after {
+      transition-duration: 0.01ms !important;
+    }
+  }
+`
+
+export const AgendaSurface = styled.div`
+  min-width: 0;
+  color: ${({ theme }) => resolveTheme(theme).ink};
+`
+
+const AgendaHero = styled.div`
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: ${({ theme }) => resolveTheme(theme).radii.hero};
+`
+
+const AgendaBox = styled.section`
+  min-width: 0;
+  background: ${({ theme }) => resolveTheme(theme).surface};
+  border: 1px solid ${({ theme }) => resolveTheme(theme).border};
+  border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
+  box-shadow: ${({ theme }) => resolveTheme(theme).shadows.card};
+`
+
+const AgendaSummaryAside = styled.aside`
+  min-width: 0;
+  background: ${({ theme }) => resolveTheme(theme).surface};
+  border: 1px solid ${({ theme }) => resolveTheme(theme).border};
+  border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
+  box-shadow: ${({ theme }) => resolveTheme(theme).shadows.card};
+`
+
+const AgendaTopicItem = styled.li`
+  border-radius: 14px;
+  border: 1px solid ${({ theme }) => resolveTheme(theme).border};
+  background: #fbfcf9;
+`
+
+const AgendaSkeletonBar = styled.div`
+  border-radius: 10px;
+  background: linear-gradient(90deg, #e8efe4 25%, #f4f7f1 50%, #e8efe4 75%);
+  background-size: 200% 100%;
+  animation: ${shimmerKeyframes} 1.45s ease-in-out infinite;
+`
 
 type MeetingItemSource = {
   source?: { meetingId: string; segmentId: string } | null
@@ -118,15 +789,15 @@ function SpaLink({
 function Layout({ embedded, children }: { embedded?: boolean; children: ReactNode }) {
   if (embedded) {
     return (
-      <div className="replica-agenda ra-embedded">
-        <style>{styles}</style>
+      <AgendaSurface className="replica-agenda ra-embedded">
+        <Global styles={agendaGlobalStyles} />
         <div className="ra-embedded-inner">{children}</div>
-      </div>
+      </AgendaSurface>
     )
   }
   return (
-    <div className="replica-agenda">
-      <style>{styles}</style>
+    <AgendaSurface className="replica-agenda">
+      <Global styles={agendaGlobalStyles} />
       <aside className="ra-nav">
         <a className="ra-brand" href="/"><span aria-hidden="true">▮▏</span> Реплика</a>
         <nav aria-label="Рабочее пространство">
@@ -137,7 +808,7 @@ function Layout({ embedded, children }: { embedded?: boolean; children: ReactNod
         <header className="ra-top">Команда <span>/</span> Повестка</header>
         <main className="ra-main">{children}</main>
       </div>
-    </div>
+    </AgendaSurface>
   )
 }
 
@@ -192,7 +863,7 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
           Создать повестку
         </SpaLink>
       </div>
-      <section className="ra-box">
+      <AgendaBox className="ra-box">
         <h2>Сохранённые повестки</h2>
         {error && (
           <p role="alert">
@@ -204,8 +875,8 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
         )}
         {!agendas && !error && (
           <div role="status" className="ra-skeleton-stack" aria-busy="true">
-            <div className="ra-skeleton ra-skel-row" />
-            <div className="ra-skeleton ra-skel-row" />
+            <AgendaSkeletonBar className="ra-skeleton ra-skel-row" />
+            <AgendaSkeletonBar className="ra-skeleton ra-skel-row" />
             <span className="ra-sr-only">Загружаем повестки…</span>
           </div>
         )}
@@ -227,7 +898,7 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
         {!services && <button type="button" className="ra-alt" onClick={() => void openDemo()} disabled={openingDemo}>
           Открыть пример повестки
         </button>}
-      </section>
+      </AgendaBox>
     </>
   )
 }
@@ -297,7 +968,7 @@ type TopicEditorProps = {
 function TopicEditor({ item, index, count, meetingNames, sourceHref, update, move, remove }: TopicEditorProps) {
   const title = item.title.trim() || `Тема ${index + 1}`
   return (
-    <li className="ra-topic">
+    <AgendaTopicItem className="ra-topic">
       <span className="ra-number" aria-hidden="true">
         {String(index + 1).padStart(2, '0')}
       </span>
@@ -361,7 +1032,7 @@ function TopicEditor({ item, index, count, meetingNames, sourceHref, update, mov
           Удалить
         </button>
       </div>
-    </li>
+    </AgendaTopicItem>
   )
 }
 
@@ -532,7 +1203,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
         ← Все повестки
       </SpaLink>
       <h1>Повестка встречи</h1>
-      <div className="ra-hero">
+      <AgendaHero className="ra-hero">
         <h2>{agenda.title.trim() || 'Новая повестка'}</h2>
         <p>
           {formatDate(agenda.date)} · Тем: {agenda.items.length} · {total} мин
@@ -544,7 +1215,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
             ),
           )}
         </div>
-      </div>
+      </AgendaHero>
       <form onSubmit={(e) => void save(e)} className="ra-grid">
         <div className="ra-stack">
           <fieldset className="ra-box" disabled={busy}>
@@ -623,7 +1294,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
             {picker && !sourceError && <SourcePicker added={agenda.items} sources={sources} onAdd={addTopic} />}
           </fieldset>
         </div>
-        <aside className="ra-box ra-summary" aria-label="Бюджет времени и действия">
+        <AgendaSummaryAside className="ra-box ra-summary" aria-label="Бюджет времени и действия">
           <h2>Бюджет времени</h2>
           <p className="ra-budget">
             <strong>{total}</strong> / {budget || '—'} мин
@@ -669,7 +1340,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
               <textarea ref={previewRef} rows={10} value={text} readOnly />
             </label>
           </div>
-        </aside>
+        </AgendaSummaryAside>
       </form>
     </>
   )
@@ -711,9 +1382,9 @@ function OpenAgenda({ id, host }: { id: string; host?: AgendaHostContext }) {
   }
   return (
     <div role="status" className="ra-box ra-skeleton-stack" aria-busy="true">
-      <div className="ra-skeleton ra-skel-title" />
-      <div className="ra-skeleton ra-skel-row" />
-      <div className="ra-skeleton ra-skel-row" />
+      <AgendaSkeletonBar className="ra-skeleton ra-skel-title" />
+      <AgendaSkeletonBar className="ra-skeleton ra-skel-row" />
+      <AgendaSkeletonBar className="ra-skeleton ra-skel-row" />
       <span className="ra-sr-only">Загружаем повестку…</span>
     </div>
   )

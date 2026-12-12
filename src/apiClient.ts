@@ -1,6 +1,6 @@
 import { AgendaConflict } from './agendaStorage'
 import type { Agenda } from './agendaModel'
-import { resolveApiBaseUrl } from './releaseRuntime'
+import { getEffectiveApiBaseUrl, resolveApiBaseUrl } from './releaseRuntime'
 
 export type MeetingSummary = {
   sourceRevisionId?: string
@@ -105,7 +105,7 @@ let sessionBase: string | null = null
 let memorySessionToken: string | null = null
 
 function normalizeApiBase(apiBaseUrl?: string): string {
-  const base = (apiBaseUrl ?? resolveApiBaseUrl()).trim()
+  const base = (apiBaseUrl ?? (typeof getEffectiveApiBaseUrl === 'function' ? getEffectiveApiBaseUrl() : resolveApiBaseUrl())).trim()
   return base.replace(/\/+$/, '') || '/api'
 }
 

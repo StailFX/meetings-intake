@@ -143,3 +143,135 @@ test('hash routing preserves Fire pathname and picks /protocols live vs /meeting
   runtime.configureRelease({ local: true, brojs: true })
   expect(runtime.readRoute({ pathname: '/meetings-intake', search: '?sandbox=1', hash: '' })).toBe('/meetings')
 })
+
+test('resolveBooleanFeature handles query overrides, BroJS { on, value } objects, primitives, global features, and defaults', () => {
+  const runtime = load()
+  expect(runtime.resolveBooleanFeature('agenda', {})).toBe(true)
+  expect(runtime.resolveBooleanFeature('agenda', {}, false)).toBe(false)
+
+  // BroJS admin objects
+  expect(runtime.resolveBooleanFeature('agenda', { feature: { on: true, value: 'true', key: 'agenda' } })).toBe(true)
+  expect(runtime.resolveBooleanFeature('agenda', { feature: { on: true, value: 'false', key: 'agenda' } })).toBe(false)
+  expect(runtime.resolveBooleanFeature('agenda', { feature: { on: false, value: 'true', key: 'agenda' } })).toBe(false)
+  expect(runtime.resolveBooleanFeature('agenda', { feature: { on: true } })).toBe(true)
+  expect(runtime.resolveBooleanFeature('agenda', { feature: { on: true, value: '0' } })).toBe(false)
+  expect(runtime.resolveBooleanFeature('agenda', { feature: { on: true, value: '1' } })).toBe(true)
+
+  // Primitives
+  expect(runtime.resolveBooleanFeature('agenda', { feature: false })).toBe(false)
+  expect(runtime.resolveBooleanFeature('agenda', { feature: 'false' })).toBe(false)
+  expect(runtime.resolveBooleanFeature('agenda', { feature: '0' })).toBe(false)
+  expect(runtime.resolveBooleanFeature('agenda', { feature: 'true' })).toBe(true)
+
+  // Query param ?ff_<key> has highest priority
+  expect(runtime.resolveBooleanFeature('agenda', {
+    search: '?ff_agenda=0',
+    feature: { on: true, value: 'true' },
+    brojsGlobal: { features: { 'meetings-intake': { agenda: true } } },
+  })).toBe(false)
+  expect(runtime.resolveBooleanFeature('agenda', {
+    search: '?ff_agenda=on',
+    feature: { on: false },
+  })).toBe(true)
+
+  // window.__brojs__.features fallback
+  expect(runtime.resolveBooleanFeature('demoSeed', {
+    brojsGlobal: { features: { 'meetings-intake': { demoSeed: { on: false } } } },
+  })).toBe(false)
+})
+
+test('resolveConfiguredApiBaseUrl accepts trusted replica origin and relative paths, rejects untrusted hosts', () => {
+  const runtime = load()
+  const brojsLoc = { origin: 'https://ift-1.brojs.ru', hostname: 'ift-1.brojs.ru' }
+  const vpsLoc = { origin: 'https://replica.readmepls.ru', hostname: 'replica.readmepls.ru' }
+
+  expect(runtime.resolveConfiguredApiBaseUrl('https://replica.readmepls.ru/api', vpsLoc)).toBe('https://replica.readmepls.ru/api')
+  expect(runtime.resolveConfiguredApiBaseUrl('https://replica.readmepls.ru/api/', vpsLoc)).toBe('https://replica.readmepls.ru/api')
+  expect(runtime.resolveConfiguredApiBaseUrl('/api', brojsLoc)).toBe('/api')
+  expect(runtime.resolveConfiguredApiBaseUrl('/api/v1/', brojsLoc)).toBe('/api/v1')
+  expect(runtime.resolveConfiguredApiBaseUrl({ getConfigValue: () => 'https://replica.readmepls.ru/api/' }, vpsLoc))
+    .toBe('https://replica.readmepls.ru/api')
+
+  // Reject untrusted origins / protocols / path traversal and fall back to resolveApiBaseUrl
+  expect(runtime.resolveConfiguredApiBaseUrl('https://evil.example/api', vpsLoc)).toBe('/api')
+  expect(runtime.resolveConfiguredApiBaseUrl('https://evil.example/api', brojsLoc)).toBe('https://replica.readmepls.ru/api')
+  expect(runtime.resolveConfiguredApiBaseUrl('http://replica.readmepls.ru/api', vpsLoc)).toBe('/api')
+  expect(runtime.resolveConfiguredApiBaseUrl('//evil.example/api', vpsLoc)).toBe('/api')
+  expect(runtime.resolveConfiguredApiBaseUrl('/api/../secret', vpsLoc)).toBe('/api')
+
+  // Fallback to window.__brojs__.config['meetings-intake.api']
+  expect(runtime.resolveConfiguredApiBaseUrl(undefined, vpsLoc, {
+    config: { 'meetings-intake.api': 'https://replica.readmepls.ru/api' },
+  })).toBe('https://replica.readmepls.ru/api')
+})
+
+test('resolveConfiguredModuleUrl honors query > feature > getConfigValue > develop CDN and rejects untrusted hosts', () => {
+  const runtime = load()
+  const getConfigValue = (key) => ({
+    'meetings-intake.module.board': 'https://static.brojs.ru/meetings-board/1.2.0/index.js',
+    'meetings-intake.module.protocol': '/modules/protocol/index.js',
+    'meetings-intake.module.followup': 'https://evil.example/followup.js',
+  }[key])
+
+  // Uses BroJS config URL when no query/feature override
+  expect(runtime.resolveConfiguredModuleUrl('board', { getConfigValue }))
+    .toBe('https://static.brojs.ru/meetings-board/1.2.0/index.js')
+  expect(runtime.resolveConfiguredModuleUrl('protocol', { getConfigValue }))
+    .toBe('/modules/protocol/index.js')
+
+  // Rejects untrusted host and falls back to develop CDN
+  expect(runtime.resolveConfiguredModuleUrl('followup', { getConfigValue }))
+    .toBe('https://static.brojs.ru/meetings-followup/develop/index.js')
+
+  // Rejects non-.js and traversal URLs
+  expect(runtime.resolveConfiguredModuleUrl('board', { configUrl: 'https://static.brojs.ru/meetings-board/develop/index.html' }))
+    .toBe('https://static.brojs.ru/meetings-board/develop/index.js')
+  expect(runtime.resolveConfiguredModuleUrl('board', { configUrl: '/modules/../evil.js' }))
+    .toBe('https://static.brojs.ru/meetings-board/develop/index.js')
+
+  // Feature override takes precedence over config URL
+  expect(runtime.resolveConfiguredModuleUrl('board', {
+    feature: { on: true, key: 'boardVersion', value: 'f4-v1' },
+    getConfigValue,
+  })).toBe('https://static.brojs.ru/meetings-board/f4-v1/index.js')
+
+  // Query override takes precedence over feature and config URL
+  expect(runtime.resolveConfiguredModuleUrl('board', {
+    search: '?boardVersion=f4-v2',
+    feature: { on: true, key: 'boardVersion', value: 'f4-v1' },
+    getConfigValue,
+  })).toBe('https://static.brojs.ru/meetings-board/f4-v2/index.js')
+
+  // window.__brojs__.config fallback
+  expect(runtime.resolveConfiguredModuleUrl('board', {
+    brojsGlobal: { config: { 'meetings-intake.module.board': 'https://static.brojs.ru/meetings-board/1.3.0/index.js' } },
+  })).toBe('https://static.brojs.ru/meetings-board/1.3.0/index.js')
+})
+
+test('resolveFeatureFlags reads intake and remote-scoped BroJS flags with query override', () => {
+  const runtime = load()
+  const config = {
+    getFeatureValue: (app, key) => {
+      if (app === 'meetings-intake' && key === 'agenda') return { on: false }
+      if (app === 'meetings-protocol' && key === 'aiParse') return { on: true, value: 'false' }
+      if (app === 'meetings-followup' && key === 'monetization') return { on: false }
+      if (app === 'meetings-board' && key === 'trackerCopy') return { on: true, value: 'false' }
+      return undefined
+    },
+    getFeatures: (app) => (app === 'meetings-intake' ? { demoSeed: { on: false } } : undefined),
+  }
+
+  const flags = runtime.resolveFeatureFlags({ search: '?ff_followup=0', config })
+  expect(flags).toEqual({
+    agenda: false,
+    followup: false,
+    demoSeed: false,
+    aiParse: false,
+    monetization: false,
+    trackerCopy: false,
+  })
+
+  runtime.configureRelease({ local: false, brojs: true, featureFlags: flags })
+  expect(runtime.featureFlags).toEqual(flags)
+  expect(runtime.getEffectiveFeatureFlags('?ff_agenda=1').agenda).toBe(true)
+})

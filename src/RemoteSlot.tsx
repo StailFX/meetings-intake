@@ -1,4 +1,6 @@
+import styled from '@emotion/styled'
 import { useEffect, useRef, useState } from 'react'
+import { resolveTheme, shimmerKeyframes } from './theme'
 
 type MountedRemote = { unmount(): void | Promise<void> }
 type RemoteModuleV1 = {
@@ -15,6 +17,98 @@ declare global {
     }
   }
 }
+
+const RemoteWrap = styled.div`
+  min-width: 0;
+`
+
+export const LoadingCard = styled.div`
+  background: ${({ theme }) => resolveTheme(theme).surface};
+  border: 1px solid ${({ theme }) => resolveTheme(theme).border};
+  border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
+  padding: 22px;
+  min-width: 0;
+  box-shadow: ${({ theme }) => resolveTheme(theme).shadows.card};
+  display: grid;
+  gap: 16px;
+`
+
+const ErrorCard = styled.div`
+  background: #fff8f6;
+  border: 1px solid #d6968a;
+  border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
+  padding: 22px;
+  min-width: 0;
+  box-shadow: ${({ theme }) => resolveTheme(theme).shadows.card};
+
+  h2 {
+    margin: 0 0 8px;
+    color: ${({ theme }) => resolveTheme(theme).red};
+  }
+`
+
+const SkeletonHead = styled.div`
+  display: grid;
+  gap: 10px;
+`
+
+const SkeletonGrid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+`
+
+export const SkeletonBar = styled.div<{ $width?: string; $height?: string; $radius?: string }>`
+  width: ${({ $width }) => $width ?? '100%'};
+  height: ${({ $height }) => $height ?? '16px'};
+  border-radius: ${({ $radius }) => $radius ?? '10px'};
+  background: linear-gradient(90deg, #e8efe4 25%, #f4f7f1 50%, #e8efe4 75%);
+  background-size: 200% 100%;
+  animation: ${shimmerKeyframes} 1.45s ease-in-out infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none !important;
+  }
+`
+
+const LoadingLabel = styled.p`
+  margin: 0;
+  font-size: 13px;
+  color: ${({ theme }) => resolveTheme(theme).muted};
+`
+
+const RetryButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 9px 16px;
+  border-radius: ${({ theme }) => resolveTheme(theme).radii.md};
+  border: 1.5px solid ${({ theme }) => resolveTheme(theme).pine};
+  background: ${({ theme }) => resolveTheme(theme).pine};
+  color: #fff;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 630;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    transform 0.16s ${({ theme }) => resolveTheme(theme).motion.ease},
+    box-shadow 0.16s ease;
+
+  &:hover:not(:disabled) {
+    background: ${({ theme }) => resolveTheme(theme).pineHover};
+    border-color: ${({ theme }) => resolveTheme(theme).pineHover};
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px -6px rgba(16, 63, 54, 0.42);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+`
 
 export function RemoteSlot({
   url,
@@ -93,34 +187,34 @@ export function RemoteSlot({
   }, [url, title, mountKey, retryToken])
 
   return (
-    <div className="rs-remote-wrap">
+    <RemoteWrap className="rs-remote-wrap">
       {status === 'loading' && (
-        <div role="status" className="rs-card rs-loading" aria-busy="true">
-          <div className="rs-skel-head">
-            <div className="rs-skeleton rs-skel-eyebrow" />
-            <div className="rs-skeleton rs-skel-title" />
-          </div>
-          <div className="rs-skel-grid">
-            <div className="rs-skeleton rs-skel-block" />
-            <div className="rs-skeleton rs-skel-block" />
-          </div>
-          <p className="rs-muted rs-loading-label">Загружаем раздел «{title}»…</p>
-        </div>
+        <LoadingCard role="status" className="rs-card rs-loading" aria-busy="true">
+          <SkeletonHead className="rs-skel-head">
+            <SkeletonBar className="rs-skeleton rs-skel-eyebrow" $width="110px" $height="14px" $radius="999px" />
+            <SkeletonBar className="rs-skeleton rs-skel-title" $width="58%" $height="28px" />
+          </SkeletonHead>
+          <SkeletonGrid className="rs-skel-grid">
+            <SkeletonBar className="rs-skeleton rs-skel-block" $width="100%" $height="110px" $radius="12px" />
+            <SkeletonBar className="rs-skeleton rs-skel-block" $width="100%" $height="110px" $radius="12px" />
+          </SkeletonGrid>
+          <LoadingLabel className="rs-muted rs-loading-label">Загружаем раздел «{title}»…</LoadingLabel>
+        </LoadingCard>
       )}
       {status === 'error' && (
-        <div role="alert" className="rs-card rs-error">
+        <ErrorCard role="alert" className="rs-card rs-error">
           <h2>Раздел «{title}» временно недоступен</h2>
           <p>{errorText}</p>
-          <button
+          <RetryButton
             type="button"
             className="rs-btn"
             onClick={() => setRetryToken((n) => n + 1)}
           >
             Повторить загрузку
-          </button>
-        </div>
+          </RetryButton>
+        </ErrorCard>
       )}
       <div ref={containerRef} hidden={status === 'error'} />
-    </div>
+    </RemoteWrap>
   )
 }

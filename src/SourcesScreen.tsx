@@ -1,8 +1,9 @@
+import styled from '@emotion/styled'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ApiServices, SourceListItem, SourcePayload } from './apiClient'
 import { routeHref } from './releaseRuntime'
-
 import { formatTime, uniqueQuoteRange, verifyEvidence, type QuoteRange } from './sourceEvidence'
+import { resolveTheme, shimmerKeyframes, waveBreatheKeyframes } from './theme'
 
 const RU_MONTHS = [
   'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
@@ -35,6 +36,186 @@ function renderHighlighted(text: string, range?: QuoteRange) {
   return <>{text.slice(0, start)}<mark className="rs-mark">{text.slice(start, end)}</mark>{text.slice(end)}</>
 }
 
+export const SourcesSurface = styled.section`
+  min-width: 0;
+
+  h1 {
+    margin: 0;
+    font-size: clamp(28px, 4vw, 44px);
+    line-height: 1.08;
+    letter-spacing: -0.045em;
+  }
+
+  h2 {
+    margin: 0 0 10px;
+    font-size: 19px;
+    letter-spacing: -0.03em;
+  }
+
+  h3 {
+    margin: 0 0 8px;
+    font-size: 14.5px;
+  }
+
+  p {
+    margin: 6px 0 0;
+  }
+`
+
+const SourcesHero = styled.div`
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: ${({ theme }) => resolveTheme(theme).radii.hero};
+  background:
+    radial-gradient(circle at 86% 24%, rgba(216, 246, 162, 0.2), transparent 52%),
+    linear-gradient(135deg, #0d322b 0%, #13443a 62%, #185145 100%);
+  color: #fff;
+  padding: clamp(20px, 3vw, 30px);
+  margin-bottom: 22px;
+  box-shadow: ${({ theme }) => resolveTheme(theme).shadows.hero};
+
+  h1,
+  .rs-hero-meta,
+  .rs-eyebrow {
+    max-width: 78%;
+  }
+
+  h1 {
+    font-size: clamp(24px, 3.4vw, 38px);
+    color: #fff;
+  }
+
+  .rs-hero-wave i {
+    animation: ${waveBreatheKeyframes} 4.2s ease-in-out infinite;
+  }
+
+  @media (max-width: 520px) {
+    h1,
+    .rs-hero-meta,
+    .rs-eyebrow {
+      max-width: 100%;
+    }
+    .rs-hero-wave {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rs-hero-wave i {
+      animation: none !important;
+    }
+  }
+`
+
+const SourcesMeetingCard = styled.li`
+  display: flex;
+  flex-direction: column;
+  background: ${({ theme }) => resolveTheme(theme).surface};
+  border: 1px solid ${({ theme }) => resolveTheme(theme).border};
+  border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
+  padding: 22px;
+  min-width: 0;
+  box-shadow: ${({ theme }) => resolveTheme(theme).shadows.card};
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ${({ theme }) => resolveTheme(theme).motion.ease};
+
+  &:hover {
+    transform: translateY(-2px);
+    border-color: ${({ theme }) => resolveTheme(theme).borderStrong};
+    box-shadow: ${({ theme }) => resolveTheme(theme).shadows.cardHover};
+  }
+
+  .rs-row-actions {
+    margin-top: auto;
+    padding-top: 16px;
+  }
+`
+
+const SourceSegmentArticle = styled.article<{ $active?: boolean }>`
+  padding: 14px 16px;
+  border-radius: ${({ theme }) => resolveTheme(theme).radii.lg};
+  border: 1px solid ${({ $active }) => ($active ? '#a9cc84' : 'rgba(16, 63, 54, 0.08)')};
+  background: ${({ $active }) =>
+    $active ? 'linear-gradient(135deg, #eef6e1 0%, #f5faec 100%)' : '#fbfcf9'};
+  box-shadow: ${({ $active }) =>
+    $active ? '0 4px 14px -8px rgba(16, 63, 54, 0.22)' : 'none'};
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+
+  &:hover {
+    border-color: ${({ $active }) => ($active ? '#97bf6e' : 'rgba(16, 63, 54, 0.18)')};
+    background: ${({ $active }) =>
+      $active ? 'linear-gradient(135deg, #eef6e1 0%, #f5faec 100%)' : '#ffffff'};
+  }
+`
+
+const SourcesSkeletonCard = styled.div`
+  display: grid;
+  gap: 12px;
+  min-height: 168px;
+  background: ${({ theme }) => resolveTheme(theme).surface};
+  border: 1px solid ${({ theme }) => resolveTheme(theme).border};
+  border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
+  padding: 22px;
+  box-shadow: ${({ theme }) => resolveTheme(theme).shadows.card};
+`
+
+const SourcesSkeletonBar = styled.div`
+  border-radius: 10px;
+  background: linear-gradient(90deg, #e8efe4 25%, #f4f7f1 50%, #e8efe4 75%);
+  background-size: 200% 100%;
+  animation: ${shimmerKeyframes} 1.45s ease-in-out infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none !important;
+  }
+`
+
+const SourcesButton = styled.button<{ $alt?: boolean }>`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 9px 16px;
+  border-radius: ${({ theme }) => resolveTheme(theme).radii.md};
+  border: 1.5px solid
+    ${({ $alt, theme }) => ($alt ? '#cfd9d2' : resolveTheme(theme).pine)};
+  background: ${({ $alt, theme }) => ($alt ? '#ffffff' : resolveTheme(theme).pine)};
+  color: ${({ $alt, theme }) => ($alt ? resolveTheme(theme).pine : '#fff')};
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 630;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    transform 0.16s ${({ theme }) => resolveTheme(theme).motion.ease},
+    box-shadow 0.16s ease;
+
+  &:hover:not(:disabled) {
+    background: ${({ $alt, theme }) => ($alt ? '#f1f6ec' : resolveTheme(theme).pineHover)};
+    border-color: ${({ $alt, theme }) => ($alt ? '#afc2b5' : resolveTheme(theme).pineHover)};
+    transform: translateY(-1px);
+    box-shadow: ${({ $alt }) =>
+      $alt
+        ? '0 4px 12px -6px rgba(16, 63, 54, 0.18)'
+        : '0 6px 16px -6px rgba(16, 63, 54, 0.42)'};
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: wait;
+  }
+`
+
 export function SourcesScreen({
   meetingId,
   segmentId,
@@ -42,6 +223,7 @@ export function SourcesScreen({
   services,
   navigate,
   onSeedDemo,
+  allowDemoSeed = true,
 }: {
   meetingId?: string
   segmentId?: string
@@ -49,6 +231,7 @@ export function SourcesScreen({
   services: ApiServices
   navigate: (path: string) => void
   onSeedDemo: () => Promise<void>
+  allowDemoSeed?: boolean
 }) {
   const [meetings, setMeetings] = useState<SourceListItem[] | null>(null)
   const [payload, setSource] = useState<SourcePayload | null>(null)
@@ -101,7 +284,7 @@ export function SourcesScreen({
 
   if (!meetingId) {
     return (
-      <section className="rs-sources" aria-label="Источники и реплики встреч">
+      <SourcesSurface className="rs-sources" aria-label="Источники и реплики встреч">
         <header className="rs-pagehead">
           <div>
             <p className="rs-eyebrow">Реплика / Источники</p>
@@ -110,29 +293,29 @@ export function SourcesScreen({
               Каждое поручение и вопрос связаны с точной репликой из расшифровки.
             </p>
           </div>
-          <button type="button" className="rs-btn" onClick={() => navigate('/protocols')}>
+          <SourcesButton type="button" className="rs-btn" onClick={() => navigate('/protocols')}>
             Новый разбор
-          </button>
+          </SourcesButton>
         </header>
 
         {error && (
           <div className="rs-card rs-error" role="alert">
             <p>{error}</p>
-            <button type="button" className="rs-btn rs-btn-alt" onClick={() => void load()}>
+            <SourcesButton type="button" $alt className="rs-btn rs-btn-alt" onClick={() => void load()}>
               Повторить
-            </button>
+            </SourcesButton>
           </div>
         )}
 
         {!meetings && !error && (
           <div role="status" className="rs-meeting-grid" aria-busy="true">
             {[0, 1, 2].map((i) => (
-              <div key={i} className="rs-card rs-skel-card">
-                <div className="rs-skeleton rs-skel-eyebrow" />
-                <div className="rs-skeleton rs-skel-title" />
-                <div className="rs-skeleton rs-skel-line" />
-                <div className="rs-skeleton rs-skel-line rs-skel-short" />
-              </div>
+              <SourcesSkeletonCard key={i} className="rs-card rs-skel-card">
+                <SourcesSkeletonBar className="rs-skeleton rs-skel-eyebrow" />
+                <SourcesSkeletonBar className="rs-skeleton rs-skel-title" />
+                <SourcesSkeletonBar className="rs-skeleton rs-skel-line" />
+                <SourcesSkeletonBar className="rs-skeleton rs-skel-line rs-skel-short" />
+              </SourcesSkeletonCard>
             ))}
             <span className="rs-sr-only">Загружаем встречи…</span>
           </div>
@@ -145,17 +328,20 @@ export function SourcesScreen({
               Разберите расшифровку в «Протоколе» или загрузите готовые примеры.
             </p>
             <div className="rs-row-actions">
-              <button type="button" className="rs-btn" onClick={() => navigate('/protocols')}>
+              <SourcesButton type="button" className="rs-btn" onClick={() => navigate('/protocols')}>
                 Перейти к протоколу
-              </button>
-              <button
-                type="button"
-                className="rs-btn rs-btn-alt"
-                disabled={seeding}
-                onClick={() => void loadDemo()}
-              >
-                {seeding ? 'Загружаем…' : 'Загрузить примеры'}
-              </button>
+              </SourcesButton>
+              {allowDemoSeed && (
+                <SourcesButton
+                  type="button"
+                  $alt
+                  className="rs-btn rs-btn-alt"
+                  disabled={seeding}
+                  onClick={() => void loadDemo()}
+                >
+                  {seeding ? 'Загружаем…' : 'Загрузить примеры'}
+                </SourcesButton>
+              )}
             </div>
           </div>
         )}
@@ -163,7 +349,7 @@ export function SourcesScreen({
         {meetings && meetings.length > 0 && (
           <ul className="rs-meeting-grid">
             {meetings.map((meeting) => (
-              <li key={meeting.id} className="rs-card rs-meeting-card">
+              <SourcesMeetingCard key={meeting.id} className="rs-card rs-meeting-card">
                 <div className="rs-meeting-top">
                   <span className="rs-pill">
                     {meeting.mode === 'live' ? 'Авторазбор' : meeting.mode === 'manual' ? 'По репликам' : 'Импорт'}
@@ -178,31 +364,32 @@ export function SourcesScreen({
                   {pluralizeRu(meeting.segmentCount, 'реплика', 'реплики', 'реплик')} · Поручений: {meeting.publishedCount}/{meeting.actionCount} · Вопросов: {meeting.questionCount}
                 </p>
                 <div className="rs-row-actions">
-                  <button
+                  <SourcesButton
                     type="button"
                     className="rs-btn"
                     onClick={() => navigate(`/sources/${encodeURIComponent(meeting.id)}`)}
                   >
                     Открыть транскрипт
-                  </button>
-                  <button
+                  </SourcesButton>
+                  <SourcesButton
                     type="button"
+                    $alt
                     className="rs-btn rs-btn-alt"
                     onClick={() => navigate(meeting.runId ? `/protocols/${encodeURIComponent(meeting.runId)}` : `/meetings/${encodeURIComponent(meeting.id)}`)}
                   >
                     {meeting.runId ? 'К протоколу →' : 'Открыть встречу →'}
-                  </button>
+                  </SourcesButton>
                 </div>
-              </li>
+              </SourcesMeetingCard>
             ))}
           </ul>
         )}
-      </section>
+      </SourcesSurface>
     )
   }
 
   return (
-    <section className="rs-sources" aria-label="Исходные реплики встречи">
+    <SourcesSurface className="rs-sources" aria-label="Исходные реплики встречи">
       <div className="rs-back-row">
         <button type="button" className="rs-link-btn" onClick={() => navigate('/sources')}>
           ← Все встречи
@@ -214,12 +401,12 @@ export function SourcesScreen({
           <h2>Реплика недоступна</h2>
           <p>{error || evidence.error}</p>
           <div className="rs-row-actions">
-            <button type="button" className="rs-btn rs-btn-alt" onClick={() => navigate('/sources')}>
+            <SourcesButton type="button" $alt className="rs-btn rs-btn-alt" onClick={() => navigate('/sources')}>
               К списку встреч
-            </button>
-            <button type="button" className="rs-btn" onClick={() => void load()}>
+            </SourcesButton>
+            <SourcesButton type="button" className="rs-btn" onClick={() => void load()}>
               Повторить
-            </button>
+            </SourcesButton>
           </div>
         </div>
       )}
@@ -227,13 +414,13 @@ export function SourcesScreen({
       {!source && !error && !evidence.error && (
         <div role="status" className="rs-card rs-loading" aria-busy="true">
           <div className="rs-skel-head">
-            <div className="rs-skeleton rs-skel-eyebrow" />
-            <div className="rs-skeleton rs-skel-title" />
+            <SourcesSkeletonBar className="rs-skeleton rs-skel-eyebrow" />
+            <SourcesSkeletonBar className="rs-skeleton rs-skel-title" />
           </div>
           <div className="rs-skel-stack">
-            <div className="rs-skeleton rs-skel-line" />
-            <div className="rs-skeleton rs-skel-line" />
-            <div className="rs-skeleton rs-skel-line rs-skel-short" />
+            <SourcesSkeletonBar className="rs-skeleton rs-skel-line" />
+            <SourcesSkeletonBar className="rs-skeleton rs-skel-line" />
+            <SourcesSkeletonBar className="rs-skeleton rs-skel-line rs-skel-short" />
           </div>
           <p className="rs-muted rs-loading-label">Загружаем реплики встречи…</p>
         </div>
@@ -241,7 +428,7 @@ export function SourcesScreen({
 
       {source && (
         <>
-          <div className="rs-hero">
+          <SourcesHero className="rs-hero">
             <p className="rs-eyebrow rs-eyebrow-light">Источники · {formatDate(source.meeting.meetingDate)}</p>
             <h1>{source.meeting.title}</h1>
             <p className="rs-hero-meta rs-num">
@@ -252,7 +439,7 @@ export function SourcesScreen({
                 <i key={i} style={{ height: `${h}%` }} />
               ))}
             </div>
-          </div>
+          </SourcesHero>
 
           <div className="rs-source-layout">
             <section className="rs-card" aria-label="Транскрипт встречи">
@@ -270,8 +457,9 @@ export function SourcesScreen({
                     : undefined
                   return (
                     <li key={seg.id}>
-                      <article
+                      <SourceSegmentArticle
                         ref={isSelected ? activeRef : undefined}
+                        $active={isSelected}
                         data-segment-id={seg.id}
                         className={`rs-segment${isSelected ? ' rs-segment-active' : ''}`}
                       >
@@ -293,7 +481,7 @@ export function SourcesScreen({
                           )}
                         </div>
                         <p className="rs-segment-text">{renderHighlighted(seg.text, isSelected ? evidence.range ?? linkedRange : undefined)}</p>
-                      </article>
+                      </SourceSegmentArticle>
                     </li>
                   )
                 })}
@@ -354,21 +542,22 @@ export function SourcesScreen({
                 )}
 
                 <div className="rs-row-actions">
-                  <button
+                  <SourcesButton
                     type="button"
+                    $alt
                     className="rs-btn rs-btn-alt"
                     onClick={() =>
                       navigate(source.meeting.runId ? `/protocols/${encodeURIComponent(source.meeting.runId)}` : `/meetings/${encodeURIComponent(source.meeting.id)}`)
                     }
                   >
                     {source.meeting.runId ? 'Открыть протокол →' : 'Открыть встречу →'}
-                  </button>
+                  </SourcesButton>
                 </div>
               </section>
             </aside>
           </div>
         </>
       )}
-    </section>
+    </SourcesSurface>
   )
 }

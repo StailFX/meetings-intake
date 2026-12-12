@@ -1,27 +1,1029 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { Global, css } from '@emotion/react'
+import styled from '@emotion/styled'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { Provider, ReactReduxContext } from 'react-redux'
 import MeetingImportScreen from './MeetingImportScreen'
 import AgendaScreen from './AgendaScreen'
 import { createApiServices } from './apiClient'
 import { RemoteSlot } from './RemoteSlot'
 import { SourcesScreen } from './SourcesScreen'
-import shellStyles from './shell.css?inline'
 import { createSandboxServices } from './sandboxServices'
 import {
   sandbox,
   brojsHost,
-  boardVersion,
-  protocolVersion,
-  followupVersion,
-  boardModuleUrl,
-  remoteModuleUrl,
-  DEFAULT_BOARD_VERSION,
-  DEFAULT_REMOTE_VERSION,
+  configuredModuleUrls,
   SERVER_WORKSPACE,
   readRoute,
   routeHref,
-  resolveApiBaseUrl,
+  getEffectiveApiBaseUrl,
+  getEffectiveFeatureFlags,
   useHashRouting,
 } from './releaseRuntime'
+import {
+  DEFAULT_ROLES,
+  ROLE_KEY,
+  createWorkspaceStore,
+  selectActor,
+  selectFlags,
+  selectRoles,
+  selectSeeding,
+  selectToast,
+  setActor,
+  setRoles,
+  setSeeding,
+  setToast,
+  useWorkspaceDispatch,
+  useWorkspaceSelector,
+} from './store'
+import {
+  SELECT_CHEVRON_LIME,
+  SELECT_CHEVRON_PINE,
+  pulseKeyframes,
+  replicaTheme,
+  resolveTheme,
+  shimmerKeyframes,
+  toastInKeyframes,
+  viewEnterKeyframes,
+  waveBreatheKeyframes,
+} from './theme'
+
+const shellGlobalStyles = css`
+  :root {
+    --rs-ink: ${replicaTheme.ink};
+    --rs-muted: ${replicaTheme.muted};
+    --rs-paper: ${replicaTheme.paper};
+    --rs-panel: ${replicaTheme.surface};
+    --rs-line: ${replicaTheme.line};
+    --rs-border: ${replicaTheme.border};
+    --rs-border-strong: ${replicaTheme.borderStrong};
+    --rs-shadow: ${replicaTheme.shadows.card};
+    --rs-shadow-hover: ${replicaTheme.shadows.cardHover};
+    --rs-pine: ${replicaTheme.pine};
+    --rs-pine-hover: ${replicaTheme.pineHover};
+    --rs-pine-dark: ${replicaTheme.pineDark};
+    --rs-lime: ${replicaTheme.lime};
+    --rs-lime-nav: ${replicaTheme.lime};
+    --rs-amber: ${replicaTheme.amberDark};
+    --rs-red: ${replicaTheme.red};
+    --rs-ease: ${replicaTheme.motion.ease};
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--rs-paper);
+    color: var(--rs-ink);
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .rs-shell, .rs-shell * {
+    box-sizing: border-box;
+  }
+
+  .rs-num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rs-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .rs-brand-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .rs-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: #fff;
+    text-decoration: none;
+    font-size: 23px;
+    font-weight: 740;
+    letter-spacing: -0.045em;
+    padding: 2px 10px;
+    border-radius: 10px;
+    transition: opacity 0.16s ease;
+  }
+
+  .rs-brand:hover {
+    opacity: 0.96;
+  }
+
+  .rs-logo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--rs-lime);
+    color: var(--rs-pine);
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px -4px rgba(216, 246, 162, 0.45);
+  }
+
+  .rs-logo i {
+    display: block;
+    width: 3px;
+    border-radius: 4px;
+    background: currentColor;
+    transform-origin: center;
+    transition: transform 0.28s var(--rs-ease);
+  }
+  .rs-logo i:nth-child(odd) { height: 10px; }
+  .rs-logo i:nth-child(even) { height: 18px; }
+
+  .rs-brand:hover .rs-logo i:nth-child(1) { transform: scaleY(1.45); transition-delay: 0ms; }
+  .rs-brand:hover .rs-logo i:nth-child(2) { transform: scaleY(0.72); transition-delay: 35ms; }
+  .rs-brand:hover .rs-logo i:nth-child(3) { transform: scaleY(1.5); transition-delay: 70ms; }
+  .rs-brand:hover .rs-logo i:nth-child(4) { transform: scaleY(0.78); transition-delay: 105ms; }
+
+  .rs-space {
+    color: rgba(196, 217, 208, 0.72);
+    padding: 22px 12px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+  }
+
+  .rs-nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .rs-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    color: #d6e6dc;
+    text-decoration: none;
+    font-weight: 560;
+    font-size: 14px;
+    min-height: 42px;
+    transition:
+      background 0.18s ease,
+      color 0.18s ease,
+      transform 0.18s var(--rs-ease),
+      box-shadow 0.18s ease;
+  }
+
+  .rs-nav-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+    transform: translateX(3px);
+  }
+
+  .rs-nav-item:active {
+    transform: translateX(2px) scale(0.985);
+  }
+
+  .rs-nav-item.rs-nav-on {
+    background: var(--rs-lime-nav);
+    color: #0f342c;
+    font-weight: 660;
+    box-shadow: 0 4px 16px -4px rgba(216, 246, 162, 0.35);
+    transform: none;
+  }
+
+  .rs-nav-item.rs-nav-on:hover {
+    background: var(--rs-lime-nav);
+    color: #0f342c;
+    transform: none;
+  }
+
+  .rs-nav-item svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    opacity: 0.92;
+  }
+
+  .rs-side-foot {
+    margin-top: auto;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 14px 8px 0;
+    color: #c1d5ca;
+    font-size: 12px;
+    display: grid;
+    gap: 10px;
+  }
+
+  .rs-live-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 4px;
+    color: rgba(210, 229, 219, 0.86);
+    font-size: 12px;
+    font-weight: 520;
+  }
+
+  .rs-live-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: #b9ec6e;
+    box-shadow: 0 0 0 3px rgba(185, 236, 110, 0.22);
+    flex-shrink: 0;
+    animation: ${pulseKeyframes} 2.6s ease-in-out infinite;
+  }
+
+  .rs-crumb {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.78);
+    border: 1px solid rgba(16, 63, 54, 0.09);
+    font-size: 13px;
+    color: var(--rs-muted);
+  }
+
+  .rs-crumb-sep {
+    opacity: 0.45;
+  }
+
+  .rs-crumb strong {
+    color: var(--rs-ink);
+    font-weight: 640;
+  }
+
+  .rs-top-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .rs-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    background: var(--rs-pine);
+    color: var(--rs-lime);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    flex-shrink: 0;
+    box-shadow: 0 2px 8px -2px rgba(16, 63, 54, 0.35);
+  }
+
+  .rs-role {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--rs-muted);
+  }
+
+  .rs-role select {
+    appearance: none;
+    -webkit-appearance: none;
+    min-height: 38px;
+    border: 1.5px solid #cfd9d2;
+    background-color: ${replicaTheme.surfaceSoft};
+    background-image: ${SELECT_CHEVRON_PINE};
+    background-repeat: no-repeat;
+    background-position: right 11px center;
+    background-size: 15px 15px;
+    color: var(--rs-ink);
+    border-radius: 10px;
+    padding: 6px 36px 6px 12px;
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 620;
+    cursor: pointer;
+    transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+  }
+
+  .rs-role select:hover {
+    border-color: #aebfb4;
+    background-color: #ffffff;
+  }
+
+  .rs-role select:focus {
+    outline: none;
+    border-color: var(--rs-pine);
+    background-color: #ffffff;
+    box-shadow: ${replicaTheme.shadows.focusRing};
+  }
+
+  .rs-mobile-role {
+    display: none;
+  }
+
+  .rs-shell :is(a, button, select, input):focus-visible {
+    outline: 3px solid rgba(16, 63, 54, 0.35);
+    outline-offset: 2px;
+  }
+
+  .rs-card {
+    background: var(--rs-panel);
+    border: 1px solid var(--rs-border);
+    border-radius: 16px;
+    padding: 22px;
+    min-width: 0;
+    box-shadow: var(--rs-shadow);
+    transition: border-color 0.18s ease, box-shadow 0.2s ease, transform 0.2s var(--rs-ease);
+  }
+
+  .rs-sandbox-protocol h1,
+  .rs-disabled-section h1 {
+    margin: 0 0 8px;
+    font-size: clamp(24px, 3vw, 32px);
+    letter-spacing: -0.04em;
+  }
+
+  .rs-error {
+    border-color: #d6968a;
+    background: #fff8f6;
+  }
+
+  .rs-error h2 {
+    color: var(--rs-red);
+    margin-bottom: 8px;
+  }
+
+  .rs-pagehead {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 22px;
+  }
+
+  .rs-eyebrow {
+    margin: 0 0 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--rs-muted);
+  }
+  .rs-eyebrow-light { color: #c7e9b4; }
+  .rs-muted { color: var(--rs-muted); font-size: 13.5px; }
+
+  .rs-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 9px 16px;
+    border-radius: 10px;
+    border: 1.5px solid var(--rs-pine);
+    background: var(--rs-pine);
+    color: #fff;
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 630;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      background 0.16s ease,
+      border-color 0.16s ease,
+      transform 0.16s var(--rs-ease),
+      box-shadow 0.16s ease;
+  }
+
+  .rs-btn:hover:not(:disabled) {
+    background: var(--rs-pine-hover);
+    border-color: var(--rs-pine-hover);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px -6px rgba(16, 63, 54, 0.42);
+  }
+
+  .rs-btn:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  .rs-btn:disabled {
+    opacity: 0.55;
+    cursor: wait;
+  }
+
+  .rs-btn-alt {
+    background: #ffffff;
+    color: var(--rs-pine);
+    border-color: #cfd9d2;
+  }
+
+  .rs-btn-alt:hover:not(:disabled) {
+    background: #f1f6ec;
+    border-color: #afc2b5;
+    box-shadow: 0 4px 12px -6px rgba(16, 63, 54, 0.18);
+  }
+
+  .rs-link-btn {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--rs-pine);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 640;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: rgba(16, 63, 54, 0.35);
+    cursor: pointer;
+    text-align: left;
+    transition: color 0.14s ease, text-decoration-color 0.14s ease;
+  }
+
+  .rs-link-btn:hover {
+    color: var(--rs-pine-hover);
+    text-decoration-color: var(--rs-pine-hover);
+  }
+
+  .rs-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  .rs-back-row {
+    margin-bottom: 14px;
+  }
+
+  .rs-hero-meta {
+    color: #d9edd9;
+    font-size: 13.5px;
+    margin-top: 10px;
+  }
+
+  .rs-hero-wave {
+    position: absolute;
+    inset: 16% 26px 16% auto;
+    z-index: -1;
+    width: 120px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+    opacity: 0.72;
+  }
+
+  .rs-hero-wave i {
+    display: block;
+    width: 5px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #d8f6a2 0%, rgba(185, 223, 135, 0.45) 100%);
+    transform-origin: center;
+    animation: ${waveBreatheKeyframes} 4.2s ease-in-out infinite;
+  }
+
+  .rs-hero-wave i:nth-child(2n) { animation-delay: 0.45s; }
+  .rs-hero-wave i:nth-child(3n) { animation-delay: 0.9s; }
+  .rs-hero-wave i:nth-child(5n) { animation-delay: 1.35s; }
+
+  .rs-meeting-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+    gap: 16px;
+  }
+
+  .rs-meeting-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .rs-pill {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 11.5px;
+    font-weight: 680;
+    background: #e7f0e4;
+    color: var(--rs-pine);
+  }
+
+  .rs-pill-lime {
+    background: var(--rs-lime);
+    color: #0f342c;
+  }
+
+  .rs-source-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(270px, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+
+  .rs-box-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .rs-count {
+    border-radius: 999px;
+    padding: 4px 11px;
+    background: #edf3ea;
+    color: var(--rs-muted);
+    font-size: 12px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rs-segments {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+  }
+
+  .rs-segment-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    margin-bottom: 6px;
+  }
+
+  .rs-stamp {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(16, 63, 54, 0.07);
+    color: var(--rs-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rs-time {
+    font-size: 12px;
+    color: var(--rs-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rs-seg-focus {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 560;
+    color: var(--rs-muted);
+  }
+
+  .rs-segment-text {
+    margin: 0;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  .rs-mark {
+    background: #d8f6a2;
+    color: #0f342c;
+    padding: 1px 5px;
+    border-radius: 5px;
+    box-shadow: inset 0 -1px 0 rgba(16, 63, 54, 0.2);
+  }
+
+  .rs-source-aside {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .rs-linked-group {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(16, 63, 54, 0.1);
+  }
+
+  .rs-linked-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+  }
+
+  .rs-linked-list li {
+    display: grid;
+    gap: 3px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: #f8faf5;
+    border: 1px solid rgba(16, 63, 54, 0.08);
+    transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s var(--rs-ease);
+  }
+
+  .rs-linked-list li:hover {
+    border-color: rgba(16, 63, 54, 0.2);
+    background: #f2f7ec;
+    transform: translateY(-1px);
+  }
+
+  .rs-empty-box {
+    max-width: 640px;
+  }
+
+  .rs-loading {
+    display: grid;
+    gap: 16px;
+  }
+
+  .rs-loading-label {
+    margin: 0;
+    font-size: 13px;
+  }
+
+  .rs-skel-head {
+    display: grid;
+    gap: 10px;
+  }
+
+  .rs-skel-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+  }
+
+  .rs-skel-stack {
+    display: grid;
+    gap: 10px;
+  }
+
+  .rs-skel-card {
+    display: grid;
+    gap: 12px;
+    min-height: 168px;
+  }
+
+  .rs-skeleton {
+    border-radius: 10px;
+    background: linear-gradient(90deg, #e8efe4 25%, #f4f7f1 50%, #e8efe4 75%);
+    background-size: 200% 100%;
+    animation: ${shimmerKeyframes} 1.45s ease-in-out infinite;
+  }
+
+  .rs-skel-eyebrow { width: 110px; height: 14px; border-radius: 999px; }
+  .rs-skel-title { width: 58%; height: 28px; }
+  .rs-skel-line { width: 100%; height: 16px; }
+  .rs-skel-short { width: 64%; }
+  .rs-skel-block { width: 100%; height: 110px; border-radius: 12px; }
+
+  .rs-nav-short { display: none; }
+
+  @media (max-width: 1180px) {
+    .rs-shell {
+      grid-template-columns: 204px minmax(0, 1fr);
+    }
+    .rs-side-inner {
+      padding: 20px 10px 14px;
+    }
+  }
+
+  @media (max-width: 900px) {
+    .rs-shell {
+      display: block;
+      max-width: 100%;
+    }
+    .rs-side {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      min-height: 0;
+      height: auto;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      padding: 10px 12px;
+      background: linear-gradient(135deg, #0d322b 0%, #14433a 100%);
+      box-shadow: 0 8px 20px -12px rgba(13, 50, 43, 0.45);
+    }
+    .rs-side-inner {
+      position: static;
+      height: auto;
+      overflow: visible;
+      padding: 0;
+      gap: 9px;
+    }
+    .rs-brand {
+      font-size: 20px;
+      padding: 0 2px;
+    }
+    .rs-logo {
+      width: 30px;
+      height: 30px;
+    }
+    .rs-space,
+    .rs-side-foot,
+    .rs-top {
+      display: none;
+    }
+    .rs-mobile-role {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #d9e8dd;
+    }
+    .rs-mobile-role select {
+      appearance: none;
+      -webkit-appearance: none;
+      min-height: 38px;
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      border-radius: 10px;
+      background-color: rgba(255, 255, 255, 0.1);
+      background-image: ${SELECT_CHEVRON_LIME};
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      background-size: 15px 15px;
+      color: #fff;
+      padding: 5px 34px 5px 11px;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .rs-nav-list {
+      flex-direction: row;
+      max-width: 100%;
+      min-width: 0;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      scroll-padding-inline: 12px;
+      gap: 6px;
+      padding-bottom: 2px;
+    }
+    .rs-nav-list::-webkit-scrollbar { display: none; }
+    .rs-nav-item {
+      white-space: nowrap;
+      flex-shrink: 0;
+      padding: 8px 13px;
+      min-height: 40px;
+      border-radius: 11px;
+      font-size: 13px;
+      gap: 7px;
+    }
+    .rs-nav-item:hover {
+      transform: none;
+    }
+    .rs-nav-item:active {
+      transform: scale(0.97);
+    }
+    .rs-nav-item.rs-nav-on {
+      box-shadow: 0 4px 14px -4px rgba(216, 246, 162, 0.4);
+    }
+    .rs-nav-item svg {
+      width: 16px;
+      height: 16px;
+    }
+    .rs-source-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 600px) {
+    .rs-nav-full { display: none; }
+    .rs-nav-short { display: inline; }
+    .rs-nav-item {
+      padding: 8px 11px;
+      gap: 6px;
+    }
+    .rs-main {
+      padding: 16px 12px 36px;
+    }
+    .rs-card {
+      padding: 16px;
+    }
+    .rs-mobile-role span {
+      display: none;
+    }
+    .rs-mobile-role select {
+      font-size: 16px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rs-stage,
+    .rs-toast,
+    .rs-live-dot,
+    .rs-skeleton,
+    .rs-hero-wave i {
+      animation: none !important;
+    }
+    .rs-shell *,
+    .rs-shell *::before,
+    .rs-shell *::after {
+      transition-duration: 0.01ms !important;
+    }
+  }
+`
+
+export const ShellLayout = styled.div`
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  min-height: 100vh;
+  background: ${({ theme }) => resolveTheme(theme).paper};
+  color: ${({ theme }) => resolveTheme(theme).ink};
+`
+
+export const Sidebar = styled.aside`
+  align-self: stretch;
+  min-height: 100vh;
+  background: linear-gradient(180deg, #0d322b 0%, #134138 100%);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.07);
+  color: #fff;
+`
+
+const SidebarInner = styled.div`
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 14px 18px;
+  gap: 6px;
+`
+
+const RightWorkspace = styled.div`
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+`
+
+export const TopBar = styled.header`
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  min-height: 62px;
+  padding: 10px clamp(16px, 3.5vw, 48px);
+  border-bottom: 1px solid rgba(16, 63, 54, 0.09);
+  background: rgba(244, 246, 240, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+`
+
+const MainContent = styled.main`
+  width: 100%;
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: clamp(20px, 3vw, 34px) clamp(14px, 3.5vw, 48px) 48px;
+  min-width: 0;
+`
+
+export const StageContainer = styled.div`
+  animation: ${viewEnterKeyframes} 240ms ${({ theme }) => resolveTheme(theme).motion.ease} both;
+`
+
+const SandboxBanner = styled.aside`
+  margin-bottom: 18px;
+  background: linear-gradient(135deg, #ffffff 0%, #f5f9ef 100%);
+  border: 1px solid rgba(16, 63, 54, 0.16);
+  border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
+  padding: 22px;
+  box-shadow: ${({ theme }) => resolveTheme(theme).shadows.card};
+
+  p {
+    margin: 6px 0 10px;
+    color: ${({ theme }) => resolveTheme(theme).muted};
+  }
+`
+
+export const DisabledSectionCard = styled.section`
+  background: ${({ theme }) => resolveTheme(theme).surface};
+  border: 1px solid ${({ theme }) => resolveTheme(theme).border};
+  border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
+  padding: 24px;
+  max-width: 680px;
+  box-shadow: ${({ theme }) => resolveTheme(theme).shadows.card};
+
+  h1 {
+    margin: 0 0 8px;
+    font-size: clamp(22px, 2.8vw, 30px);
+    letter-spacing: -0.04em;
+    color: ${({ theme }) => resolveTheme(theme).ink};
+  }
+`
+
+export const ToastBanner = styled.div`
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 40;
+  max-width: min(390px, calc(100vw - 36px));
+  background: #0f342c;
+  color: #f4f9f1;
+  border: 1px solid rgba(216, 246, 162, 0.25);
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 540;
+  box-shadow: ${({ theme }) => resolveTheme(theme).shadows.toast};
+  animation: ${toastInKeyframes} 220ms ${({ theme }) => resolveTheme(theme).motion.ease} both;
+`
+
+const SeedButton = styled.button`
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #eaf5ee;
+  border-radius: ${({ theme }) => resolveTheme(theme).radii.md};
+  padding: 9px 12px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    transform 0.16s ${({ theme }) => resolveTheme(theme).motion.ease};
+
+  &:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.13);
+    border-color: rgba(216, 246, 162, 0.45);
+    transform: translateY(-1px);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+`
+
+const ActionButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 9px 16px;
+  border-radius: ${({ theme }) => resolveTheme(theme).radii.md};
+  border: 1.5px solid ${({ theme }) => resolveTheme(theme).pine};
+  background: ${({ theme }) => resolveTheme(theme).pine};
+  color: #fff;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 630;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    transform 0.16s ${({ theme }) => resolveTheme(theme).motion.ease},
+    box-shadow 0.16s ease;
+
+  &:hover:not(:disabled) {
+    background: ${({ theme }) => resolveTheme(theme).pineHover};
+    border-color: ${({ theme }) => resolveTheme(theme).pineHover};
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px -6px rgba(16, 63, 54, 0.42);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+`
 
 type SectionKey = 'meetings' | 'protocol' | 'board' | 'followup' | 'agenda' | 'sources'
 
@@ -80,9 +1082,6 @@ const SUBTITLES: Record<SectionKey, string> = {
   agenda: 'Повестка следующей встречи',
   sources: 'Исходные реплики',
 }
-
-const ROLE_KEY = 'replica.shell.actor.v1'
-const DEFAULT_ROLES = ['Редактор', 'Анна', 'Олег']
 
 function decodePart(value: string) {
   try {
@@ -148,22 +1147,20 @@ function NavIcon({ path }: { path: string }) {
   )
 }
 
-export default function Shell() {
+function ShellContent() {
+  const dispatch = useWorkspaceDispatch()
+  const actor = useWorkspaceSelector(selectActor)
+  const roles = useWorkspaceSelector(selectRoles)
+  const toast = useWorkspaceSelector(selectToast)
+  const seeding = useWorkspaceSelector(selectSeeding)
+  const flags = useWorkspaceSelector(selectFlags)
+
   const [locationPath, setLocationPath] = useState(() => readRoute())
-  const [actor, setActor] = useState<string>(() => {
-    try {
-      return sessionStorage.getItem(ROLE_KEY) || 'Анна'
-    } catch {
-      return 'Анна'
-    }
-  })
-  const [roles, setRoles] = useState<string[]>(DEFAULT_ROLES)
-  const [toast, setToast] = useState('')
-  const [seeding, setSeeding] = useState(false)
   const actorRef = useRef(actor)
   actorRef.current = actor
+  const toastTimerRef = useRef<number | undefined>(undefined)
 
-  const apiBaseUrl = resolveApiBaseUrl()
+  const apiBaseUrl = getEffectiveApiBaseUrl()
   const hashMode = useHashRouting()
   const useCdnRemotes = brojsHost || sandbox
   const services = useMemo(
@@ -172,8 +1169,22 @@ export default function Shell() {
   )
 
   const showToast = useCallback((text: string) => {
-    setToast(text)
-    window.setTimeout(() => setToast((cur) => (cur === text ? '' : cur)), 2800)
+    dispatch(setToast(text))
+    if (toastTimerRef.current !== undefined) {
+      window.clearTimeout(toastTimerRef.current)
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      dispatch(setToast(''))
+      toastTimerRef.current = undefined
+    }, 2800)
+  }, [dispatch])
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== undefined) {
+        window.clearTimeout(toastTimerRef.current)
+      }
+    }
   }, [])
 
   const navigate = useCallback((nextPath: string) => {
@@ -205,16 +1216,16 @@ export default function Shell() {
     void services
       .listMeetings()
       .then((meetings) => {
-        const names = new Set(DEFAULT_ROLES)
+        const names = new Set<string>(DEFAULT_ROLES)
         for (const m of meetings) {
           for (const p of m.participants) {
             if (p.trim()) names.add(p.trim())
           }
         }
-        setRoles(Array.from(names))
+        dispatch(setRoles(Array.from(names)))
       })
       .catch(() => {})
-  }, [services])
+  }, [dispatch, services])
 
   useEffect(() => {
     refreshRoles()
@@ -223,7 +1234,7 @@ export default function Shell() {
   }, [refreshRoles, services])
 
   function changeActor(next: string) {
-    setActor(next)
+    dispatch(setActor(next))
     try {
       sessionStorage.setItem(ROLE_KEY, next)
     } catch {
@@ -232,7 +1243,7 @@ export default function Shell() {
   }
 
   async function handleSeedDemo() {
-    setSeeding(true)
+    dispatch(setSeeding(true))
     try {
       await services.seedDemo()
       refreshRoles()
@@ -240,13 +1251,23 @@ export default function Shell() {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Не удалось загрузить примеры.')
     } finally {
-      setSeeding(false)
+      dispatch(setSeeding(false))
     }
   }
 
   const currentUrl = new URL(locationPath, location.origin)
   const parsed = parseRoute(currentUrl.pathname)
   const activeNavRef = useRef<HTMLAnchorElement>(null)
+
+  const visibleNavItems = useMemo(
+    () =>
+      NAV_ITEMS.filter((item) => {
+        if (item.key === 'agenda' && !flags.agenda) return false
+        if (item.key === 'followup' && !flags.followup) return false
+        return true
+      }),
+    [flags.agenda, flags.followup],
+  )
 
   useEffect(() => {
     const current = NAV_ITEMS.find((item) => item.key === parsed.section)
@@ -265,21 +1286,23 @@ export default function Shell() {
   const brandHome = '/meetings'
   const moduleUrls = {
     protocol: useCdnRemotes
-      ? remoteModuleUrl('protocol', protocolVersion, DEFAULT_REMOTE_VERSION)
+      ? configuredModuleUrls.protocol
       : import.meta.env.VITE_PROTOCOL_MODULE_URL || '/modules/protocol/index.js',
     board: useCdnRemotes
-      ? boardModuleUrl(boardVersion, DEFAULT_BOARD_VERSION)
+      ? configuredModuleUrls.board
       : import.meta.env.VITE_BOARD_MODULE_URL || '/modules/board/index.js',
     followup: useCdnRemotes
-      ? remoteModuleUrl('followup', followupVersion, DEFAULT_REMOTE_VERSION)
+      ? configuredModuleUrls.followup
       : import.meta.env.VITE_FOLLOWUP_MODULE_URL || '/modules/followup/index.js',
   }
 
+  const forwardedFlags = useMemo(() => ({ ...flags }), [flags])
+
   return (
-    <div className="rs-shell">
-      <style>{shellStyles}</style>
-      <aside className="rs-side" aria-label="Навигация Реплики">
-        <div className="rs-side-inner">
+    <ShellLayout className="rs-shell">
+      <Global styles={shellGlobalStyles} />
+      <Sidebar className="rs-side" aria-label="Навигация Реплики">
+        <SidebarInner className="rs-side-inner">
           <div className="rs-brand-row">
             <a
               className="rs-brand"
@@ -312,7 +1335,7 @@ export default function Shell() {
 
           <div className="rs-space">Рабочее пространство</div>
           <nav className="rs-nav-list" aria-label="Разделы">
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const active = parsed.section === item.key
               return (
                 <a
@@ -333,25 +1356,26 @@ export default function Shell() {
           </nav>
 
           <div className="rs-side-foot">
-            <button
-              type="button"
-              className="rs-seed-side"
-              disabled={seeding}
-              hidden={sandbox}
-              onClick={() => void handleSeedDemo()}
-            >
-              {seeding ? 'Загружаем…' : 'Загрузить примеры'}
-            </button>
+            {!sandbox && flags.demoSeed && (
+              <SeedButton
+                type="button"
+                className="rs-seed-side"
+                disabled={seeding}
+                onClick={() => void handleSeedDemo()}
+              >
+                {seeding ? 'Загружаем…' : 'Загрузить примеры'}
+              </SeedButton>
+            )}
             <span className="rs-live-status">
               <i className="rs-live-dot" aria-hidden="true" />
               <span>{sandbox ? 'Локальный режим' : 'Рабочее пространство'}</span>
             </span>
           </div>
-        </div>
-      </aside>
+        </SidebarInner>
+      </Sidebar>
 
-      <div className="rs-right">
-        <header className="rs-top">
+      <RightWorkspace className="rs-right">
+        <TopBar className="rs-top">
           <div className="rs-crumb">
             <span className="rs-crumb-root">Команда</span>
             <span className="rs-crumb-sep" aria-hidden="true">/</span>
@@ -376,106 +1400,164 @@ export default function Shell() {
               </select>
             </label>
           </div>
-        </header>
+        </TopBar>
 
-        <main className="rs-main">
-          {sandbox && <aside className="rs-card rs-sandbox-banner" aria-label="Локальный режим">
-            <strong>Локальный режим</strong>
-            <p>Локальный режим — данные сохраняются только в этом браузере.</p>
-            <a className="rs-link-btn" href={SERVER_WORKSPACE} target="_blank" rel="noreferrer">Перейти в общее пространство</a>
-          </aside>}
-          <div key={parsed.section} className="rs-stage">
-          {parsed.section === 'meetings' && <MeetingImportScreen embedded shared={!sandbox} meetingId={parsed.meetingId} navigate={navigate} />}
-          {parsed.section === 'protocol' && sandbox && <section className="rs-card rs-sandbox-protocol">
-            <h1>Протокол встречи</h1>
-            <p className="rs-muted">Автоматический разбор протокола доступен в общем пространстве команды.</p>
-            <div className="rs-row-actions">
-              <a className="rs-btn" href={SERVER_WORKSPACE + '/protocols'} target="_blank" rel="noreferrer">Перейти в общее пространство</a>
-              <button type="button" className="rs-btn rs-btn-alt" onClick={() => navigate('/meetings')}>Импортировать встречу</button>
-            </div>
-          </section>}
-          {parsed.section === 'protocol' && !sandbox && (
-            <RemoteSlot
-              url={moduleUrls.protocol}
-              title="Протокол встречи"
-              mountKey={`protocol:${parsed.route}`}
-              context={{
-                basePath: hashMode ? routeHref('') : '/',
-                route: parsed.route,
-                apiBaseUrl,
-                sandbox: Boolean(sandbox),
-                embedded: true,
-                navigate,
-                onChanged: services.notify,
-                services,
-              }}
-            />
+        <MainContent className="rs-main">
+          {sandbox && (
+            <SandboxBanner className="rs-card rs-sandbox-banner" aria-label="Локальный режим">
+              <strong>Локальный режим</strong>
+              <p>Локальный режим — данные сохраняются только в этом браузере.</p>
+              <a className="rs-link-btn" href={SERVER_WORKSPACE} target="_blank" rel="noreferrer">Перейти в общее пространство</a>
+            </SandboxBanner>
           )}
+          <StageContainer key={parsed.section} className="rs-stage">
+            {parsed.section === 'meetings' && (
+              <MeetingImportScreen embedded shared={!sandbox} meetingId={parsed.meetingId} navigate={navigate} />
+            )}
 
-          {parsed.section === 'board' && (
-            <RemoteSlot
-              url={moduleUrls.board}
-              title="Доска поручений"
-              mountKey={`board:${parsed.route}:${actor}`}
-              context={{
-                basePath: hashMode ? routeHref('') : '/',
-                route: parsed.route,
-                actor,
-                apiBaseUrl,
-                sandbox: Boolean(sandbox),
-                embedded: true,
-                navigate,
-                services,
-              }}
-            />
-          )}
+            {parsed.section === 'protocol' && sandbox && (
+              <section className="rs-card rs-sandbox-protocol">
+                <h1>Протокол встречи</h1>
+                <p className="rs-muted">Автоматический разбор протокола доступен в общем пространстве команды.</p>
+                <div className="rs-row-actions">
+                  <a className="rs-btn" href={SERVER_WORKSPACE + '/protocols'} target="_blank" rel="noreferrer">Перейти в общее пространство</a>
+                  <button type="button" className="rs-btn rs-btn-alt" onClick={() => navigate('/meetings')}>Импортировать встречу</button>
+                </div>
+              </section>
+            )}
 
-          {parsed.section === 'followup' && (
-            <RemoteSlot
-              url={moduleUrls.followup}
-              title="Сводка"
-              mountKey="followup"
-              context={{
-                basePath: hashMode ? routeHref('') : '/',
-                apiBaseUrl,
-                sandbox: Boolean(sandbox),
-                embedded: true,
-                navigate,
-                services,
-              }}
-            />
-          )}
+            {parsed.section === 'protocol' && !sandbox && (
+              <RemoteSlot
+                url={moduleUrls.protocol}
+                title="Протокол встречи"
+                mountKey={`protocol:${parsed.route}`}
+                context={{
+                  basePath: hashMode ? routeHref('') : '/',
+                  route: parsed.route,
+                  apiBaseUrl,
+                  sandbox: Boolean(sandbox),
+                  embedded: true,
+                  flags: forwardedFlags,
+                  navigate,
+                  onChanged: services.notify,
+                  services,
+                }}
+              />
+            )}
 
-          {parsed.section === 'agenda' && (
-            <AgendaScreen
-              id={parsed.id}
-              host={{
-                embedded: true,
-                navigate,
-                services,
-              }}
-            />
-          )}
+            {parsed.section === 'board' && (
+              <RemoteSlot
+                url={moduleUrls.board}
+                title="Доска поручений"
+                mountKey={`board:${parsed.route}:${actor}`}
+                context={{
+                  basePath: hashMode ? routeHref('') : '/',
+                  route: parsed.route,
+                  actor,
+                  apiBaseUrl,
+                  sandbox: Boolean(sandbox),
+                  embedded: true,
+                  flags: forwardedFlags,
+                  navigate,
+                  services,
+                }}
+              />
+            )}
 
-          {parsed.section === 'sources' && (
-            <SourcesScreen
-              meetingId={parsed.meetingId}
-              segmentId={parsed.segmentId}
-              search={currentUrl.search}
-              services={services}
-              navigate={navigate}
-              onSeedDemo={handleSeedDemo}
-            />
-          )}
-          </div>
-        </main>
-      </div>
+            {parsed.section === 'followup' && !flags.followup && (
+              <DisabledSectionCard className="rs-card rs-disabled-section" aria-label="Раздел отключён">
+                <p className="rs-eyebrow">Реплика / Настройки стенда</p>
+                <h1>Раздел «Сводка» отключён в настройках стенда</h1>
+                <p className="rs-muted">
+                  Доступ к этому разделу временно ограничен конфигурацией рабочего пространства.
+                </p>
+                <div className="rs-row-actions">
+                  <ActionButton type="button" className="rs-btn" onClick={() => navigate('/meetings')}>
+                    Перейти ко встречам
+                  </ActionButton>
+                </div>
+              </DisabledSectionCard>
+            )}
+
+            {parsed.section === 'followup' && flags.followup && (
+              <RemoteSlot
+                url={moduleUrls.followup}
+                title="Сводка"
+                mountKey="followup"
+                context={{
+                  basePath: hashMode ? routeHref('') : '/',
+                  apiBaseUrl,
+                  sandbox: Boolean(sandbox),
+                  embedded: true,
+                  flags: forwardedFlags,
+                  navigate,
+                  services,
+                }}
+              />
+            )}
+
+            {parsed.section === 'agenda' && !flags.agenda && (
+              <DisabledSectionCard className="rs-card rs-disabled-section" aria-label="Раздел отключён">
+                <p className="rs-eyebrow">Реплика / Настройки стенда</p>
+                <h1>Раздел «Повестка» отключён в настройках стенда</h1>
+                <p className="rs-muted">
+                  Доступ к этому разделу временно ограничен конфигурацией рабочего пространства.
+                </p>
+                <div className="rs-row-actions">
+                  <ActionButton type="button" className="rs-btn" onClick={() => navigate('/meetings')}>
+                    Перейти ко встречам
+                  </ActionButton>
+                </div>
+              </DisabledSectionCard>
+            )}
+
+            {parsed.section === 'agenda' && flags.agenda && (
+              <AgendaScreen
+                id={parsed.id}
+                host={{
+                  embedded: true,
+                  navigate,
+                  services,
+                }}
+              />
+            )}
+
+            {parsed.section === 'sources' && (
+              <SourcesScreen
+                meetingId={parsed.meetingId}
+                segmentId={parsed.segmentId}
+                search={currentUrl.search}
+                services={services}
+                navigate={navigate}
+                onSeedDemo={handleSeedDemo}
+                allowDemoSeed={!sandbox && flags.demoSeed}
+              />
+            )}
+          </StageContainer>
+        </MainContent>
+      </RightWorkspace>
 
       {toast && (
-        <div role="status" className="rs-toast">
+        <ToastBanner role="status" className="rs-toast">
           {toast}
-        </div>
+        </ToastBanner>
       )}
-    </div>
+    </ShellLayout>
   )
+}
+
+export default function Shell() {
+  const reduxContext = useContext(ReactReduxContext)
+  const fallbackStore = useMemo(
+    () => (reduxContext ? null : createWorkspaceStore({ flags: getEffectiveFeatureFlags() })),
+    [reduxContext],
+  )
+  if (fallbackStore) {
+    return (
+      <Provider store={fallbackStore}>
+        <ShellContent />
+      </Provider>
+    )
+  }
+  return <ShellContent />
 }

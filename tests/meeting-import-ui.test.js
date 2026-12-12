@@ -2,6 +2,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const ts = require('typescript')
 const React = require('react')
+const { Provider } = require('react-redux')
 const { renderToStaticMarkup } = require('react-dom/server')
 
 const srcDir = path.resolve(__dirname, '../src')
@@ -13,15 +14,18 @@ function loadTsx(filename, extraStubs = {}) {
     if (Object.prototype.hasOwnProperty.call(extraStubs, specifier)) {
       return extraStubs[specifier]
     }
-    if (specifier.endsWith('.css?inline')) {
-      const cssPath = path.resolve(fromDir, specifier.slice(0, -'?inline'.length))
-      return { __esModule: true, default: fs.readFileSync(cssPath, 'utf8') }
-    }
     if (!specifier.startsWith('.')) {
       return require(specifier)
     }
     const base = path.resolve(fromDir, specifier)
-    const candidates = [base, `${base}.tsx`, `${base}.ts`, `${base}.json`]
+    const candidates = [
+      base,
+      `${base}.tsx`,
+      `${base}.ts`,
+      `${base}.json`,
+      path.join(base, 'index.tsx'),
+      path.join(base, 'index.ts'),
+    ]
     const file = candidates.find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile())
     if (!file) throw new Error(`Cannot resolve ${specifier} from ${fromDir}`)
     if (file.endsWith('.json')) return require(file)
@@ -72,14 +76,20 @@ const apiStub = {
 test('MeetingImportScreen omits nested <main> when embedded and keeps <main> when standalone', () => {
   global.window = { location: { pathname: '/meetings', search: '', hash: '', origin: 'https://replica.readmepls.ru', hostname: 'replica.readmepls.ru' } }
   try {
+    const { IntakeEmotionProvider } = loadTsx('theme.tsx')
     const { default: MeetingImportScreen } = loadTsx('MeetingImportScreen.tsx', { './apiClient': apiStub })
-    const embeddedHtml = renderToStaticMarkup(React.createElement(MeetingImportScreen, { embedded: true }))
+    const embeddedHtml = renderToStaticMarkup(
+      React.createElement(IntakeEmotionProvider, null, React.createElement(MeetingImportScreen, { embedded: true })),
+    )
     expect(countMainTags(embeddedHtml)).toBe(0)
-    expect(embeddedHtml).toContain('<section class="replica-import" aria-label="Импорт и список встреч">')
+    expect(embeddedHtml).toMatch(/<section[^>]*class="[^"]*\breplica-import\b[^"]*"[^>]*aria-label="Импорт и список встреч"/)
+    expect(embeddedHtml).toContain('data-emotion="ri')
 
-    const standaloneHtml = renderToStaticMarkup(React.createElement(MeetingImportScreen, {}))
+    const standaloneHtml = renderToStaticMarkup(
+      React.createElement(IntakeEmotionProvider, null, React.createElement(MeetingImportScreen, {})),
+    )
     expect(countMainTags(standaloneHtml)).toBe(1)
-    expect(standaloneHtml).toContain('<main class="replica-import">')
+    expect(standaloneHtml).toMatch(/<main[^>]*class="[^"]*\breplica-import\b[^"]*"/)
   } finally {
     delete global.window
   }
@@ -101,10 +111,13 @@ test('Shell renders exactly one <main> landmark on /meetings and #/meetings', ()
     }
     global.window = { location: pathLoc }
     global.location = pathLoc
+    const { IntakeEmotionProvider } = loadTsx('theme.tsx')
     const { default: PathShell } = loadTsx('Shell.tsx', { './apiClient': apiStub })
-    const pathHtml = renderToStaticMarkup(React.createElement(PathShell))
+    const pathHtml = renderToStaticMarkup(
+      React.createElement(IntakeEmotionProvider, null, React.createElement(PathShell)),
+    )
     expect(countMainTags(pathHtml)).toBe(1)
-    expect(pathHtml).toContain('<section class="replica-import" aria-label="Импорт и список встреч">')
+    expect(pathHtml).toMatch(/<section[^>]*class="[^"]*\breplica-import\b[^"]*"[^>]*aria-label="Импорт и список встреч"/)
 
     const hashLoc = {
       pathname: '/meetings-intake/',
@@ -118,9 +131,11 @@ test('Shell renders exactly one <main> landmark on /meetings and #/meetings', ()
     const runtimeMod = loadTsx('releaseRuntime.ts')
     runtimeMod.configureRelease({ local: false, brojs: true })
     const { default: HashShell } = loadTsx('Shell.tsx', { './releaseRuntime': runtimeMod, './apiClient': apiStub })
-    const hashHtml = renderToStaticMarkup(React.createElement(HashShell))
+    const hashHtml = renderToStaticMarkup(
+      React.createElement(IntakeEmotionProvider, null, React.createElement(HashShell)),
+    )
     expect(countMainTags(hashHtml)).toBe(1)
-    expect(hashHtml).toContain('<section class="replica-import" aria-label="Импорт и список встреч">')
+    expect(hashHtml).toMatch(/<section[^>]*class="[^"]*\breplica-import\b[^"]*"[^>]*aria-label="Импорт и список встреч"/)
   } finally {
     global.window = prevWindow
     global.location = prevLocation
@@ -128,23 +143,37 @@ test('Shell renders exactly one <main> landmark on /meetings and #/meetings', ()
   }
 })
 
-test('meetingImport.css follows Replica forest-green tokens and mobile ergonomics', () => {
-  const css = fs.readFileSync(path.join(srcDir, 'meetingImport.css'), 'utf8')
-  expect(css).toContain('#103f36')
-  expect(css).toContain('#165247')
-  expect(css).toContain('#d5dfd4')
-  expect(css).toContain('#172e29')
-  expect(css).toContain('#526961')
-  expect(css).toContain('min-height: 40px')
-  expect(css).toContain('font-size: 16px')
-  expect(css).toMatch(/\.ri-list\s*\{[^}]*list-style:\s*none/)
-  expect(css).not.toMatch(/#1d4ed8|#153f72|#275fb4/i)
-  expect(css).toContain('.ri-workspace-grid')
-  expect(css).toContain('appearance: none')
-  expect(css).toContain('prefers-reduced-motion: reduce')
+test('MeetingImportScreen Emotion styles follow Replica forest-green tokens and mobile ergonomics', () => {
+  global.window = { location: { pathname: '/meetings', search: '', hash: '', origin: 'https://replica.readmepls.ru', hostname: 'replica.readmepls.ru' } }
+  try {
+    const { IntakeEmotionProvider, replicaTheme } = loadTsx('theme.tsx')
+    const { default: MeetingImportScreen } = loadTsx('MeetingImportScreen.tsx', { './apiClient': apiStub })
+    const html = renderToStaticMarkup(
+      React.createElement(IntakeEmotionProvider, null, React.createElement(MeetingImportScreen, { embedded: true })),
+    )
+    expect(replicaTheme.pine).toBe('#103f36')
+    expect(replicaTheme.pineHover).toBe('#165247')
+    expect(replicaTheme.pineDeep).toBe('#0a2b25')
+    expect(replicaTheme.lime).toBe('#d8f6a2')
+    expect(html).toContain('data-emotion="ri')
+    expect(html).toContain('#103f36')
+    expect(html).toContain('#165247')
+    expect(html).toContain('#d5dfd4')
+    expect(html).toContain('#172e29')
+    expect(html).toContain('#526961')
+    expect(html).toContain('min-height:40px')
+    expect(html).toContain('font-size:16px')
+    expect(html).toMatch(/\.ri-list\{[^}]*list-style:none/)
+    expect(html).not.toMatch(/#1d4ed8|#153f72|#275fb4/i)
+    expect(html).toContain('.ri-workspace-grid')
+    expect(html).toContain('appearance:none')
+    expect(html).toContain('prefers-reduced-motion: reduce')
+  } finally {
+    delete global.window
+  }
 })
 
-test('Shell renders clean Russian copy, avatar badge, live status, and stage transition without technical jargon', () => {
+test('Shell renders clean Russian copy, avatar badge, live status, Emotion styles, and stage transition without technical jargon', () => {
   const prevWindow = global.window
   const prevLocation = global.location
   const prevSessionStorage = global.sessionStorage
@@ -159,14 +188,18 @@ test('Shell renders clean Russian copy, avatar badge, live status, and stage tra
     }
     global.window = { location: loc }
     global.location = loc
+    const { IntakeEmotionProvider } = loadTsx('theme.tsx')
     const { default: LiveShell } = loadTsx('Shell.tsx', { './apiClient': apiStub })
-    const liveHtml = renderToStaticMarkup(React.createElement(LiveShell))
+    const liveHtml = renderToStaticMarkup(
+      React.createElement(IntakeEmotionProvider, null, React.createElement(LiveShell)),
+    )
+    expect(liveHtml).toContain('data-emotion="ri')
     expect(liveHtml).toContain('Рабочее пространство')
     expect(liveHtml).toContain('Загрузить примеры')
     expect(liveHtml).toContain('class="rs-avatar"')
     expect(liveHtml).toContain('>А</span>')
-    expect(liveHtml).toContain('class="rs-stage"')
-    expect(liveHtml).not.toMatch(/PostgreSQL|GigaChat-Max|из ТЗ|IndexedDB|серверном пространстве/i)
+    expect(liveHtml).toMatch(/class="[^"]*\brs-stage\b[^"]*"/)
+    expect(liveHtml).not.toMatch(/PostgreSQL|GigaChat-Max|из ТЗ|IndexedDB|серверном пространстве|Живые данные|Демонстрационный тариф|Аудиозапись не приложена/i)
 
     const sbLoc = {
       pathname: '/meetings-intake/',
@@ -180,7 +213,9 @@ test('Shell renders clean Russian copy, avatar badge, live status, and stage tra
     const runtimeMod = loadTsx('releaseRuntime.ts')
     runtimeMod.configureRelease({ local: true, brojs: true })
     const { default: SandboxShell } = loadTsx('Shell.tsx', { './releaseRuntime': runtimeMod, './apiClient': apiStub })
-    const sandboxHtml = renderToStaticMarkup(React.createElement(SandboxShell))
+    const sandboxHtml = renderToStaticMarkup(
+      React.createElement(IntakeEmotionProvider, null, React.createElement(SandboxShell)),
+    )
     expect(sandboxHtml).toContain('Локальный режим — данные сохраняются только в этом браузере.')
     expect(sandboxHtml).toContain('Перейти в общее пространство')
     expect(sandboxHtml).toContain('Автоматический разбор протокола доступен в общем пространстве команды.')
@@ -192,16 +227,113 @@ test('Shell renders clean Russian copy, avatar badge, live status, and stage tra
   }
 })
 
-test('shell.css and agenda.css include custom controls, tabular numerals, and reduced-motion support', () => {
-  const shellCss = fs.readFileSync(path.join(srcDir, 'shell.css'), 'utf8')
-  const agendaCss = fs.readFileSync(path.join(srcDir, 'agenda.css'), 'utf8')
-  for (const css of [shellCss, agendaCss]) {
-    expect(css).toContain('appearance: none')
-    expect(css).toContain('tabular-nums')
-    expect(css).toContain('prefers-reduced-motion: reduce')
+test('Shell and AgendaScreen Emotion styles include custom controls, tabular numerals, keyframes, and reduced-motion support', () => {
+  const prevWindow = global.window
+  const prevLocation = global.location
+  const prevSessionStorage = global.sessionStorage
+  try {
+    global.sessionStorage = { getItem: () => 'Анна', setItem: () => {} }
+    const loc = {
+      pathname: '/agendas',
+      search: '',
+      hash: '',
+      origin: 'https://replica.readmepls.ru',
+      hostname: 'replica.readmepls.ru',
+    }
+    global.window = { location: loc }
+    global.location = loc
+    const { IntakeEmotionProvider } = loadTsx('theme.tsx')
+    const { default: Shell } = loadTsx('Shell.tsx', { './apiClient': apiStub })
+    const html = renderToStaticMarkup(
+      React.createElement(IntakeEmotionProvider, null, React.createElement(Shell)),
+    )
+    expect(html).toContain('data-emotion="ri')
+    expect(html).toContain('appearance:none')
+    expect(html).toContain('tabular-nums')
+    expect(html).toContain('prefers-reduced-motion: reduce')
+    expect(html).toContain('.rs-skeleton')
+    expect(html).toContain('@keyframes')
+  } finally {
+    global.window = prevWindow
+    global.location = prevLocation
+    global.sessionStorage = prevSessionStorage
   }
-  expect(shellCss).toContain('@keyframes rsViewEnter')
-  expect(shellCss).toContain('@keyframes rsToastIn')
-  expect(shellCss).toContain('.rs-skeleton')
-  expect(agendaCss).toContain('@keyframes raWaveBreathe')
+})
+
+test('Shell respects BroJS feature flags and Redux store state for disabled sections, demoSeed, and toast', () => {
+  const prevWindow = global.window
+  const prevLocation = global.location
+  const prevSessionStorage = global.sessionStorage
+  try {
+    global.sessionStorage = { getItem: () => 'Олег', setItem: () => {} }
+
+    const agendaLoc = {
+      pathname: '/agendas',
+      search: '',
+      hash: '',
+      origin: 'https://replica.readmepls.ru',
+      hostname: 'replica.readmepls.ru',
+    }
+    global.window = { location: agendaLoc }
+    global.location = agendaLoc
+
+    const { IntakeEmotionProvider, createIntakeEmotionCache } = loadTsx('theme.tsx')
+    const storeMod = loadTsx('store/index.ts')
+    const { default: Shell } = loadTsx('Shell.tsx', { './apiClient': apiStub, './store': storeMod })
+
+    const agendaStore = storeMod.createWorkspaceStore({
+      actor: 'Олег',
+      toast: 'Настройки применены',
+      flags: { agenda: false, followup: true, demoSeed: false },
+    })
+    const agendaHtml = renderToStaticMarkup(
+      React.createElement(
+        Provider,
+        { store: agendaStore },
+        React.createElement(
+          IntakeEmotionProvider,
+          { cache: createIntakeEmotionCache() },
+          React.createElement(Shell),
+        ),
+      ),
+    )
+    expect(agendaHtml).toContain('Раздел «Повестка» отключён в настройках стенда')
+    expect(agendaHtml).toContain('Перейти ко встречам')
+    expect(agendaHtml).not.toContain('aria-label="Повестка"')
+    expect(agendaHtml).not.toContain('Загрузить примеры')
+    expect(agendaHtml).toContain('Настройки применены')
+    expect(agendaHtml).toContain('>О</span>')
+
+    const followupLoc = {
+      pathname: '/followup',
+      search: '',
+      hash: '',
+      origin: 'https://replica.readmepls.ru',
+      hostname: 'replica.readmepls.ru',
+    }
+    global.window = { location: followupLoc }
+    global.location = followupLoc
+
+    const followupStore = storeMod.createWorkspaceStore({
+      flags: { agenda: true, followup: false, demoSeed: true },
+    })
+    const followupHtml = renderToStaticMarkup(
+      React.createElement(
+        Provider,
+        { store: followupStore },
+        React.createElement(
+          IntakeEmotionProvider,
+          { cache: createIntakeEmotionCache() },
+          React.createElement(Shell),
+        ),
+      ),
+    )
+    expect(followupHtml).toContain('Раздел «Сводка» отключён в настройках стенда')
+    expect(followupHtml).toContain('Перейти ко встречам')
+    expect(followupHtml).not.toContain('aria-label="Сводка"')
+  } finally {
+    global.window = prevWindow
+    global.location = prevLocation
+    global.sessionStorage = prevSessionStorage
+  }
 })

@@ -1,5 +1,10 @@
 import Shell from './Shell'
+import { IntakeEmotionProvider } from './theme'
 
 export default function Screen() {
-  return <Shell />
+  return (
+    <IntakeEmotionProvider>
+      <Shell />
+    </IntakeEmotionProvider>
+  )
 }
