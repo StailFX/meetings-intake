@@ -7,6 +7,34 @@ const fixture = require('../fixtures/transcript_v1_sample.json')
 const base = process.env.F1_IMPORT_URL || 'http://127.0.0.1:18564'
 const meetingList = `${base}/meetings`
 
+async function checkSegmentLinks(page) {
+  const initial = page.viewportSize()
+  const first = page.getByRole('link', { name: 'Открыть реплику 1', exact: true })
+  const href = await first.getAttribute('href')
+  assert.match(href, /\/sources\/[^/]+\/segments\/[^/]+%3As1$/)
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await first.focus()
+    const layout = await first.evaluate(link => {
+      const box = link.getBoundingClientRect()
+      const row = link.closest('li').getBoundingClientRect()
+      const style = getComputedStyle(link)
+      return {
+        height: box.height,
+        fits: box.left >= row.left && box.right <= row.right && document.documentElement.scrollWidth <= innerWidth,
+        decoration: style.textDecorationLine,
+        focus: link === document.activeElement && style.outlineStyle !== 'none',
+        icon: Boolean(link.querySelector('svg')),
+      }
+    })
+    assert.ok(layout.height >= 44 && layout.fits && layout.focus && layout.icon, JSON.stringify({ width, layout }))
+    assert.equal(layout.decoration, 'none')
+    assert.equal(await first.getAttribute('href'), href)
+    assert.equal(await page.locator('.ri-segments li').first().locator('p').textContent(), 'Смету к пятнице.')
+  }
+  await page.setViewportSize(initial)
+}
+
 async function selectFile(page, name, mimeType, source) {
   await page.getByRole('tab', { name: 'Файл' }).click()
   await page.getByRole('tabpanel').locator('input[type="file"]').setInputFiles({ name, mimeType, buffer: Buffer.from(source) })
@@ -36,6 +64,7 @@ async function main() {
     const savedUrl = page.url()
     await page.reload()
     await page.getByRole('heading', { name: 'Контрольный импорт Glossa' }).waitFor()
+    await checkSegmentLinks(page)
     await page.getByRole('link', { name: 'Открыть реплику 1' }).click()
     await page.getByRole('heading', { name: 'Исходная реплика' }).waitFor()
     const evidenceUrl = page.url()
@@ -102,4 +131,5 @@ async function main() {
   } finally { await browser.close() }
 }
 
-main().catch((error) => { console.error(error); process.exitCode = 1 })
+module.exports = { checkSegmentLinks }
+if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1 })
