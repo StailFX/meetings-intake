@@ -173,12 +173,17 @@ const SourcesMeetingCard = styled.li`
   .rs-row-actions {
     margin-top: auto;
     padding-top: 20px;
-    display: grid;
+    display: flex;
+    flex-wrap: wrap;
     gap: 8px;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
   }
-  .rs-row-actions button { padding-inline: 8px; font-size: 13px; }
-  .rs-row-actions button:only-child { grid-column: 1 / -1; }
+  .rs-row-actions button {
+    flex: 1 1 max-content;
+    min-height: 44px;
+    max-width: 100%;
+    padding-inline: 10px;
+    font-size: 13px;
+  }
 `
 
 const SourceSegmentArticle = styled.article<{ $active?: boolean }>`

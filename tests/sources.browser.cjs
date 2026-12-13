@@ -25,7 +25,7 @@ async function main() {
       }
       const payloads = { '/api/session': { ok: true }, '/api/runs': { meetings: [] },
         '/api/tasks': { tasks: [task] }, '/api/questions': { questions: [] },
-        '/api/meetings': { meetings: [meeting] }, '/api/sources/m/segments/rev:s1': source }
+        '/api/meetings': { meetings: [meeting, { ...meeting, id: 'm2', title: 'Встреча с протоколом', runId: 'r' }] }, '/api/sources/m/segments/rev:s1': source }
       if (!payloads[path]) throw new Error('Unexpected mocked endpoint: ' + path)
       return route.fulfill({ json: payloads[path] })
     })
@@ -66,6 +66,17 @@ async function main() {
     assert.equal(await page.getByText(source.segments[0].text).count(), 0)
     await page.goto(base + '/sources')
     await page.getByRole('heading', { name: meeting.title }).waitFor()
+    for (const width of [1440, 1280, 1024, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      const buttons = await page.locator('.rs-meeting-card .rs-row-actions button').evaluateAll(elements => elements.map(el => {
+        const text = document.createRange()
+        text.selectNodeContents(el)
+        const box = el.getBoundingClientRect()
+        return text.getClientRects().length === 1 && box.width >= text.getBoundingClientRect().width &&
+          box.left >= 0 && box.right <= innerWidth && box.height >= 44
+      }))
+      assert.deepEqual(buttons, [true, true, true, true], 'meeting actions at ' + width)
+    }
     await page.goto(base + '/agendas/new')
     await page.getByRole('button', { name: 'Выбрать из прошлых встреч' }).click()
     await page.getByRole('alert').getByRole('button', { name: 'Повторить' }).click()
