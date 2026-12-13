@@ -18,6 +18,10 @@ const unfold = keyframes`
   from { opacity: 0; transform: translate(20px, 10px) rotate(3deg); }
   to { opacity: 1; transform: none; }
 `
+const settle = keyframes`
+  from { transform: translateY(8px) rotate(-8deg) scale(.9); }
+  to { transform: none; }
+`
 
 export const Page = styled.main`
   --ease: cubic-bezier(.22,.75,.22,1);
@@ -137,7 +141,7 @@ export const Page = styled.main`
   .rl-steps li:last-child .rl-icon { background: #dcebee; color: #26595f; }
   @supports (animation-timeline: view()) {
     .rl-icon {
-      animation: ${rise} linear backwards;
+      animation: ${settle} linear;
       animation-timeline: view();
       animation-range: entry 0% entry 90%;
     }
