@@ -133,10 +133,11 @@ export function useSession(enabled: boolean, apiBaseUrl: string) {
   return { session, account, setSession, retry: () => setAttempt(n => n + 1) }
 }
 
-export function Access({ session, retry, invite, onSuccess }: {
+export function Access({ session, retry, invite, onSuccess, initialRegister = false, navigateGuest }: {
   session: Session; retry: () => void; invite?: string; onSuccess: (account: Identity) => void
+  initialRegister?: boolean; navigateGuest?: (route: '/' | '/login' | '/register') => void
 }) {
-  const [register, setRegister] = useState(false)
+  const [register, setRegister] = useState(initialRegister)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const title = invite ? 'Принять приглашение' : register ? 'Регистрация команды' : 'Вход'
@@ -186,9 +187,14 @@ export function Access({ session, retry, invite, onSuccess }: {
           {error && <p role="alert">{error}</p>}
           <Button type="submit" loading={busy}>{invite ? title : register ? 'Создать команду' : 'Войти'}</Button>
         </form>
-        {!invite && <Button variant="ghost" disabled={busy} onClick={() => { setError(''); setRegister(!register) }}>
+        {!invite && <Button variant="ghost" disabled={busy} onClick={() => {
+          if (navigateGuest) return navigateGuest(register ? '/login' : '/register')
+          setError('')
+          setRegister(!register)
+        }}>
           {register ? 'У меня есть аккаунт' : 'Регистрация команды'}
         </Button>}
+        {navigateGuest && <Button variant="ghost" disabled={busy} onClick={() => navigateGuest('/')}>На главную</Button>}
       </>}
   </Panel></Center>
 }
