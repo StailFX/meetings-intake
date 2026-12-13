@@ -16,6 +16,30 @@ async function main() {
   try {
     const page = await browser.newPage()
     page.setDefaultTimeout(30000)
+    // Vite serves intake alone. Supply the remote contract to exercise the shell's navigation.
+    await page.addInitScript(() => {
+      window.System = {
+        async import(url) {
+          if (!url.includes('followup')) return {}
+          return {
+            contractVersion: 1,
+            mount(node, { navigate }) {
+              const heading = document.createElement('h1')
+              heading.textContent = 'Сводка команды'
+              const link = document.createElement('a')
+              link.href = '/sources/m/segments/rev%3As1'
+              link.textContent = 'К цитате ↗'
+              link.onclick = event => {
+                event.preventDefault()
+                navigate(link.pathname)
+              }
+              node.append(heading, link)
+              return { unmount: () => node.replaceChildren() }
+            },
+          }
+        },
+      }
+    })
     let fail = true
     await page.route('**/api/**', (route) => {
       const path = decodeURIComponent(new URL(route.request().url()).pathname)
@@ -25,7 +49,8 @@ async function main() {
       }
       const payloads = { '/api/session': { ok: true }, '/api/runs': { meetings: [] },
         '/api/tasks': { tasks: [task] }, '/api/questions': { questions: [] },
-        '/api/meetings': { meetings: [meeting, { ...meeting, id: 'm2', title: 'Встреча с протоколом', runId: 'r' }] }, '/api/sources/m/segments/rev:s1': source }
+        '/api/meetings': { meetings: [meeting, { ...meeting, id: 'm2', title: 'Встреча с протоколом', runId: 'r' }] }, '/api/sources/m/segments/rev:s1': source,
+        '/api/sources/m/segments/rev:s2': { ...source, segmentId: 'rev:s2' } }
       if (!payloads[path]) throw new Error('Unexpected mocked endpoint: ' + path)
       return route.fulfill({ json: payloads[path] })
     })
@@ -56,11 +81,21 @@ async function main() {
     await returnToSummary.click()
     await page.getByRole('heading', { name: 'Сводка команды' }).waitFor()
 
+    await page.goto(base + '/followup?scope=team')
+    await summarySource.click()
+    await page.locator('.rs-seg-focus').click()
+    await page.reload()
+    await page.locator('.rs-segment-active[data-segment-id="rev:s2"]').waitFor()
+    assert.equal(await returnToSummary.getAttribute('href'), '/followup?scope=team')
+    await returnToSummary.click()
+    assert.equal(page.url(), base + '/followup?scope=team')
+
     await page.goto(base + href + '?returnTo=%2Fboard%2Ftasks%2Ft')
     const returnToBoard = page.getByRole('link', { name: '← Вернуться к доске' })
     assert.equal(await returnToBoard.getAttribute('href'), '/board/tasks/t')
     assert.equal(await page.locator('.rs-seg-focus').getAttribute('href'), '/sources/m/segments/rev%3As2?returnTo=%2Fboard%2Ftasks%2Ft')
     await page.goto(base + href + '?returnTo=https%3A%2F%2Fevil.example%2F')
+    await page.locator('.rs-segment-active').waitFor()
     assert.equal(await page.getByRole('link', { name: /Вернуться к/ }).count(), 0)
     await page.setViewportSize({ width: 390, height: 844 })
     await page.emulateMedia({ reducedMotion: 'reduce' })

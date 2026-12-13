@@ -31,25 +31,21 @@ function pluralizeRu(count: number, one: string, few: string, many: string) {
   return `${count} ${many}`
 }
 
-function readReturnRoute(search: string) {
-  const value = new URLSearchParams(search).get('returnTo')
-  if (!value) return undefined
-  try {
-    const url = new URL(value, window.location.origin)
-    if (url.origin !== window.location.origin) return undefined
-    if (!/^\/(?:followup|board|protocols|meetings|agendas)(?:\/|$)/.test(url.pathname)) return undefined
-    return url.pathname + url.search
-  } catch {
-    return undefined
-  }
+const returnLabels = {
+  followup: 'сводке',
+  board: 'доске',
+  protocols: 'протоколу',
+  meetings: 'встречам',
+  agendas: 'повестке',
 }
 
-function returnRouteLabel(path: string) {
-  if (path === '/followup' || path.startsWith('/followup/')) return 'сводке'
-  if (path === '/board' || path.startsWith('/board/')) return 'доске'
-  if (path === '/protocols' || path.startsWith('/protocols/')) return 'протоколу'
-  if (path === '/meetings' || path.startsWith('/meetings/')) return 'встречам'
-  return 'повестке'
+function readReturnRoute(search: string) {
+  const value = new URLSearchParams(search).get('returnTo')
+  if (!value || !/^\/[a-z]+(?:[/?]|$)/.test(value)) return
+  const url = new URL(value, window.location.origin)
+  const section = url.pathname.split('/')[1]
+  if (url.origin !== window.location.origin || !Object.hasOwn(returnLabels, section)) return
+  return { path: url.pathname + url.search, label: returnLabels[section as keyof typeof returnLabels] }
 }
 
 function renderHighlighted(text: string, range?: QuoteRange) {
@@ -116,8 +112,15 @@ export const SourcesSurface = styled.section`
     outline: 3px solid var(--rs-pine);
     outline-offset: 2px;
   }
-  .rs-back-row { margin: 0 0 12px; }
-  .rs-back-row .rs-link-btn { min-height: 40px; }
+  .rs-back-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin: 0 0 16px;
+  }
+  .rs-back-row .rs-link-btn { min-height: 44px; }
+  .rs-back-row a { min-height: 44px; }
   @media (max-width: 600px) {
     .rs-meeting-grid { gap: 16px; }
     .rs-pagehead > button { width: 100%; }
@@ -189,6 +192,10 @@ const SourcesMeetingCard = styled.li`
   &:hover {
     border-color: ${({ theme }) => resolveTheme(theme).borderStrong};
     box-shadow: ${({ theme }) => resolveTheme(theme).shadows.cardHover};
+  }
+
+  @media (max-width: 600px) {
+    padding: 16px;
   }
 
   .rs-row-actions {
@@ -319,7 +326,7 @@ export function SourcesScreen({
   function link(path: string) {
     const target = new URL(path, window.location.origin)
     if (returnTo && target.pathname.startsWith('/sources/')) {
-      target.searchParams.set('returnTo', returnTo)
+      target.searchParams.set('returnTo', returnTo.path)
     }
     const href = target.pathname + target.search
     return {
@@ -485,17 +492,12 @@ export function SourcesScreen({
   return (
     <SourcesSurface className="rs-sources" aria-label="Исходные реплики встречи">
       <div className="rs-back-row">
-        <button type="button" className="rs-link-btn" onClick={() => navigate(listPath)}>
-          ← Все встречи
-        </button>
         {returnTo && (
-          <a
-            className="rs-link-btn"
-            {...link(returnTo)}
-          >
-            ← Вернуться к {returnRouteLabel(returnTo)}
-          </a>
+          <ActionPill {...link(returnTo.path)}>← Вернуться к {returnTo.label}</ActionPill>
         )}
+        <button type="button" className="rs-link-btn" onClick={() => navigate(listPath)}>
+          {returnTo ? 'Все встречи' : '← Все встречи'}
+        </button>
       </div>
 
       {(error || evidence.error) && (
