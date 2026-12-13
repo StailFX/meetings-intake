@@ -275,8 +275,8 @@ const importGlobalStyles = css`
     }
     .replica-import .ri-sources [role="tab"][aria-selected="true"] { background: transparent; }
     @media (prefers-reduced-motion: no-preference) {
-      .replica-import .ri-sources [role="tablist"]::before { transition: transform 240ms var(--ri-ease); }
-      .replica-import .ri-sources [role="tabpanel"] { animation: ${viewEnterKeyframes} 220ms var(--ri-ease); }
+      .replica-import .ri-sources [role="tablist"]::before { transition: transform ${replicaTheme.motion.enter} ${replicaTheme.motion.switchEase}; }
+      .replica-import .ri-sources [role="tabpanel"] { animation: ${viewEnterKeyframes} ${replicaTheme.motion.enter} ${replicaTheme.motion.switchEase}; }
     }
   }
 
