@@ -73,7 +73,7 @@ const Page = styled.main`
     .rl-copy button { width: 100%; }
   }
   @media (prefers-reduced-motion: reduce) {
-    && * { animation: none; transition: none; }
+    &&& * { animation: none; transition: none; }
   }
 `
 
