@@ -176,7 +176,7 @@ export function Landing({ onLogin, onRegister }: { onLogin: () => void; onRegist
           <button type="button" onClick={() => jump('rl-how')}>Как это работает</button>
           <button type="button" onClick={() => jump('rl-questions')}>Вопросы</button>
         </nav>
-        <Button type="button" variant="secondary" onClick={onLogin}>Войти <Arrow /></Button>
+        <Button type="button" variant="secondary" onClick={onLogin} iconRight={<Arrow />}>Войти</Button>
       </header>
       <div className="rl-hero">
         <div className="rl-copy">
