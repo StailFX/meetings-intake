@@ -41,7 +41,8 @@ export const replicaTheme = {
     ease: 'cubic-bezier(0.22, 1, 0.36, 1)',
     fast: '160ms',
     base: '180ms',
-    enter: '220ms',
+    enter: '320ms',
+    switchEase: 'cubic-bezier(0.3, 0, 0.2, 1)',
   },
 } as const
 
@@ -64,7 +65,7 @@ export const SELECT_CHEVRON_LIME =
 // Transforms on this ancestor would reposition fixed calendar and dialog overlays.
 export const viewEnterKeyframes = keyframes`
   from {
-    opacity: 0.4;
+    opacity: 0;
   }
   to {
     opacity: 1;
