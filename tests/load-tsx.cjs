@@ -15,6 +15,10 @@ function loadTsx(filename, extraStubs = {}) {
       return require(specifier)
     }
     const base = path.resolve(fromDir, specifier)
+    if (specifier.endsWith('.mp3?inline')) {
+      const file = base.slice(0, -'?inline'.length)
+      return 'data:audio/mpeg;base64,' + fs.readFileSync(file, 'base64')
+    }
     const candidates = [
       base,
       `${base}.tsx`,
