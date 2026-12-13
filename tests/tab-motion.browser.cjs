@@ -12,8 +12,12 @@ async function test(page, base, width, reduced) {
   await transcript.fill('Анна: Обсудим запуск')
   await page.evaluate(() => {
     window.motion = []
+    window.sections = []
     for (const type of ['transitionrun', 'animationstart']) {
       document.addEventListener(type, e => {
+        if (e.animationName?.includes('fade-out') && e.pseudoElement === '::view-transition-old(replica-section)') {
+          window.sections.push(getComputedStyle(document.querySelector('.rs-stage')).viewTransitionName)
+        }
         if (e.target.matches('.rs-stage, .rs-nav-marker, [role=tabpanel], [role=tablist]')) {
           const target = e.target.getAttribute('role') || (e.target.matches('.rs-stage') ? 'rs-stage' : 'rs-nav-marker')
           window.motion.push([target, e.propertyName || 'entry'])
@@ -42,7 +46,9 @@ async function test(page, base, width, reduced) {
   await settle()
   await check('rs-stage', 'entry')
   await check('rs-nav-marker', 'transform')
+  assert.deepEqual(await page.evaluate(() => window.sections), reduced ? [] : ['replica-section'])
   await page.getByRole('link', { name: 'Реплики', exact: true }).click()
+  await page.waitForURL(/#\/sources$/)
   await page.goBack()
   await page.locator('.ra-heading').waitFor()
   await settle()
@@ -53,19 +59,31 @@ async function test(page, base, width, reduced) {
       ['left','width','top','height'].every(k => Math.abs(active[k] - marker[k]) < 1)
   })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  // Skip the first transition before the browser has taken its initial snapshot.
+  await page.evaluate(() => {
+    document.querySelector('.rs-nav-item[href$="/sources"]').click()
+    document.querySelector('.rs-nav-item[href$="/meetings"]').click()
+  })
+  await page.waitForURL(/#\/meetings$/)
+  await transcript.waitFor()
+  await settle()
+  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-replica-switch'))
+  assert.match(page.url(), /#\/meetings$/)
 }
 ;(async () => {
   const server = await (await import('vite')).createServer({ server: { host: '127.0.0.1', port: 18595 } })
   await server.listen()
   const browser = await chromium.launch({ channel: 'chrome' })
   try {
-    const page = await browser.newPage()
     const base = server.resolvedUrls.local[0]
-    page.setDefaultTimeout(30000)
     const errors = []
-    page.on('pageerror', e => errors.push(e.message))
-    for (const width of [1440, 320]) {
-      for (const reduced of [false, true]) await test(page, base, width, reduced)
+    for (const width of [1440, 768, 390, 320]) {
+      for (const reduced of [false, true]) {
+        const page = await browser.newPage()
+        page.on('pageerror', e => errors.push(e.message))
+        await test(page, base, width, reduced)
+        await page.close()
+      }
     }
     assert.deepEqual(errors, [])
     console.log('Navigation, import, keyboard, back and reduced motion passed')

@@ -31,6 +31,15 @@ async function exercise(browser) {
     await title.waitFor()
     await page.evaluate(() => document.fonts.ready)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+    const login = button('Войти')
+    const iconOffset = await login.evaluate(el => {
+      const center = node => {
+        const rect = node.getBoundingClientRect()
+        return rect.top + rect.height / 2
+      }
+      return Math.abs(center(el.querySelector('span')) - center(el.querySelector('svg')))
+    })
+    assert.ok(iconOffset < 1, 'login arrow must align with its label')
     const player = page.locator('audio')
     const example = page.getByRole('region', {name:'Как из реплики получается поручение'})
     const startHeight = await example.evaluate(el => el.offsetHeight)
@@ -38,6 +47,14 @@ async function exercise(browser) {
     await page.waitForFunction(() => document.querySelector('audio')?.currentTime > 0)
     await button('Пауза').click()
     assert.ok(await player.evaluate(el => el.paused))
+    if (width === 390) {
+      await button('Прослушать реплику').click()
+      await page.waitForFunction(() => document.querySelector('audio').ended)
+      await button('Прослушать реплику').click()
+      await page.waitForFunction(() => document.querySelector('audio').currentTime > 0)
+      assert.ok(await player.evaluate(el => !el.paused && el.currentTime < el.duration / 2))
+      await button('Пауза').click()
+    }
     const preview = await page.locator('main').innerText()
     await button('Следующая реплика').press('Enter')
     assert.notEqual(await page.locator('main').innerText(), preview)
