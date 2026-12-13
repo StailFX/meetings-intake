@@ -1,5 +1,6 @@
+import { ActionPill } from '@replica/ui'
 import styled from '@emotion/styled'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import type { ApiServices, SourceListItem, SourcePayload } from './apiClient'
 import { routeHref } from './releaseRuntime'
 import { formatTime, uniqueQuoteRange, verifyEvidence, type QuoteRange } from './sourceEvidence'
@@ -67,13 +68,40 @@ export const SourcesSurface = styled.section`
   .rs-meeting-top, .rs-meeting-card, .rs-source-aside { overflow-wrap: anywhere; }
   .rs-meeting-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 20px; }
   .rs-linked-group { padding-top: 16px; margin-top: 16px; }
-  .rs-linked-list li { padding: 12px 16px; gap: 4px; }
+  .rs-linked-list li { padding: 0; gap: 0; }
   .rs-linked-list li:hover { transform: none; }
+  .rs-related {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    align-items: center;
+    border-radius: 11px;
+    padding: 12px 14px;
+    color: var(--rs-pine);
+    text-decoration: none;
+    font-size: 14px;
+  }
+  .rs-related .rs-muted { grid-column: 1; font-size: 13px; }
+  .rs-related svg { grid-area: 1 / 2 / 3 / 3; }
+  .rs-segment-head strong { overflow-wrap: anywhere; }
+  .rs-segment-head .rs-seg-focus {
+    min-height: 36px;
+    padding: 6px 12px;
+    margin-left: auto;
+    font-size: 13px;
+  }
+  .rs-seg-focus svg { display: block; }
+  .rs-related:focus-visible {
+    outline: 3px solid var(--rs-pine);
+    outline-offset: 2px;
+  }
   .rs-back-row { margin: 0 0 12px; }
   .rs-back-row .rs-link-btn { min-height: 40px; }
   @media (max-width: 600px) {
     .rs-meeting-grid { gap: 16px; }
     .rs-pagehead > button { width: 100%; }
+    .rs-segment-head .rs-seg-focus { min-height: 44px; }
+    .rs-segment-head .rs-pill-lime { min-height: 44px; }
   }
 `
 
@@ -235,19 +263,42 @@ const SourcesButton = styled.button<{ $alt?: boolean }>`
   }
 `
 
+function Chevron() {
+  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+}
+
 export function SourcesScreen({
+  listPath,
+  writable,
+  followupEnabled,
   meetingId,
   segmentId,
   search = window.location.search,
   services,
   navigate,
 }: {
+  listPath: '/meetings' | '/sources'
+  writable: boolean
+  followupEnabled: boolean
   meetingId?: string
   segmentId?: string
   search?: string
   services: ApiServices
   navigate: (path: string) => void
 }) {
+  function link(path: string) {
+    return {
+      href: routeHref(path),
+      onClick(event: MouseEvent<HTMLAnchorElement>) {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        navigate(path)
+      },
+    }
+  }
+
   const [meetings, setMeetings] = useState<SourceListItem[] | null>(null)
   const [payload, setSource] = useState<SourcePayload | null>(null)
   const [error, setError] = useState('')
@@ -281,9 +332,20 @@ export function SourcesScreen({
   }, [load, services])
 
   useEffect(() => {
-    if (segmentId && source) {
-      activeRef.current?.scrollIntoView?.({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-    }
+    const active = activeRef.current
+    if (!segmentId || !source || !active) return
+    const header = active.closest('.rs-shell')?.querySelector(
+      window.matchMedia('(max-width: 900px)').matches ? '.rs-side' : '.rs-top',
+    )
+    const inset = (header?.getBoundingClientRect().bottom ?? 0) + 12
+    const target = active.querySelector('mark') ?? active
+    const { top, bottom, height } = target.getBoundingClientRect()
+    if (top >= inset && bottom <= window.innerHeight - 12) return
+    const freeSpace = window.innerHeight - inset - 12 - height
+    window.scrollBy({
+      top: top - inset - Math.max(0, freeSpace / 2),
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
   }, [segmentId, source])
 
   if (!meetingId) {
@@ -297,9 +359,11 @@ export function SourcesScreen({
               Каждое поручение и вопрос связаны с точной репликой из расшифровки.
             </p>
           </div>
-          <SourcesButton type="button" className="rs-btn" onClick={() => navigate('/protocols')}>
-            Новый разбор
-          </SourcesButton>
+          {writable && (
+            <SourcesButton type="button" className="rs-btn" onClick={() => navigate('/protocols')}>
+              Новый разбор
+            </SourcesButton>
+          )}
         </header>
 
         {error && (
@@ -331,11 +395,13 @@ export function SourcesScreen({
             <p className="rs-muted">
               Здесь появятся реплики из встреч после разбора расшифровки.
             </p>
-            <div className="rs-row-actions">
-              <SourcesButton type="button" className="rs-btn" onClick={() => navigate('/protocols')}>
-                Перейти к протоколу
-              </SourcesButton>
-            </div>
+            {writable && (
+              <div className="rs-row-actions">
+                <SourcesButton type="button" className="rs-btn" onClick={() => navigate('/protocols')}>
+                  Перейти к протоколу
+                </SourcesButton>
+              </div>
+            )}
           </div>
         )}
 
@@ -360,18 +426,20 @@ export function SourcesScreen({
                   <SourcesButton
                     type="button"
                     className="rs-btn"
-                    onClick={() => navigate(`/sources/${encodeURIComponent(meeting.id)}`)}
+                    onClick={() => navigate(`${listPath}/${encodeURIComponent(meeting.id)}`)}
                   >
                     Открыть транскрипт
                   </SourcesButton>
-                  <SourcesButton
-                    type="button"
-                    $alt
-                    className="rs-btn rs-btn-alt"
-                    onClick={() => navigate(meeting.runId ? `/protocols/${encodeURIComponent(meeting.runId)}` : `/meetings/${encodeURIComponent(meeting.id)}`)}
-                  >
-                    {meeting.runId ? 'К протоколу →' : 'Открыть встречу →'}
-                  </SourcesButton>
+                  {(meeting.runId || writable) && (
+                    <SourcesButton
+                      type="button"
+                      $alt
+                      className="rs-btn rs-btn-alt"
+                      onClick={() => navigate(meeting.runId ? `/protocols/${encodeURIComponent(meeting.runId)}` : `/meetings/${encodeURIComponent(meeting.id)}`)}
+                    >
+                      {meeting.runId ? 'К протоколу →' : 'Открыть встречу →'}
+                    </SourcesButton>
+                  )}
                 </div>
               </SourcesMeetingCard>
             ))}
@@ -384,7 +452,7 @@ export function SourcesScreen({
   return (
     <SourcesSurface className="rs-sources" aria-label="Исходные реплики встречи">
       <div className="rs-back-row">
-        <button type="button" className="rs-link-btn" onClick={() => navigate('/sources')}>
+        <button type="button" className="rs-link-btn" onClick={() => navigate(listPath)}>
           ← Все встречи
         </button>
       </div>
@@ -394,7 +462,7 @@ export function SourcesScreen({
           <h2>Реплика недоступна</h2>
           <p>{error || evidence.error}</p>
           <div className="rs-row-actions">
-            <SourcesButton type="button" $alt className="rs-btn rs-btn-alt" onClick={() => navigate('/sources')}>
+            <SourcesButton type="button" $alt className="rs-btn rs-btn-alt" onClick={() => navigate(listPath)}>
               К списку встреч
             </SourcesButton>
             <SourcesButton type="button" className="rs-btn" onClick={() => void load()}>
@@ -467,10 +535,14 @@ export function SourcesScreen({
                           {isSelected ? (
                             <span className="rs-pill rs-pill-lime">Выбранная реплика</span>
                           ) : (
-                            <a className="rs-link-btn rs-seg-focus"
-                              href={routeHref(`/sources/${encodeURIComponent(source.meeting.id)}/segments/${encodeURIComponent(seg.id)}`)}>
-                              Ссылка на реплику
-                            </a>
+                            <ActionPill
+                              className="rs-seg-focus"
+                              aria-label={`Открыть реплику ${idx + 1}`}
+                              {...link(`/sources/${encodeURIComponent(source.meeting.id)}/segments/${encodeURIComponent(seg.id)}`)}
+                              trailing={<Chevron />}
+                            >
+                              Открыть реплику
+                            </ActionPill>
                           )}
                         </div>
                         <p className="rs-segment-text">{renderHighlighted(seg.text, isSelected ? evidence.range ?? linkedRange : undefined)}</p>
@@ -486,7 +558,7 @@ export function SourcesScreen({
                 <h2>{source.segmentId ? 'Связано с репликой' : 'Связано со встречей'}</h2>
                 {source.linkedTasks.length === 0 && source.linkedQuestions.length === 0 && (
                   <p className="rs-muted">
-                    Для этой реплики пока нет опубликованных поручений или вопросов.
+                    {source.segmentId ? 'К этой реплике пока нет поручений или вопросов.' : 'У этой встречи пока нет поручений или вопросов.'}
                   </p>
                 )}
 
@@ -496,16 +568,13 @@ export function SourcesScreen({
                     <ul className="rs-linked-list">
                       {source.linkedTasks.map((task) => (
                         <li key={task.id}>
-                          <button
-                            type="button"
-                            className="rs-link-btn"
-                            onClick={() => navigate(`/board/tasks/${encodeURIComponent(task.id)}`)}
-                          >
-                            {task.title} →
-                          </button>
-                          <span className="rs-muted">
-                            {task.assignee || 'Без исполнителя'} · {formatDate(task.dueDate)}
-                          </span>
+                          <a className="rs-related" {...link(`/board/tasks/${encodeURIComponent(task.id)}`)}>
+                            <strong>{task.title}</strong>
+                            <span className="rs-muted">
+                              {task.assignee || 'Без исполнителя'} · {formatDate(task.dueDate)}
+                            </span>
+                            <Chevron />
+                          </a>
                         </li>
                       ))}
                     </ul>
@@ -514,38 +583,35 @@ export function SourcesScreen({
 
                 {source.linkedQuestions.length > 0 && (
                   <div className="rs-linked-group">
-                    <h3>Открытые вопросы</h3>
+                    <h3>Вопросы</h3>
                     <ul className="rs-linked-list">
                       {source.linkedQuestions.map((q) => (
                         <li key={q.id}>
-                          <button
-                            type="button"
-                            className="rs-link-btn"
-                            onClick={() => navigate('/followup')}
-                          >
-                            {q.text} →
-                          </button>
-                          <span className="rs-muted">
-                            {q.status === 'open' ? 'Открыт' : 'Закрыт'}
-                          </span>
+                          <a className="rs-related" {...(followupEnabled ? link('/followup') : {})}>
+                            <strong>{q.text}</strong>
+                            <span className="rs-muted">{q.status === 'open' ? 'Открыт' : 'Закрыт'}</span>
+                            {followupEnabled && <Chevron />}
+                          </a>
                         </li>
                       ))}
                     </ul>
                   </div>
                 )}
 
-                <div className="rs-row-actions">
-                  <SourcesButton
-                    type="button"
-                    $alt
-                    className="rs-btn rs-btn-alt"
-                    onClick={() =>
-                      navigate(source.meeting.runId ? `/protocols/${encodeURIComponent(source.meeting.runId)}` : `/meetings/${encodeURIComponent(source.meeting.id)}`)
-                    }
-                  >
-                    {source.meeting.runId ? 'Открыть протокол →' : 'Открыть встречу →'}
-                  </SourcesButton>
-                </div>
+                {(source.meeting.runId || writable) && (
+                  <div className="rs-row-actions">
+                    <SourcesButton
+                      type="button"
+                      $alt
+                      className="rs-btn rs-btn-alt"
+                      onClick={() =>
+                        navigate(source.meeting.runId ? `/protocols/${encodeURIComponent(source.meeting.runId)}` : `/meetings/${encodeURIComponent(source.meeting.id)}`)
+                      }
+                    >
+                      {source.meeting.runId ? 'Открыть протокол →' : 'Открыть встречу →'}
+                    </SourcesButton>
+                  </div>
+                )}
               </section>
             </aside>
           </div>

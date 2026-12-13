@@ -1584,6 +1584,10 @@ function ShellContent() {
 
               {(parsed.section === 'sources' || (parsed.section === 'meetings' && !writable)) && (
                 <SourcesScreen
+                  key={currentUrl.pathname}
+                  listPath={parsed.section === 'meetings' ? '/meetings' : '/sources'}
+                  writable={writable}
+                  followupEnabled={flags.followup}
                   meetingId={parsed.meetingId}
                   segmentId={parsed.section === 'sources' ? parsed.segmentId : undefined}
                   search={currentUrl.search}
