@@ -6,6 +6,7 @@ import { Provider, ReactReduxContext } from 'react-redux'
 import MeetingImportScreen from './MeetingImportScreen'
 import AgendaScreen from './AgendaScreen'
 import { Access, Team, UserMenu, useSession } from './Team'
+import { Landing } from './Landing'
 import { apiJson, expireTeamSession, createApiServices } from './apiClient'
 import { RemoteSlot } from './RemoteSlot'
 import { SourcesScreen } from './SourcesScreen'
@@ -1162,6 +1163,12 @@ function NavIcon({ path }: { path: string }) {
   )
 }
 
+function shellRoute() {
+  // readRoute defaults to /protocols even when Fire has no hash.
+  if (brojsHost && !sandbox && !location.hash && /^\/(?:les|meetings-intake)\/?$/i.test(location.pathname)) return '/'
+  return readRoute()
+}
+
 function ShellContent() {
   const dispatch = useWorkspaceDispatch()
   const legacyActor = useWorkspaceSelector(selectActor)
@@ -1170,7 +1177,7 @@ function ShellContent() {
   const toast = useWorkspaceSelector(selectToast)
   const flags = useWorkspaceSelector(selectFlags)
 
-  const [locationPath, setLocationPath] = useState(() => readRoute())
+  const [locationPath, setLocationPath] = useState(shellRoute)
   const apiBaseUrl = getEffectiveApiBaseUrl()
   const { session, account, setSession, retry } = useSession(flags.auth, apiBaseUrl)
   const actor = account?.user.name ?? legacyActor
@@ -1221,7 +1228,7 @@ function ShellContent() {
   }, [hashMode])
 
   useEffect(() => {
-    const onPopState = () => setLocationPath(readRoute())
+    const onPopState = () => setLocationPath(shellRoute())
     window.addEventListener('popstate', onPopState)
     window.addEventListener('hashchange', onPopState)
     return () => {
@@ -1262,7 +1269,9 @@ function ShellContent() {
   }
 
   const currentUrl = new URL(locationPath, location.origin)
-  const requested = parseRoute(currentUrl.pathname)
+  const home = currentUrl.pathname === '/'
+  const accessRoute = currentUrl.pathname === '/login' || currentUrl.pathname === '/register'
+  const requested = parseRoute(account && (home || accessRoute) ? '/meetings' : currentUrl.pathname)
   const parsed = requested.section === 'team' && account?.role !== 'owner'
     ? parseRoute('/meetings') : requested
   const invite = /^\/invite\/([^/]+)\/?$/.exec(currentUrl.pathname)?.[1]
@@ -1282,8 +1291,8 @@ function ShellContent() {
 
   useEffect(() => {
     const current = NAV_ITEMS.find((item) => item.key === parsed.section)
-    document.title = current ? `${current.label} · Реплика` : 'Реплика'
-  }, [parsed.section])
+    document.title = session === 'login' ? 'Реплика' : current ? `${current.label} · Реплика` : 'Реплика'
+  }, [parsed.section, session])
 
   useLayoutEffect(() => {
     const item = activeNavRef.current
@@ -1363,13 +1372,24 @@ function ShellContent() {
   }
 
   if (session !== 'legacy' && (!account || invite)) {
-    return <Access key={invite} session={session} invite={invite} retry={retry} onSuccess={next => {
-      if (invite) {
-        window.history.replaceState(null, '', routeHref('/meetings'))
-        setLocationPath('/meetings')
-      }
-      setSession(next)
-    }} />
+    if (session === 'login' && home) {
+      return <Landing onLogin={() => navigate('/login')} onRegister={() => navigate('/register')} />
+    }
+    return <Access
+      key={invite ?? currentUrl.pathname}
+      session={session}
+      invite={invite}
+      retry={retry}
+      initialRegister={currentUrl.pathname === '/register'}
+      navigateGuest={accessRoute ? navigate : undefined}
+      onSuccess={next => {
+        if (invite || accessRoute) {
+          window.history.replaceState(null, '', routeHref('/meetings'))
+          setLocationPath('/meetings')
+        }
+        setSession(next)
+      }}
+    />
   }
 
   return (
