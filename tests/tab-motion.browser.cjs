@@ -12,6 +12,15 @@ async function test(page, base, width, reduced) {
   await transcript.fill('Анна: Обсудим запуск')
   await page.evaluate(() => {
     window.motion = []
+    window.sections = []
+    if (document.startViewTransition) {
+      const start = document.startViewTransition.bind(document)
+      document.startViewTransition = cb => {
+        const transition = start(cb)
+        transition.ready.then(() => window.sections.push(getComputedStyle(document.querySelector('.rs-stage')).viewTransitionName), () => {})
+        return transition
+      }
+    }
     for (const type of ['transitionrun', 'animationstart']) {
       document.addEventListener(type, e => {
         if (e.target.matches('.rs-stage, .rs-nav-marker, [role=tabpanel], [role=tablist]')) {
@@ -42,7 +51,9 @@ async function test(page, base, width, reduced) {
   await settle()
   await check('rs-stage', 'entry')
   await check('rs-nav-marker', 'transform')
+  assert.deepEqual(await page.evaluate(() => window.sections), reduced ? [] : ['replica-section'])
   await page.getByRole('link', { name: 'Реплики', exact: true }).click()
+  await page.waitForURL(/#\/sources$/)
   await page.goBack()
   await page.locator('.ra-heading').waitFor()
   await settle()
@@ -59,13 +70,15 @@ async function test(page, base, width, reduced) {
   await server.listen()
   const browser = await chromium.launch({ channel: 'chrome' })
   try {
-    const page = await browser.newPage()
     const base = server.resolvedUrls.local[0]
-    page.setDefaultTimeout(30000)
     const errors = []
-    page.on('pageerror', e => errors.push(e.message))
-    for (const width of [1440, 320]) {
-      for (const reduced of [false, true]) await test(page, base, width, reduced)
+    for (const width of [1440, 768, 390, 320]) {
+      for (const reduced of [false, true]) {
+        const page = await browser.newPage()
+        page.on('pageerror', e => errors.push(e.message))
+        await test(page, base, width, reduced)
+        await page.close()
+      }
     }
     assert.deepEqual(errors, [])
     console.log('Navigation, import, keyboard, back and reduced motion passed')

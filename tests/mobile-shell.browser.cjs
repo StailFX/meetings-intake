@@ -7,16 +7,20 @@ const routes = ['/meetings?sandbox=1', '/agendas?sandbox=1', '/sources?sandbox=1
 ;(async () => {
   const browser = await chromium.launch({ channel: 'chrome' })
   let fail = 0
-  for (const w of [360, 390, 768, 900]) {
+  for (const w of [320, 360, 390, 768, 900, 1440]) {
     const page = await browser.newPage({ viewport: { width: w, height: 800 } })
     for (const r of routes) {
-      await page.goto(base + r); await page.waitForTimeout(900)
+      await page.goto(base + r + '#' + r.split('?')[0]); await page.waitForTimeout(900)
       const m = await page.evaluate(() => {
         const d = document.documentElement, side = document.querySelector('.rs-side'), top = document.querySelector('.rs-top'), shell = document.querySelector('.rs-shell')
         const over = [...document.querySelectorAll('.rs-main *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > d.clientWidth + 1 && !e.closest('.rs-nav-list') }).length
         return { over, bsw: document.body.scrollWidth, sw: d.scrollWidth, cw: d.clientWidth, shell: shell && getComputedStyle(shell).display, sideW: side && Math.round(side.getBoundingClientRect().width), top: top && getComputedStyle(top).display }
       })
-      const ok = m.sw === m.cw && m.bsw === m.cw && m.over === 0 && m.shell === 'block' && m.top === 'none' && m.sideW === m.cw
+      // Desktop reserves a scrollbar gutter even with overlay scrollbars.
+      const fits = w <= 900 ? m.sw === m.cw && m.bsw === m.cw : m.sw <= m.cw && m.bsw <= m.cw
+      const ok = fits && m.over === 0 &&
+        (w <= 900 ? m.shell === 'block' && m.top === 'none' && m.sideW === m.cw
+          : m.shell === 'grid' && m.top === 'flex' && m.sideW < m.cw)
       if (!ok) fail++
       console.log(w, r, JSON.stringify(m), ok ? 'OK' : 'FAIL')
       if (tag && w === 390 && r.startsWith('/meetings')) await page.screenshot({ path: `${process.env.OUT}/intake-390-${tag}.png`, fullPage: true })
