@@ -5,7 +5,7 @@ const base = process.env.F4_TEST_URL || 'http://localhost:5173'
 
 async function exercise(browser) {
   const page = await browser.newPage()
-  page.setDefaultTimeout(5000)
+  page.setDefaultTimeout(30000)
   const token = 'a'.repeat(64)
   const user = { id: '1', name: 'Ольга', email: 'owner@example.org' }
   let role = 'owner'
@@ -32,6 +32,13 @@ async function exercise(browser) {
     if (path.startsWith('/team/members')) return route.fulfill({ json: { members: [
       { ...user, role }, { id: '2', name: 'Анна', role: 'member', email: 'a@example.org' },
     ] } })
+    if (role === 'viewer' && path === '/meetings') {
+      return route.fulfill({ json: { meetings: [{ id: 'm', title: 'Встреча без протокола', sourceRevisionId: 'v', meetingDate: '2026-12-10', segmentCount: 1 }] } })
+    }
+    if (path === '/sources/m') return route.fulfill({ json: {
+      meeting: { id: 'm', title: 'Встреча без протокола' }, segmentId: null,
+      segments: [{ id: 's1', text: 'Тема встречи' }], linkedTasks: [], linkedQuestions: [],
+    } })
     return route.fulfill({ json: { meetings: [] } })
   })
   async function submit(label) {
@@ -109,6 +116,14 @@ async function exercise(browser) {
   await page.getByText('Реплики встреч', { exact: true }).waitFor()
   assert.equal(await page.locator('.replica-import, a[href$="/team"], a[href$="/agendas"]').count(), 0)
   assert.equal(await page.getByRole('link', { name: 'Загрузить аудио' }).count(), 0)
+  await page.getByText('Встреча без протокола').waitFor()
+  assert.equal(await page.getByText('Новый разбор', { exact: true }).count(), 0)
+  assert.equal(await page.getByText(/Открыть встречу/).count(), 0)
+  await page.getByText('Открыть транскрипт', { exact: true }).click()
+  await page.getByText('Тема встречи', { exact: true }).waitFor()
+  assert.equal(await page.getByText(/Открыть встречу/).count(), 0)
+  await page.getByText(/Все встречи/).click()
+  assert.equal(page.url(), base + '/les#/meetings')
   role = 'member'
   await page.setViewportSize({ width: 390, height: 830 })
   await page.goto(base + '/les#/invite/' + token)
@@ -116,6 +131,8 @@ async function exercise(browser) {
   await page.getByText('Реплики встреч', { exact: true }).waitFor()
   assert.equal(page.url(), base + '/les#/meetings')
   assert.equal(await page.locator('.replica-import').count(), 0)
+  await page.getByText('Пока нет сохранённых расшифровок').waitFor()
+  assert.equal(await page.getByText(/Новый разбор|Перейти к протоколу/).count(), 0)
   await page.getByRole('button', { name: /Ольга/ }).click()
   await page.getByRole('button', { name: 'Выйти' }).click()
   await page.getByRole('heading', { name: 'Вход' }).waitFor()

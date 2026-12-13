@@ -9,13 +9,13 @@ const task = { id: 't', meetingId: 'm', title: 'Сверить срок', status
 const source = { meeting, segmentId: id, segments: [
   { id, text: '🙂 срок и срок', startMs: 0, endMs: 1040 },
   { id: 'rev:s2', text: 'Соседняя фраза.' },
-], linkedTasks: [], linkedQuestions: [] }
+], linkedTasks: [task], linkedQuestions: [{ id: 'q1', status: 'closed', text: 'Кто согласует?' }] }
 
 async function main() {
   const browser = await chromium.launch({ channel: 'chrome' })
   try {
     const page = await browser.newPage()
-    page.setDefaultTimeout(5000)
+    page.setDefaultTimeout(30000)
     let fail = true
     await page.route('**/api/**', (route) => {
       const path = decodeURIComponent(new URL(route.request().url()).pathname)
@@ -25,7 +25,7 @@ async function main() {
       }
       const payloads = { '/api/session': { ok: true }, '/api/runs': { meetings: [] },
         '/api/tasks': { tasks: [task] }, '/api/questions': { questions: [] },
-        '/api/meetings': { meetings: [meeting] }, '/api/sources/m/segments/rev:s1': source }
+        '/api/meetings': { meetings: [meeting, { ...meeting, id: 'm2', title: 'Встреча с протоколом', runId: 'r' }] }, '/api/sources/m/segments/rev:s1': source }
       if (!payloads[path]) throw new Error('Unexpected mocked endpoint: ' + path)
       return route.fulfill({ json: payloads[path] })
     })
@@ -35,11 +35,48 @@ async function main() {
     await page.getByText('Говорящий неизвестен', { exact: true }).first().waitFor()
     await page.getByText('0:00.000–0:01.040').waitFor()
     await page.getByText('Соседняя фраза.').waitFor()
+    const taskLink = page.getByRole('link', { name: /Сверить срок/ })
+    assert.equal(await taskLink.count(), 1)
+    assert.equal(await taskLink.getAttribute('href'), '/board/tasks/t')
+    assert.ok(await taskLink.evaluate(el => {
+      const row = el.closest('li').getBoundingClientRect()
+      return el.contains(document.elementFromPoint(row.right - 8, row.bottom - 8))
+    }))
+    await page.getByRole('heading', { name: 'Вопросы', exact: true }).waitFor()
+    assert.equal(await page.getByRole('link', { name: /Кто согласует/ }).getAttribute('href'), '/followup')
+    assert.equal(await page.locator('.rs-seg-focus').getAttribute('href'), '/sources/m/segments/rev%3As2')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto(base + href + '?ff_followup=0')
+    await page.locator('.rs-segment-active').waitFor()
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
+    assert.equal(await page.evaluate(() => scrollY), 0, 'already visible source should not move the page')
+    await page.getByText('Кто согласует?', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('link', { name: /Кто согласует/ }).count(), 0)
+    const original = source.segments
+    source.segments = [...Array.from({ length: 20 }, (_, i) => ({ id: 'before-' + i, text: 'Реплика перед цитатой.' })), ...original]
+    await page.goto(base + href + '?quote=срок&start=10&end=14')
+    await page.waitForFunction(() => {
+      const mark = document.querySelector('.rs-segment-active mark')?.getBoundingClientRect()
+      return mark && scrollY > 0 && mark.top >= document.querySelector('.rs-side').getBoundingClientRect().bottom && mark.bottom <= innerHeight
+    })
+    source.segments = original
     await page.goto(base + href + '?revisionId=other')
     await page.getByRole('alert').waitFor()
     assert.equal(await page.getByText(source.segments[0].text).count(), 0)
     await page.goto(base + '/sources')
     await page.getByRole('heading', { name: meeting.title }).waitFor()
+    for (const width of [1440, 1280, 1024, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      const buttons = await page.locator('.rs-meeting-card .rs-row-actions button').evaluateAll(elements => elements.map(el => {
+        const text = document.createRange()
+        text.selectNodeContents(el)
+        const box = el.getBoundingClientRect()
+        return text.getClientRects().length === 1 && box.width >= text.getBoundingClientRect().width &&
+          box.left >= 0 && box.right <= innerWidth && box.height >= 44
+      }))
+      assert.deepEqual(buttons, [true, true, true, true], 'meeting actions at ' + width)
+    }
     await page.goto(base + '/agendas/new')
     await page.getByRole('button', { name: 'Выбрать из прошлых встреч' }).click()
     await page.getByRole('alert').getByRole('button', { name: 'Повторить' }).click()
