@@ -206,6 +206,7 @@ const importGlobalStyles = css`
 
   .replica-import .ri-grid-2 {
     display: grid;
+    align-items: start;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
     gap: 16px;
     min-width: 0;
@@ -389,6 +390,48 @@ const importGlobalStyles = css`
     gap: 12px;
     margin-top: 4px;
   }
+
+  .replica-import .ri-ready,
+  .replica-import .ri-line-heading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    color: var(--ri-pine);
+    font-size: 14px;
+  }
+
+  .replica-import .ri-ready [role="status"] {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+
+  .replica-import .ri-ready span[title] {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    color: var(--ri-muted);
+  }
+
+  .replica-import .ri-ready .ri-actions {
+    margin: 0;
+    gap: 8px;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
+
+  .replica-import .ri-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .replica-import .ri-ready ~ .ri-segments { margin-top: 0; }
 
   .replica-import .ri-form-footer {
     padding-top: 16px;
@@ -977,10 +1020,20 @@ function MeetingForm({ initialSource, onImported, onSaved, access, previous, onC
   }
 
   function submit(event: FormEvent) { event.preventDefault(); if (source !== 'audio') void prepare(true) }
+  const audioMode = source === 'audio'
+  const titleField = (
+    <TextField label="Название" maxLength={200} required={audioMode} placeholder="Например, Еженедельная планёрка"
+      hint={audioMode ? undefined : 'Обязательно для сохранения встречи.'}
+      value={title} error={errors.title} onValueChange={value => { setTitle(value); update('title') }} />
+  )
+  const participantsField = (
+    <TextField label="Участники для протокола" value={participants} placeholder="Анна, Олег"
+      hint={audioMode ? 'Имена через запятую' : 'Введите имена через запятую. Участников можно добавить и после сохранения.'}
+      onValueChange={value => { setParticipants(value); update('transcript') }} />
+  )
   const details = (
     <div className="ri-stack ri-details">
-      <TextField label="Название" maxLength={200} hint="Обязательно для сохранения встречи." placeholder="Например, Еженедельная планёрка"
-        value={title} error={errors.title} onValueChange={value => { setTitle(value); update('title') }} />
+      {audioMode ? <div className="ri-grid-2">{titleField}{participantsField}</div> : titleField}
       <div className="ri-grid-2">
         <DatePicker label="Дата встречи" required clearable={false} disabled={busy}
           value={meetingDate} error={errors.meetingDate}
@@ -989,9 +1042,7 @@ function MeetingForm({ initialSource, onImported, onSaved, access, previous, onC
           value={timeZone} error={errors.timeZone}
           onChange={(value) => { setTimeZone(value); update('timeZone') }} />
       </div>
-      <TextField label="Участники для протокола" value={participants} placeholder="Анна, Олег"
-        hint="Введите имена через запятую. Участников можно добавить и после сохранения."
-        onValueChange={value => { setParticipants(value); update('transcript') }} />
+      {!audioMode && participantsField}
     </div>
   )
 
