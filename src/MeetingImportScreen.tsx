@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
-import { Button, Combobox, DatePicker, FileDropzone, ProgressBar, Select, Tabs, TextArea, TextField, getTimeZoneOptions } from '@replica/ui'
+import { ActionPill, Button, Combobox, DatePicker, FileDropzone, ProgressBar, Select, Tabs, TextArea, TextField, getTimeZoneOptions } from '@replica/ui'
 import { AudioImport, timecode } from './AudioImport'
 import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
@@ -120,7 +120,6 @@ const importGlobalStyles = css`
   .replica-import .ri-back a { font-size: 14px; font-weight: 640; }
 
   .replica-import .ri-back a,
-  .replica-import .ri-segments a,
   .replica-import .ri-protocol-link a {
     display: inline-flex;
     align-items: center;
@@ -518,7 +517,7 @@ const importGlobalStyles = css`
     margin: 12px 0 0;
     padding: 0;
     display: grid;
-    gap: 8px;
+    gap: 12px;
   }
 
   .replica-import .ri-segments li {
@@ -549,6 +548,21 @@ const importGlobalStyles = css`
     color: var(--ri-ink);
     white-space: pre-wrap;
   }
+
+  .replica-import .ri-segments .ri-segment-link {
+    justify-self: start;
+    justify-content: center;
+    min-height: 44px;
+    max-width: 100%;
+    margin-top: 10px;
+    padding: 8px 14px;
+    font-size: 13px;
+    line-height: 1.4;
+    text-decoration: none;
+    white-space: normal;
+  }
+
+  .replica-import .ri-segment-link svg { display: block; }
 
   .replica-import blockquote {
     margin: 12px 0;
@@ -781,7 +795,21 @@ function SegmentPreview({ transcript, meetingId, navigate }: { transcript: Parse
         <li key={segment.id}>
           {segment.startMs !== null && <small>{segmentTime(transcript, segment)}</small>}
           <p>{transcript.sourceKind === 'asr-json' && segment.speakerId && <strong>{segment.speakerId}: </strong>}{segment.rawText}</p>
-          {meetingId && <a href={segmentHref(meetingId, segment.id)} onClick={spaClick(segPath, navigate)}>Открыть реплику {segment.ordinal + 1}</a>}
+          {meetingId && (
+            <ActionPill
+              className="ri-segment-link"
+              href={segmentHref(meetingId, segment.id)}
+              onClick={spaClick(segPath, navigate)}
+              leading={
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 5h7v7c0 3-2 5-6 7M3 5v7h7M14 5h7v7c0 3-2 5-6 7M14 5v7h7" />
+                </svg>
+              }
+            >
+              Открыть реплику {segment.ordinal + 1}
+            </ActionPill>
+          )}
         </li>
       )
     })}</ol>
