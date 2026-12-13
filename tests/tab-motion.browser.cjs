@@ -13,16 +13,11 @@ async function test(page, base, width, reduced) {
   await page.evaluate(() => {
     window.motion = []
     window.sections = []
-    if (document.startViewTransition) {
-      const start = document.startViewTransition.bind(document)
-      document.startViewTransition = cb => {
-        const transition = start(cb)
-        transition.ready.then(() => window.sections.push(getComputedStyle(document.querySelector('.rs-stage')).viewTransitionName), () => {})
-        return transition
-      }
-    }
     for (const type of ['transitionrun', 'animationstart']) {
       document.addEventListener(type, e => {
+        if (e.animationName?.includes('fade-out') && e.pseudoElement === '::view-transition-old(replica-section)') {
+          window.sections.push(getComputedStyle(document.querySelector('.rs-stage')).viewTransitionName)
+        }
         if (e.target.matches('.rs-stage, .rs-nav-marker, [role=tabpanel], [role=tablist]')) {
           const target = e.target.getAttribute('role') || (e.target.matches('.rs-stage') ? 'rs-stage' : 'rs-nav-marker')
           window.motion.push([target, e.propertyName || 'entry'])
@@ -64,6 +59,16 @@ async function test(page, base, width, reduced) {
       ['left','width','top','height'].every(k => Math.abs(active[k] - marker[k]) < 1)
   })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  // Skip the first transition before the browser has taken its initial snapshot.
+  await page.evaluate(() => {
+    document.querySelector('.rs-nav-item[href$="/sources"]').click()
+    document.querySelector('.rs-nav-item[href$="/meetings"]').click()
+  })
+  await page.waitForURL(/#\/meetings$/)
+  await transcript.waitFor()
+  await settle()
+  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-replica-switch'))
+  assert.match(page.url(), /#\/meetings$/)
 }
 ;(async () => {
   const server = await (await import('vite')).createServer({ server: { host: '127.0.0.1', port: 18595 } })

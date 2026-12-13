@@ -1391,6 +1391,8 @@ function ShellContent() {
       }
     })
     switching.current = transition
+    // A superseded snapshot rejects ready even though finished still resolves.
+    void transition.ready.catch(() => undefined)
     const finish = () => {
       if (switching.current !== transition) return
       switching.current = null
