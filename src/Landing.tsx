@@ -1,120 +1,40 @@
-import styled from '@emotion/styled'
 import { Button } from '@replica/ui'
-import { useState } from 'react'
-import { replicaTheme as theme, viewEnterKeyframes } from './theme'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { Page } from './LandingStyles'
+import estimate from './voice/estimate.mp3?inline'
+import poster from './voice/poster.mp3?inline'
+import launch from './voice/launch.mp3?inline'
 
 const moments = [
-  { time: '02:14', quote: 'Анна, к среде подготовь смету на запуск.', task: 'Подготовить смету на запуск', owner: 'Анна', day: 'Среда' },
-  { time: '05:40', quote: 'Олег, пришли макет афиши в четверг.', task: 'Отправить макет афиши', owner: 'Олег', day: 'Четверг' },
-  { time: '08:22', quote: 'Лена, в пятницу опубликуй анонс.', task: 'Опубликовать анонс', owner: 'Лена', day: 'Пятница' },
+  {
+    audio: estimate, name: 'Анна', day: 'Среда', quote: 'к среде подготовь смету на запуск.',
+    task: 'Подготовить смету на запуск',
+    wave: [18,28,26,26,27,26,23,17,6,2,2,2,2,7,10,14,24,25,16,28,25,6,22,18,14,25,17,5,27,23,8,11,8,20,30,27,19,5,26,29,26,23,18,27,25,18,4,22,12,6,5,4,3,2,2,2],
+  },
+  {
+    audio: poster, name: 'Олег', day: 'Четверг', quote: 'пришли макет афиши в четверг.',
+    task: 'Отправить макет афиши',
+    wave: [15,25,25,30,26,8,4,4,3,2,2,2,2,15,24,22,17,14,21,29,29,29,27,17,4,9,28,21,5,21,16,7,7,24,24,16,16,20,6,7,13,18,6,5,18,26,29,27,13,5,5,4,2,2,2,2],
+  },
+  {
+    audio: launch, name: 'Лена', day: 'Пятница', quote: 'в пятницу опубликуй анонс.',
+    task: 'Опубликовать анонс',
+    wave: [15,26,29,28,25,26,23,20,13,4,2,2,2,2,4,4,3,26,26,23,7,13,29,27,11,7,19,27,24,8,8,23,17,24,27,12,4,17,30,29,26,24,28,25,24,22,23,16,10,9,6,3,2,2,2,2],
+  },
 ]
 
 const steps = [
-  ['Добавьте запись', 'Загрузите аудиофайл, запишите встречу с микрофона или вставьте готовый текст.'],
-  ['Проверьте протокол', 'Реплика предложит поручения. Уточните формулировки, сроки и исполнителей.'],
-  ['Опубликуйте поручения', 'Команда увидит задачи на доске. Из каждой карточки можно вернуться к цитате.'],
+  ['Добавьте запись', 'Загрузите файл, включите микрофон или вставьте готовую расшифровку.'],
+  ['Проверьте протокол', 'Сверьте поручения с цитатами и уточните, кто за что отвечает и к какому сроку.'],
+  ['Передайте команде', 'Опубликуйте задачи на доске. Исполнители смогут принять их и отметить результат.'],
 ]
 
-const Page = styled.main`
-  background: ${theme.bg};
-  color: ${theme.ink};
-  min-height: 100vh;
-  min-height: 100svh;
-  font: 16px/1.5 Inter, system-ui, sans-serif;
-  text-align: left;
-  overflow-wrap: anywhere;
-  &, & * { box-sizing: border-box; }
-  & :is(h1, h2, p, ol, blockquote) { margin: 0; padding: 0; color: inherit; }
-  & button:focus-visible { outline: 3px solid ${theme.pine}; outline-offset: 3px; }
-  .rl-wrap { max-width: 1344px; padding: 0 clamp(20px, 5vw, 72px); margin: auto; }
-  header, .rl-brand, .rl-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  header { padding-block: 24px; border-bottom: 1px solid ${theme.line}; }
-  header button { min-height: 44px; padding-inline: 24px; }
-  .rl-brand { font-size: 24px; font-weight: 750; letter-spacing: -.05em; }
-  .rl-brand svg { background: ${theme.pine}; border-radius: ${theme.radii.nav}; }
-  .rl-hero {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    align-items: center;
-    gap: clamp(32px, 5vw, 80px);
-    padding-block: clamp(48px, 6vw, 100px);
-  }
-  h1 {
-    font: 750 clamp(42px, 5.85vw, 78px)/1.04 Inter, system-ui, sans-serif;
-    letter-spacing: -.045em;
-    color: ${theme.pineDeep};
-  }
-  h1 span { position: relative; display: inline-block; isolation: isolate; }
-  h1 svg { position: absolute; z-index: -1; width: 104%; left: -2%; bottom: -.14em; height: .3em; }
-  .rl-copy p {
-    margin: 32px 0;
-    max-width: 24em;
-    color: ${theme.muted};
-    font-size: clamp(17px, 1.5vw, 20px);
-    text-wrap: pretty;
-  }
-  .rl-copy button { min-height: 56px; padding-inline: 24px; font-size: 17px; gap: 20px; }
-  ol { display: grid; grid-template-columns: repeat(3, 1fr); list-style: none; gap: 5%; border-top: 1px solid ${theme.line}; padding: 36px 0 56px; }
-  li { display: grid; align-content: start; grid-template-columns: auto 1fr; gap: 8px 16px; }
-  li > span { grid-row: span 2; color: ${theme.pineHover}; font: 600 14px/26px ui-monospace, monospace; }
-  h2 { font: 650 20px/1.3 Inter, system-ui, sans-serif; letter-spacing: -.03em; }
-  li p { color: ${theme.muted}; }
-  @media (max-width: 900px) {
-    .rl-hero { grid-template-columns: 1fr; gap: 40px; }
-    .rl-wrap { max-width: 680px; }
-    h1 { font-size: clamp(36px, 10.6vw, 72px); }
-    ol { grid-template-columns: 1fr; gap: 28px; }
-    .rl-copy p { margin: 24px 0; max-width: 30em; }
-  }
-  @media (max-width: 480px) {
-    header { padding-block: 16px; }
-    header button { padding-inline: 16px; }
-    .rl-hero { padding-block: 36px; gap: 32px; }
-    .rl-copy button { width: 100%; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    &&& * { animation: none; transition: none; }
-  }
-`
-
-const Preview = styled.section`
-  display: grid;
-  gap: 24px;
-  padding: clamp(20px, 3vw, 40px);
-  border-radius: 24px;
-  background: ${theme.pine};
-  color: white;
-  .rl-row strong { font-size: 17px; line-height: 1.25; letter-spacing: -.02em; }
-  .rl-time { font: 500 14px/1 ui-monospace, monospace; color: ${theme.lime}; }
-  .rl-wave { display: block; width: 100%; height: 68px; }
-  .rl-wave path { transition: stroke 300ms ease; }
-  .rl-moment { display: grid; gap: 24px; animation: ${viewEnterKeyframes} 260ms ${theme.motion.ease}; }
-  blockquote { min-height: 2.6em; font-size: clamp(22px, 2vw, 28px); line-height: 1.3; letter-spacing: -.025em; text-wrap: balance; }
-  .rl-task { display: grid; gap: 16px; background: white; color: ${theme.ink}; padding: 20px; border-radius: ${theme.radii.xl}; }
-  .rl-task strong, .rl-meta, .rl-meta span, .rl-controls { display: flex; align-items: center; gap: 10px; }
-  .rl-task strong { font-size: 18px; letter-spacing: -.025em; line-height: 1.3; }
-  .rl-task svg { flex: none; color: ${theme.pine}; }
-  .rl-meta { font-size: 14px; gap: 20px; color: ${theme.muted}; }
-  .rl-meta span { gap: 8px; }
-  .rl-meta b { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: ${theme.lime}; color: ${theme.pine}; }
-  .rl-count { color: #d3e6dc; font-size: 14px; font-variant-numeric: tabular-nums; }
-  .rl-controls button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1px solid #679087; color: white; background: transparent; }
-  .rl-controls button:is(:hover, :focus-visible) { background: ${theme.lime}; color: ${theme.pine}; outline-color: ${theme.lime}; }
-  @media (min-width: 901px) and (max-width: 1030px) {
-    .rl-task strong { min-height: 2.6em; }
-  }
-  @media (max-width: 520px) {
-    &, .rl-moment { gap: 20px; }
-    .rl-wave { height: 48px; }
-    .rl-task { padding: 16px; gap: 12px; }
-    .rl-task strong { font-size: 16px; min-height: 2.6em; }
-    blockquote { font-size: 20px; }
-  }
-  @media (max-width: 395px) {
-    blockquote { min-height: 3.9em; }
-    .rl-meta { justify-content: space-between; gap: 4px; flex-wrap: wrap; }
-  }
-`
+const questions = [
+  ['Можно ли загрузить готовую расшифровку?', 'Да. Во «Встречах» выберите «Текст», чтобы вставить реплики, или «Файл», чтобы загрузить расшифровку в TXT или JSON.'],
+  ['Какие аудиофайлы подходят?', 'Во вкладке «Аудио» можно загрузить WAV, MP3, M4A, OGG, WEBM или FLAC размером до 100 МБ и длительностью до трёх часов. Там же можно записать встречу с микрофона.'],
+  ['Что делать, если на встрече не назвали срок?', 'Поручение останется в черновике с пометкой «Требует уточнения». Выберите дату в календаре и сохраните правки. Остальные готовые поручения можно опубликовать сразу.'],
+  ['Как проверить, о чём договорились?', 'Откройте карточку поручения и нажмите «К цитате». Реплика выделит исходную фразу в расшифровке встречи.'],
+]
 
 function Arrow({ back = false }) {
   return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -122,85 +42,163 @@ function Arrow({ back = false }) {
   </svg>
 }
 
-// Three phrases on the same timeline. Only the active one changes colour.
-const waveform = moments.map((_, phrase) =>
-  Array.from({ length: 28 }, (_, bar) => {
-    const x = (phrase * 28 + bar) * 6 + 3
-    const amplitude = 2 + Math.sin(Math.PI * bar / 27) * (17 + 10 * Math.sin(x * .72) + 3 * Math.cos(x))
-    return `M${x} ${32 - Math.round(amplitude)} V${32 + Math.round(amplitude)}`
-  }).join(' '),
-)
+function Logo() {
+  return <span className="rl-brand">
+    <svg aria-hidden="true" width="40" height="40" viewBox="0 0 40 40" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round">
+      <path d="M10 15v10m7-15v20m7-15v10m7-15v20" />
+    </svg>
+    Реплика
+  </span>
+}
+
+function VoicePlayer({ moment }: { moment: typeof moments[number] }) {
+  const ref = useRef<HTMLAudioElement>(null)
+  const wave = useRef<HTMLDivElement>(null)
+  const [playing, setPlaying] = useState(false)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const audio = ref.current!
+    return () => audio.pause()
+  }, [])
+  useEffect(() => {
+    if (!playing) return
+    const audio = ref.current!
+    let frame: number
+    function tick() {
+      if (audio.duration) wave.current?.style.setProperty('--played', String(audio.currentTime / audio.duration))
+      frame = requestAnimationFrame(tick)
+    }
+    tick()
+    return () => cancelAnimationFrame(frame)
+  }, [playing])
+
+  async function toggle() {
+    const audio = ref.current!
+    if (!audio.paused) return audio.pause()
+    setFailed(false)
+    try {
+      await audio.play()
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) setFailed(true)
+    }
+  }
+
+  return <div className="rl-player">
+    <audio ref={ref} src={moment.audio} preload="none" onPlaying={() => setPlaying(true)}
+      onPause={() => setPlaying(false)} onEnded={() => wave.current?.style.removeProperty('--played')} />
+    <Button type="button" className="rl-play" aria-label={playing ? 'Пауза' : 'Прослушать реплику'} onClick={toggle}>
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true">
+        {playing ? <path d="M5 4h4v14H5zM13 4h4v14h-4z" /> : <path d="M6 4.1a1 1 0 0 1 1.5-.87l12 6.9a1 1 0 0 1 0 1.74l-12 6.9A1 1 0 0 1 6 17.9z" />}
+      </svg>
+    </Button>
+    {failed ? <span role="alert">Не удалось включить звук. Попробуйте ещё раз.</span> :
+      <div ref={wave} className="rl-wave" aria-hidden="true">
+        {moment.wave.map((size, i) => <i key={i} style={{
+          '--position': i / moment.wave.length,
+          height: size * 3 + '%',
+          animationDelay: i * 6 + 'ms',
+        } as CSSProperties} />)}
+      </div>}
+  </div>
+}
 
 function MeetingPreview() {
   const [index, setIndex] = useState(0)
-  const { time, quote, task, day, owner } = moments[index]
+  const moment = moments[index]
   function move(delta: number) {
     setIndex(current => (current + delta + moments.length) % moments.length)
   }
-  return <Preview aria-label="Как из реплики получается поручение">
-    <div className="rl-row"><strong>Планёрка о запуске</strong><span className="rl-time">{time}</span></div>
-    <svg aria-hidden="true" className="rl-wave" viewBox="0 0 504 64" preserveAspectRatio="none" strokeWidth="3" strokeLinecap="round">
-      {waveform.map((d, position) => <path key={position} d={d} stroke={position === index ? theme.lime : '#528176'} />)}
-    </svg>
-    <div aria-live="polite" aria-atomic="true">
-      <div key={index} className="rl-moment">
-        <blockquote>«{quote}»</blockquote>
-        <div className="rl-task">
-          <strong>
-            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="3" width="18" height="18" rx="5" /><path d="m8 12 3 3 5-6" />
-            </svg>
-            {task}
-          </strong>
+  return <section className="rl-stage" aria-label="Как из реплики получается поручение">
+    <div className="rl-orbits" aria-hidden="true">
+      {Array.from({ length: 19 }, (_, i) => <i key={i} style={{transform: 'rotate(' + i * 4 + 'deg)'}} />)}
+    </div>
+    <div className="rl-stack">
+      <div className="rl-record">
+        <div className="rl-row">
+          <strong>Планёрка о запуске</strong>
+          <span className="rl-counter">{index+1} / {moments.length}</span>
+        </div>
+        <VoicePlayer key={moment.name} moment={moment} />
+        <blockquote key={moment.quote}>«<em>{moment.name}</em>, {moment.quote}»</blockquote>
+      </div>
+      <div aria-live="polite" aria-atomic="true" className="rl-result">
+        <div key={index} className="rl-task">
+          <span className="rl-check" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="m4 10 4 4 8-8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </span>
+          <strong>{moment.task}</strong>
           <div className="rl-meta">
-            <span><b aria-hidden="true">{owner[0]}</b>{owner}</span>
-            <span>
-              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                <rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4m10-4v4M3 10h18" />
-              </svg>
-              {day}
-            </span>
+            <span><b aria-hidden="true">{moment.name[0]}</b>{moment.name}</span>
+            <span><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4m10-4v4M3 10h18" />
+            </svg>{moment.day}</span>
           </div>
         </div>
       </div>
     </div>
-    <div className="rl-row">
-      <span className="rl-count">Реплика {index + 1} из {moments.length}</span>
-      <div className="rl-controls">
-        <Button type="button" variant="ghost" aria-label="Предыдущая реплика" onClick={() => move(-1)}><Arrow back /></Button>
-        <Button type="button" variant="ghost" aria-label="Следующая реплика" onClick={() => move(1)}><Arrow /></Button>
+    <div className="rl-controls">
+      <Button type="button" variant="ghost" aria-label="Предыдущая реплика" onClick={() => move(-1)}><Arrow back /></Button>
+      <div className="rl-dots" aria-hidden="true">
+        {moments.map((item, i) => <i key={item.name} data-on={i === index} />)}
       </div>
+      <Button type="button" variant="ghost" aria-label="Следующая реплика" onClick={() => move(1)}><Arrow /></Button>
     </div>
-  </Preview>
+  </section>
+}
+
+function Questions() {
+  const [open, setOpen] = useState<number>()
+  return <section className="rl-faq" aria-labelledby="rl-questions">
+    <h2 id="rl-questions" tabIndex={-1}>Вопросы и ответы</h2>
+    <div>{questions.map(([question, answer], i) =>
+      <div className="rl-question" key={question}>
+        <h3><button type="button" aria-expanded={open === i} aria-controls={'rl-answer-'+i} onClick={() => setOpen(open === i ? undefined : i)}>
+          {question}<span aria-hidden="true" />
+        </button></h3>
+        <div className="rl-answer" aria-hidden={open !== i} id={'rl-answer-'+i}><div><p>{answer}</p></div></div>
+      </div>
+    )}</div>
+  </section>
+}
+
+function jump(id: string) {
+  const target = document.getElementById(id)
+  target?.focus({preventScroll: true})
+  target?.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})
 }
 
 export function Landing({ onLogin, onRegister }: { onLogin: () => void; onRegister: () => void }) {
   return <Page>
     <div className="rl-wrap">
       <header>
-        <div className="rl-brand">
-          <svg aria-hidden="true" width="40" height="40" viewBox="0 0 40 40" stroke={theme.lime} strokeWidth="3.5" strokeLinecap="round">
-            <path d="M10 15v10m7-15v20m7-15v10m7-15v20" />
-          </svg>
-          Реплика
-        </div>
-        <Button type="button" variant="secondary" onClick={onLogin}>Войти</Button>
+        <Logo />
+        <nav aria-label="О Реплике">
+          <button type="button" onClick={() => jump('rl-how')}>Как это работает</button>
+          <button type="button" onClick={() => jump('rl-questions')}>Вопросы</button>
+        </nav>
+        <Button type="button" variant="secondary" onClick={onLogin}>Войти <Arrow /></Button>
       </header>
       <div className="rl-hero">
         <div className="rl-copy">
-          <h1>От разговора<br /> до <span>поручения<svg aria-hidden="true" viewBox="0 0 320 24" preserveAspectRatio="none">
-            <path d="M2 14Q146 -3 318 4L315 15Q146 11 5 24Z" fill={theme.lime} />
-          </svg></span></h1>
-          <p>Реплика превращает запись встречи в протокол. У каждого поручения есть исполнитель, срок и ссылка на точную цитату.</p>
+          <h1>От разговора<br />до <em>поручения</em></h1>
+          <p>Загрузите запись встречи. Реплика соберёт протокол, найдёт поручения и свяжет каждое с точной цитатой.</p>
           <Button type="button" onClick={onRegister} iconRight={<Arrow />}>Создать команду</Button>
         </div>
         <MeetingPreview />
       </div>
-      <ol aria-label="Как работать в Реплике">
-        {steps.map(([title, detail], i) => <li key={title}>
-          <span aria-hidden="true">0{i + 1}</span><h2>{title}</h2><p>{detail}</p>
-        </li>)}
-      </ol>
+      <section className="rl-steps" aria-labelledby="rl-how">
+        <h2 id="rl-how" tabIndex={-1}>Как это работает</h2>
+        <ol>{steps.map(([title, detail], i) => <li key={title}>
+          <div className="rl-icon" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="30" height="30" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none">
+              <path d={['M4 13v6m6-11v16m6-21v26m6-21v16m6-11v6','M7 4h14l5 5v17q0 2-2 2H7q-2 0-2-2V6q0-2 2-2z M20 4v7h6M10 15h11M10 20h8','M4 6h24v20H4zM12 6v20M20 6v20M8 11v4m8-4v8m8-8v2'][i]} />
+            </svg>
+          </div>
+          <h3>{title}</h3><p>{detail}</p>
+        </li>)}</ol>
+      </section>
+      <Questions />
+      <footer><Logo /><Button type="button" onClick={onRegister} iconRight={<Arrow />}>Создать команду</Button></footer>
     </div>
   </Page>
 }
