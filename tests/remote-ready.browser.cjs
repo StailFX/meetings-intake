@@ -25,20 +25,25 @@ async function test(browser) {
           }
         }) }
         const root = createRoot(document.getElementById('app'))
-        window.openModule = version => root.render(React.createElement(RemoteSlot, {
-          url: 'https://static.brojs.ru/meetings-protocol/' + version + '/index.js',
-          title: 'Protocol', mountKey: version, context: {}
+        window.openModule = (version, name = 'protocol') => root.render(React.createElement(RemoteSlot, {
+          url: 'https://static.brojs.ru/meetings-' + name + '/' + version + '/index.js',
+          title: 'Protocol', mountKey: name + version, context: {}
         }))
         window.openModule('develop')
       </script>`),
     }))
     await page.goto(server.resolvedUrls.local[0] + 'fixture')
     await page.waitForFunction(() => window.loadedUrl)
-    assert.match(await page.evaluate(() => window.loadedUrl), /develop\/index\.js\?build=20261212\.5$/)
+    assert.match(await page.evaluate(() => window.loadedUrl), /develop\/index\.js\?build=20261213\.3$/)
     assert.equal(await page.getByText('Pending').isVisible(), false)
     await page.locator('.rs-loading').waitFor()
     await page.evaluate(() => window.finish())
     await page.getByText('Ready').waitFor()
+    for (const name of ['board', 'followup']) {
+      await page.evaluate(name => window.openModule('develop', name), name)
+      await page.waitForFunction(name => window.loadedUrl.includes('meetings-' + name + '/'), name)
+      assert.match(await page.evaluate(() => window.loadedUrl), /develop\/index\.js\?build=20261212\.5$/)
+    }
     await page.evaluate(() => window.openModule('v1.0.0'))
     await page.waitForFunction(() => window.loadedUrl.includes('v1.0.0'))
     assert.equal(await page.evaluate(() => window.loadedUrl), 'https://static.brojs.ru/meetings-protocol/v1.0.0/index.js')

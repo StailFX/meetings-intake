@@ -140,8 +140,9 @@ export function RemoteSlot({
     setErrorText('')
 
     const remote = new URL(url, window.location.origin)
-    if (remote.origin === 'https://static.brojs.ru' && /^\/meetings-(board|protocol|followup)\/develop\/index\.js$/.test(remote.pathname)) {
-      remote.searchParams.set('build', '20261212.5')
+    const moduleName = /^\/meetings-(board|protocol|followup)\/develop\/index\.js$/.exec(remote.pathname)?.[1]
+    if (remote.origin === 'https://static.brojs.ru' && moduleName) {
+      remote.searchParams.set('build', moduleName === 'protocol' ? '20261213.3' : '20261212.5')
     }
     const resolvedUrl = remote.href
 
