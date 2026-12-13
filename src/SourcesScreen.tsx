@@ -31,6 +31,27 @@ function pluralizeRu(count: number, one: string, few: string, many: string) {
   return `${count} ${many}`
 }
 
+function readReturnRoute(search: string) {
+  const value = new URLSearchParams(search).get('returnTo')
+  if (!value) return undefined
+  try {
+    const url = new URL(value, window.location.origin)
+    if (url.origin !== window.location.origin) return undefined
+    if (!/^\/(?:followup|board|protocols|meetings|agendas)(?:\/|$)/.test(url.pathname)) return undefined
+    return url.pathname + url.search
+  } catch {
+    return undefined
+  }
+}
+
+function returnRouteLabel(path: string) {
+  if (path === '/followup' || path.startsWith('/followup/')) return 'сводке'
+  if (path === '/board' || path.startsWith('/board/')) return 'доске'
+  if (path === '/protocols' || path.startsWith('/protocols/')) return 'протоколу'
+  if (path === '/meetings' || path.startsWith('/meetings/')) return 'встречам'
+  return 'повестке'
+}
+
 function renderHighlighted(text: string, range?: QuoteRange) {
   if (!range) return text
   const [start, end] = range
@@ -293,13 +314,20 @@ export function SourcesScreen({
   services: ApiServices
   navigate: (path: string) => void
 }) {
+  const returnTo = readReturnRoute(search)
+
   function link(path: string) {
+    const target = new URL(path, window.location.origin)
+    if (returnTo && target.pathname.startsWith('/sources/')) {
+      target.searchParams.set('returnTo', returnTo)
+    }
+    const href = target.pathname + target.search
     return {
-      href: routeHref(path),
+      href: routeHref(href),
       onClick(event: MouseEvent<HTMLAnchorElement>) {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         event.preventDefault()
-        navigate(path)
+        navigate(href)
       },
     }
   }
@@ -460,6 +488,14 @@ export function SourcesScreen({
         <button type="button" className="rs-link-btn" onClick={() => navigate(listPath)}>
           ← Все встречи
         </button>
+        {returnTo && (
+          <a
+            className="rs-link-btn"
+            {...link(returnTo)}
+          >
+            ← Вернуться к {returnRouteLabel(returnTo)}
+          </a>
+        )}
       </div>
 
       {(error || evidence.error) && (

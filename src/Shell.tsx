@@ -1169,6 +1169,24 @@ function shellRoute() {
   return readRoute()
 }
 
+function sourceRouteWithReturn(nextPath: string, hashMode: boolean) {
+  const url = new URL(nextPath, window.location.origin)
+  if (url.pathname !== '/sources' && !url.pathname.startsWith('/sources/')) return url
+  if (url.searchParams.has('returnTo')) return url
+
+  const current = new URL(
+    hashMode ? readRoute() : window.location.pathname + window.location.search,
+    window.location.origin,
+  )
+  const currentPath = current.pathname + current.search
+  // Source links can be opened from any workspace surface. Keep that exact
+  // route so the source view can offer a meaningful way back.
+  if (/^\/(?:followup|board|protocols|meetings|agendas)(?:\/|$)/.test(current.pathname)) {
+    url.searchParams.set('returnTo', currentPath)
+  }
+  return url
+}
+
 function ShellContent() {
   const dispatch = useWorkspaceDispatch()
   const legacyActor = useWorkspaceSelector(selectActor)
@@ -1213,7 +1231,7 @@ function ShellContent() {
   }, [])
 
   const navigate = useCallback((nextPath: string) => {
-    const url = new URL(nextPath, window.location.origin)
+    const url = sourceRouteWithReturn(nextPath, hashMode)
     if (hashMode) {
       window.history.pushState(null, '', routeHref(url.pathname + url.search))
       setLocationPath(url.pathname + url.search)
