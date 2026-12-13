@@ -1,3 +1,4 @@
+import { keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
 import { Button, Dialog, PasswordField, Select, TextField } from '@replica/ui'
 import { useEffect, useState, type FormEvent } from 'react'
@@ -61,6 +62,26 @@ const TeamLayout = styled.section`
   @media (max-width: 680px) {
     gap: 16px;
     form { grid-template-columns: minmax(0, 1fr); }
+  }
+`
+
+const reveal = keyframes`from { opacity: 0; }`
+const travel = keyframes`to { transform: translateX(212.5%); }`
+
+const SessionProgress = styled.div`
+  min-height: 100svh;
+  background: #f4f6f0;
+  &::before {
+    content: '';
+    display: block;
+    height: 2px;
+    width: 32%;
+    background: #103f36;
+    opacity: .6;
+    animation: ${reveal} 120ms ease 180ms backwards, ${travel} 1.3s ease-in-out 180ms infinite alternate;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::before { animation: none; }
   }
 `
 
@@ -163,6 +184,9 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
     }
   }
 
+  if (session === 'loading') {
+    return <SessionProgress role="status" aria-busy="true" aria-label="Проверяем вход" />
+  }
   return <Center><Panel>
     <strong>
       <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
@@ -170,8 +194,7 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
       </svg>
       Реплика
     </strong>
-    {session === 'loading' ? <p role="status">Открываем рабочее пространство…</p>
-      : session === 'error' ? <>
+    {session === 'error' ? <>
         <p role="alert">Не удалось проверить сессию.</p>
         <Button onClick={retry}>Повторить</Button>
       </> : <>

@@ -1,6 +1,6 @@
 import styled from '@emotion/styled'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { resolveTheme, shimmerKeyframes } from './theme'
+import { resolveTheme, shimmerKeyframes, viewEnterKeyframes } from './theme'
 
 type MountedRemote = { unmount(): void | Promise<void> }
 type RemoteModuleV1 = {
@@ -23,12 +23,11 @@ const RemoteWrap = styled.div`
 `
 
 export const LoadingCard = styled.div`
-  background: ${({ theme }) => resolveTheme(theme).surface};
-  border: 1px solid ${({ theme }) => resolveTheme(theme).border};
-  border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
-  padding: 22px;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ${viewEnterKeyframes} 180ms ease 140ms backwards;
+  }
   min-width: 0;
-  box-shadow: ${({ theme }) => resolveTheme(theme).shadows.card};
+  padding-block: 16px;
   display: grid;
   gap: 16px;
 `
@@ -221,7 +220,7 @@ export function RemoteSlot({
   return (
     <RemoteWrap className="rs-remote-wrap">
       {status === 'loading' && (
-        <LoadingCard role="status" className="rs-card rs-loading" aria-busy="true">
+        <LoadingCard role="status" className="rs-loading" aria-busy="true">
           <SkeletonHead className="rs-skel-head">
             <SkeletonBar className="rs-skeleton rs-skel-eyebrow" $width="110px" $height="14px" $radius="999px" />
             <SkeletonBar className="rs-skeleton rs-skel-title" $width="58%" $height="28px" />

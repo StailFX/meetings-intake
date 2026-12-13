@@ -15,12 +15,17 @@ async function exercise(browser) {
     contentType: 'text/javascript',
     body: "import { mountHosted } from '/src/entry.tsx'; window.System = undefined; mountHosted(document.getElementById('app'))",
   }))
-  await page.route('**/api/**', route => {
+  let releaseSession
+  const gate = new Promise(resolve => { releaseSession = resolve })
+  await page.route('**/api/**', async route => {
     const req = route.request()
     const path = new URL(req.url()).pathname.slice(4)
     calls.push([path, req.method(), req.headers()['x-replica-session']])
     const me = { mode: 'team', role, user, permissions: ['read'], team: { id: 't', name: 'Лес' } }
-    if (path === '/session') return route.fulfill({ json: { mode: 'team' } })
+    if (path === '/session') {
+      await gate
+      return route.fulfill({ json: { mode: 'team' } })
+    }
     if (path === '/auth/me' || expired) return route.fulfill({ status: 401, json: { detail: 'Войдите' } })
     if (path === '/auth/login' || path === '/auth/register' || path === '/invites/' + token + '/accept') {
       return route.fulfill({ json: { ...me, sessionToken: token } })
@@ -48,6 +53,10 @@ async function exercise(browser) {
   }
 
   await page.goto(base + '/les#/team')
+  await page.getByRole('status').first().waitFor()
+  assert.equal(await page.getByText('Открываем рабочее пространство…').count(), 0)
+  assert.equal(await page.locator('.rs-shell, form').count(), 0)
+  releaseSession()
   await page.getByRole('button', { name: 'Войти', exact: true }).click()
   await page.getByRole('alert').filter({ hasText: 'Введите email и пароль.' }).waitFor()
   assert.equal(calls.some(([p]) => p === '/auth/login'), false)
