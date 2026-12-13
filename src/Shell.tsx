@@ -1,4 +1,5 @@
 import { ReplicaGlobalStyles, Select } from '@replica/ui'
+import { flushSync } from 'react-dom'
 import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
@@ -182,7 +183,21 @@ const shellGlobalStyles = css`
 
   @media (prefers-reduced-motion: no-preference) {
     .rs-nav-marker[data-moving] {
-      transition: transform 260ms var(--rs-ease), width 260ms var(--rs-ease);
+      transition: transform ${replicaTheme.motion.enter} ${replicaTheme.motion.switchEase},
+        width ${replicaTheme.motion.enter} ${replicaTheme.motion.switchEase};
+    }
+
+    /* Only the content changes. Keep navigation live and never stretch tall pages. */
+    html[data-replica-switch] { view-transition-name: none; }
+    html[data-replica-switch] .rs-stage { view-transition-name: replica-section; }
+    html[data-replica-switch]::view-transition { pointer-events: none; }
+    ::view-transition-group(replica-section) { animation: none; }
+    ::view-transition-new(replica-section) { animation: none; }
+    ::view-transition-old(replica-section) {
+      animation-duration: ${replicaTheme.motion.enter};
+      animation-timing-function: ${replicaTheme.motion.switchEase};
+      object-fit: none;
+      object-position: left top;
     }
   }
 
@@ -910,7 +925,7 @@ export const StageContainer = styled.div`
   @media (prefers-reduced-motion: no-preference) {
     &:not(:has(.rs-remote-wrap)),
     .rs-remote-wrap > div:not([hidden], .rs-loading) {
-      animation: ${viewEnterKeyframes} ${({ theme }) => resolveTheme(theme).motion.enter} ${({ theme }) => resolveTheme(theme).motion.ease};
+      animation: ${viewEnterKeyframes} ${({ theme }) => resolveTheme(theme).motion.enter} ${({ theme }) => resolveTheme(theme).motion.switchEase};
     }
   }
 `
@@ -1345,12 +1360,43 @@ function ShellContent() {
     return () => observer.disconnect()
   }, [parsed.section, session, visibleNavItems])
 
+  const switching = useRef<ViewTransition | null>(null)
+  useLayoutEffect(() => () => {
+    switching.current?.skipTransition()
+    switching.current = null
+    document.documentElement.removeAttribute('data-replica-switch')
+  }, [session])
+
   function onNavClick(event: MouseEvent<HTMLAnchorElement>, href: string) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
       return
     }
     event.preventDefault()
-    navigate(href)
+    switching.current?.skipTransition()
+    switching.current = null
+    const root = document.documentElement
+    if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+        parseRoute(href.split('?')[0]).section === parsed.section) {
+      root.removeAttribute('data-replica-switch')
+      navigate(href)
+      return
+    }
+
+    const from = window.location.href
+    root.setAttribute('data-replica-switch', '')
+    const transition = document.startViewTransition(() => {
+      // A newer click, Back or a session change can precede the snapshot.
+      if (switching.current === transition && window.location.href === from) {
+        flushSync(() => navigate(href))
+      }
+    })
+    switching.current = transition
+    const finish = () => {
+      if (switching.current !== transition) return
+      switching.current = null
+      root.removeAttribute('data-replica-switch')
+    }
+    void transition.finished.then(finish, finish)
   }
 
   const brandHome = '/meetings'
