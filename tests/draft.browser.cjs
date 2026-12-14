@@ -20,6 +20,9 @@ async function run(browser) {
         overflow: zone.scrollWidth - zone.clientWidth,
       }
     })
+    const [preview, save] = await page.locator('.ri-form-footer button').evaluateAll(nodes =>
+      nodes.map(node => node.getBoundingClientRect().toJSON()))
+    if (save.top > preview.bottom) assert.ok(Math.abs(preview.width - save.width) <= 1, 'Uneven stacked buttons at ' + width)
     assert.ok(gap <= 1 && overflow <= 1, JSON.stringify({ width, gap, overflow }))
   }
   await page.setViewportSize({width:390,height:844})
