@@ -705,6 +705,7 @@ const shellGlobalStyles = css`
     }
     .rs-brand {
       font-size: 20px;
+      min-height: 44px;
       padding: 0 2px;
     }
     .rs-logo {
@@ -741,7 +742,7 @@ const shellGlobalStyles = css`
       white-space: nowrap;
       flex-shrink: 0;
       padding: 8px 13px;
-      min-height: 40px;
+      min-height: 44px;
       border-radius: 11px;
       font-size: 13px;
       gap: 7px;
@@ -1325,6 +1326,7 @@ function ShellContent() {
   }, [refreshRoles, services, session])
 
   function changeActor(next: string) {
+    if (next === actor || !canLeave()) return
     dispatch(setActor(next))
     try {
       sessionStorage.setItem(ROLE_KEY, next)
@@ -1456,7 +1458,7 @@ function ShellContent() {
     setSession('login')
   }, [setSession])
   const hostAuth = account ? {
-    auth: { user: account.user, role: account.role, permissions: account.permissions },
+    auth: { user: account.user, team: { id: account.team.id }, role: account.role, permissions: account.permissions },
     onUnauthorized,
   } : {}
 
@@ -1471,10 +1473,11 @@ function ShellContent() {
   }
 
   if (session !== 'legacy' && (!account || invite)) {
+    const guestStyles = <Global styles={css`body { margin: 0; }`} />
     if (session === 'login' && home) {
-      return <Landing onLogin={() => navigate('/login')} onRegister={() => navigate('/register')} />
+      return <>{guestStyles}<Landing onLogin={() => navigate('/login')} onRegister={() => navigate('/register')} /></>
     }
-    return <Access
+    return <>{guestStyles}<Access
       key={invite ?? currentUrl.pathname}
       session={session}
       invite={invite}
@@ -1489,7 +1492,7 @@ function ShellContent() {
         }
         setSession(next)
       }}
-    />
+    /></>
   }
 
   return (
@@ -1590,6 +1593,7 @@ function ShellContent() {
               {parsed.section === 'meetings' && writable && (
                 <AudioGuard.Provider value={audioActive}>
                   <MeetingImportScreen
+                    key={JSON.stringify([account?.team.id, account?.user.id, actor])}
                     draft={meetingDraft}
                     aiParse={flags.aiParse}
                     embedded

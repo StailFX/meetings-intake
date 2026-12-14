@@ -4,7 +4,7 @@ import { ActionPill, Button, Combobox, DatePicker, FileDropzone, ProgressBar, Se
 import { AudioImport, timecode } from './AudioImport'
 import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
-import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import type { SavedMeeting } from './meetingStorage'
 import { sharedMeetings, localMeetings, protocolLimit, protocolHref, type MeetingAccess, type MeetingSummary } from './meetingApi'
 import { parseText, readTranscriptFile, type ParsedTranscript } from './transcriptImport'
@@ -985,7 +985,9 @@ function MeetingForm({ initialSource, draft, onImported, onSaved, access, previo
 }) {
   const [title, setTitle] = useState(previous?.title ?? draft?.current?.title ?? '')
   const [meetingDate, setMeetingDate] = useState(() => previous?.meetingDate ?? draft?.current?.meetingDate ?? today())
-  const zones = useMemo(() => getTimeZoneOptions(new Date(meetingDate + 'T12:00:00Z')), [meetingDate])
+  const zones = useMemo(() => getTimeZoneOptions(new Date(meetingDate + 'T12:00:00Z')).map(option =>
+      option.value === 'Europe/Moscow' ? { ...option, label: option.label.replace('Europe/Moscow', 'Москва') } : option
+    ), [meetingDate])
   const [timeZone, setTimeZone] = useState(previous?.timeZone ?? draft?.current?.timeZone ?? 'Europe/Moscow')
   const [participants, setParticipants] = useState(previous?.participants.join(', ') ?? draft?.current?.participants ?? '')
   const [text, setText] = useState(() => {
@@ -1003,6 +1005,11 @@ function MeetingForm({ initialSource, draft, onImported, onSaved, access, previo
   const [errors, setErrors] = useState<Errors>({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const mounted = useRef(false)
+  useLayoutEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   const lock = useRef(false)
   const request = useRef<{ body: string; id: string }>()
 
@@ -1014,6 +1021,7 @@ function MeetingForm({ initialSource, draft, onImported, onSaved, access, previo
 
   async function prepare(save: boolean) {
     if (lock.current) return
+    const submittedDraft = draft?.current
     lock.current = true
     setBusy(true)
     setError('')
@@ -1038,8 +1046,8 @@ function MeetingForm({ initialSource, draft, onImported, onSaved, access, previo
       const body = JSON.stringify([input.title, meetingDate, input.timeZone, people, transcript.sourceKind, transcript.original])
       if (request.current?.body !== body) request.current = { body, id: crypto.randomUUID() }
       const meeting = await access.save(input, request.current.id, previous?.id, previous?.revision)
-      if (draft) draft.current = undefined
-      onSaved(meeting)
+      if (draft && draft.current === submittedDraft) draft.current = undefined
+      if (mounted.current) onSaved(meeting)
     } catch (issue) { setError(message(issue)) }
     finally { lock.current = false; setBusy(false) }
   }
