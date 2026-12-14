@@ -674,6 +674,7 @@ const importGlobalStyles = css`
       padding: 16px 12px 32px;
     }
     .replica-import .ri-workspace-grid { gap: 16px; }
+    .replica-import div:has(> input[type="file"]) > button { min-height: 44px; }
     .replica-import .ri-pagehead { margin-bottom: 20px; }
     .replica-import .ri-protocol-controls { display: grid; grid-template-columns: minmax(0, 1fr); }
     .replica-import .ri-card {

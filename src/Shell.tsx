@@ -700,6 +700,8 @@ const shellGlobalStyles = css`
   @media (max-width: 900px) {
     /* Keep a consistent viewport without reserving a second gutter for overlay scrollbars. */
     html:has(.rs-shell) {
+      /* Two sticky navigation rows (118px) plus space for the focus outline. */
+      scroll-padding-top: 130px;
       scrollbar-gutter: auto;
       overflow-y: scroll;
     }
@@ -723,6 +725,7 @@ const shellGlobalStyles = css`
       font-size: 12px;
       color: #d9e8dd;
     }
+    .rs-mobile-role-picker [role="combobox"] { min-height: 44px; }
     .rs-mobile-role-picker > div {
       width: min(42vw, 180px);
       color: var(--rs-ink);
