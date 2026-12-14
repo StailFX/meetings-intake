@@ -1,4 +1,4 @@
-import { Button, DatePicker, ProgressBar, TextArea, TextField } from '@replica/ui'
+import { Button, DatePicker, ProgressBar, SearchField, TextArea, TextField } from '@replica/ui'
 import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
@@ -932,8 +932,8 @@ function SourcePicker({
 
   return (
     <div className="ra-picker">
-      <TextField
-        label="Поиск по теме или встрече" type="search"
+      <SearchField
+        label="Поиск по теме или встрече"
         value={search}
         onValueChange={setSearch}
       />
