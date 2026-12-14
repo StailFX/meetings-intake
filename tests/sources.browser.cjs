@@ -124,9 +124,12 @@ async function main() {
       await page.setViewportSize({ width, height: 844 })
       const buttons = await page.locator('.rs-meeting-card .rs-row-actions button').evaluateAll(elements => elements.map(el => {
         const text = document.createRange()
-        text.selectNodeContents(el)
+        const label = el.querySelector(':scope > span')
+        if (!label || !label.textContent.trim() || label.textContent !== el.textContent) return false
+        text.selectNodeContents(label)
         const box = el.getBoundingClientRect()
         return text.getClientRects().length === 1 && box.width >= text.getBoundingClientRect().width &&
+          text.getBoundingClientRect().left >= box.left && text.getBoundingClientRect().right <= box.right &&
           box.left >= 0 && box.right <= innerWidth && box.height >= 44
       }))
       assert.deepEqual(buttons, [true, true, true, true], 'meeting actions at ' + width)

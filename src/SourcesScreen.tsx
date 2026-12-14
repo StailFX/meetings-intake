@@ -1,4 +1,4 @@
-import { ActionPill } from '@replica/ui'
+import { ActionPill, Button, ButtonBase } from '@replica/ui'
 import styled from '@emotion/styled'
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import type { ApiServices, SourceListItem, SourcePayload } from './apiClient'
@@ -253,49 +253,6 @@ const SourcesSkeletonBar = styled.div`
   }
 `
 
-const SourcesButton = styled.button<{ $alt?: boolean }>`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 9px 16px;
-  border-radius: ${({ theme }) => resolveTheme(theme).radii.md};
-  border: 1.5px solid
-    ${({ $alt, theme }) => ($alt ? '#cfd9d2' : resolveTheme(theme).pine)};
-  background: ${({ $alt, theme }) => ($alt ? '#ffffff' : resolveTheme(theme).pine)};
-  color: ${({ $alt, theme }) => ($alt ? resolveTheme(theme).pine : '#fff')};
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 630;
-  text-decoration: none;
-  cursor: pointer;
-  transition:
-    background 0.16s ease,
-    border-color 0.16s ease,
-    transform 0.16s ${({ theme }) => resolveTheme(theme).motion.ease},
-    box-shadow 0.16s ease;
-
-  &:hover:not(:disabled) {
-    background: ${({ $alt, theme }) => ($alt ? '#f1f6ec' : resolveTheme(theme).pineHover)};
-    border-color: ${({ $alt, theme }) => ($alt ? '#afc2b5' : resolveTheme(theme).pineHover)};
-    transform: translateY(-1px);
-    box-shadow: ${({ $alt }) =>
-      $alt
-        ? '0 4px 12px -6px rgba(16, 63, 54, 0.18)'
-        : '0 6px 16px -6px rgba(16, 63, 54, 0.42)'};
-  }
-
-  &:active:not(:disabled) {
-    transform: scale(0.985);
-  }
-
-  &:disabled {
-    opacity: 0.55;
-    cursor: wait;
-  }
-`
-
 function Chevron() {
   return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
@@ -400,18 +357,18 @@ export function SourcesScreen({
             </p>
           </div>
           {writable && (
-            <SourcesButton type="button" className="rs-btn" onClick={() => navigate('/protocols')}>
+            <Button type="button" onClick={() => navigate('/protocols')}>
               Новый разбор
-            </SourcesButton>
+            </Button>
           )}
         </header>
 
         {error && (
           <div className="rs-card rs-error" role="alert">
             <p>{error}</p>
-            <SourcesButton type="button" $alt className="rs-btn rs-btn-alt" onClick={() => void load()}>
+            <Button type="button" variant="secondary" onClick={() => void load()}>
               Повторить
-            </SourcesButton>
+            </Button>
           </div>
         )}
 
@@ -437,9 +394,9 @@ export function SourcesScreen({
             </p>
             {writable && (
               <div className="rs-row-actions">
-                <SourcesButton type="button" className="rs-btn" onClick={() => navigate('/protocols')}>
+                <Button type="button" onClick={() => navigate('/protocols')}>
                   Перейти к протоколу
-                </SourcesButton>
+                </Button>
               </div>
             )}
           </div>
@@ -463,22 +420,20 @@ export function SourcesScreen({
                   {pluralizeRu(meeting.segmentCount, 'реплика', 'реплики', 'реплик')} · Поручений: {meeting.publishedCount}/{meeting.actionCount} · Вопросов: {meeting.questionCount}
                 </p>
                 <div className="rs-row-actions">
-                  <SourcesButton
+                  <Button
                     type="button"
-                    className="rs-btn"
                     onClick={() => navigate(`${listPath}/${encodeURIComponent(meeting.id)}`)}
                   >
                     Открыть транскрипт
-                  </SourcesButton>
+                  </Button>
                   {(meeting.runId || writable) && (
-                    <SourcesButton
+                    <Button
                       type="button"
-                      $alt
-                      className="rs-btn rs-btn-alt"
+                      variant="secondary"
                       onClick={() => navigate(meeting.runId ? `/protocols/${encodeURIComponent(meeting.runId)}` : `/meetings/${encodeURIComponent(meeting.id)}`)}
                     >
                       {meeting.runId ? 'К протоколу →' : 'Открыть встречу →'}
-                    </SourcesButton>
+                    </Button>
                   )}
                 </div>
               </SourcesMeetingCard>
@@ -495,9 +450,9 @@ export function SourcesScreen({
         {returnTo && (
           <ActionPill {...link(returnTo.path)}>← Вернуться к {returnTo.label}</ActionPill>
         )}
-        <button type="button" className="rs-link-btn" onClick={() => navigate(listPath)}>
+        <ButtonBase type="button" className="rs-link-btn" onClick={() => navigate(listPath)}>
           {returnTo ? 'Все встречи' : '← Все встречи'}
-        </button>
+        </ButtonBase>
       </div>
 
       {(error || evidence.error) && (
@@ -505,12 +460,12 @@ export function SourcesScreen({
           <h2>Реплика недоступна</h2>
           <p>{error || evidence.error}</p>
           <div className="rs-row-actions">
-            <SourcesButton type="button" $alt className="rs-btn rs-btn-alt" onClick={() => navigate(listPath)}>
+            <Button type="button" variant="secondary" onClick={() => navigate(listPath)}>
               К списку встреч
-            </SourcesButton>
-            <SourcesButton type="button" className="rs-btn" onClick={() => void load()}>
+            </Button>
+            <Button type="button" onClick={() => void load()}>
               Повторить
-            </SourcesButton>
+            </Button>
           </div>
         </div>
       )}
@@ -643,16 +598,15 @@ export function SourcesScreen({
 
                 {(source.meeting.runId || writable) && (
                   <div className="rs-row-actions">
-                    <SourcesButton
+                    <Button
                       type="button"
-                      $alt
-                      className="rs-btn rs-btn-alt"
+                      variant="secondary"
                       onClick={() =>
                         navigate(source.meeting.runId ? `/protocols/${encodeURIComponent(source.meeting.runId)}` : `/meetings/${encodeURIComponent(source.meeting.id)}`)
                       }
                     >
                       {source.meeting.runId ? 'Открыть протокол →' : 'Открыть встречу →'}
-                    </SourcesButton>
+                    </Button>
                   </div>
                 )}
               </section>
