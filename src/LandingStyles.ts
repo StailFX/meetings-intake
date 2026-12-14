@@ -228,7 +228,7 @@ export const Page = styled.main`
     .rl-icon svg { width: 24px; height: 24px; }
     .rl-meta { grid-column: 1 / -1; }
     .rl-controls { gap: 10px; }
-    .rl-dots { gap: 0; }
+    .rl-dots { gap: 4px; }
     .rl-footer-actions { width: 100%; flex-direction: column; align-items: stretch; gap: 10px; }
     footer button { width: 100%; }
   }

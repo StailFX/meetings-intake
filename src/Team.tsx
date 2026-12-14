@@ -100,6 +100,7 @@ const Center = styled.main`
   > section > strong > svg { background: ${theme.lime}; border-radius: 10px; }
   @media (max-width: 600px) {
     padding: 20px 14px;
+    @media (max-height: 600px) { padding-top: 10px; }
     h1 { font-size: clamp(24px, 7vw, 30px); }
     && input { font-size: 16px; min-height: 48px; }
     && button { min-height: 44px; }
