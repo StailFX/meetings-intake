@@ -1,5 +1,5 @@
 import { Button } from '@replica/ui'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Page } from './LandingStyles'
 import estimate from './voice/estimate.mp3?inline'
 import poster from './voice/poster.mp3?inline'
@@ -57,15 +57,19 @@ function VoicePlayer({ moment }: { moment: typeof moments[number] }) {
   const [playing, setPlaying] = useState(false)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
-    const audio = ref.current!
-    return () => audio.pause()
-  }, [])
+    setPlaying(false)
+    setFailed(false)
+    wave.current?.style.removeProperty('--played')
+    const audio = ref.current
+    return () => audio?.pause()
+  }, [moment.audio])
   useEffect(() => {
     if (!playing) return
-    const audio = ref.current!
+    const audio = ref.current
+    if (!audio) return
     let frame: number
     function tick() {
-      if (audio.duration) wave.current?.style.setProperty('--played', String(audio.currentTime / audio.duration))
+      if (audio && audio.duration) wave.current?.style.setProperty('--played', String(audio.currentTime / audio.duration))
       frame = requestAnimationFrame(tick)
     }
     tick()
@@ -73,7 +77,8 @@ function VoicePlayer({ moment }: { moment: typeof moments[number] }) {
   }, [playing])
 
   async function toggle() {
-    const audio = ref.current!
+    const audio = ref.current
+    if (!audio) return
     if (!audio.paused) return audio.pause()
     setFailed(false)
     try {
@@ -84,7 +89,7 @@ function VoicePlayer({ moment }: { moment: typeof moments[number] }) {
   }
 
   return <div className="rl-player">
-    <audio ref={ref} src={moment.audio} preload="none" onPlaying={() => setPlaying(true)}
+    <audio key={moment.audio} ref={ref} src={moment.audio} preload="none" onPlaying={() => setPlaying(true)}
       onPause={() => setPlaying(false)} onEnded={() => wave.current?.style.removeProperty('--played')} />
     <Button type="button" className="rl-play" aria-label={playing ? 'Пауза' : 'Прослушать реплику'} onClick={toggle}>
       <svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true">
@@ -92,7 +97,7 @@ function VoicePlayer({ moment }: { moment: typeof moments[number] }) {
       </svg>
     </Button>
     {failed ? <span role="alert">Не удалось включить звук. Попробуйте ещё раз.</span> :
-      <div ref={wave} className="rl-wave" aria-hidden="true">
+      <div key={moment.name} ref={wave} className="rl-wave" aria-hidden="true">
         {moment.wave.map((size, i) => <i key={i} style={{
           '--position': i / moment.wave.length,
           height: size * 3 + '%',
@@ -103,12 +108,58 @@ function VoicePlayer({ moment }: { moment: typeof moments[number] }) {
 }
 
 function MeetingPreview() {
-  const [index, setIndex] = useState(0)
+  const [{ index, dir, step }, setSlide] = useState<{
+    index: number
+    dir: 'initial' | 'next' | 'prev'
+    step: number
+  }>({ index: 0, dir: 'initial', step: 0 })
+  const dotRefs = useRef<Array<HTMLButtonElement | null>>([])
   const moment = moments[index]
-  function move(delta: number) {
-    setIndex(current => (current + delta + moments.length) % moments.length)
+  function move(delta: 1 | -1) {
+    setSlide(current => ({
+      index: (current.index + delta + moments.length) % moments.length,
+      dir: delta > 0 ? 'next' : 'prev',
+      step: current.step + 1,
+    }))
   }
-  return <section className="rl-stage" aria-label="Как из реплики получается поручение">
+  function goTo(target: number) {
+    setSlide(current => {
+      if (target === current.index) return current
+      return {
+        index: target,
+        dir: target > current.index ? 'next' : 'prev',
+        step: current.step + 1,
+      }
+    })
+  }
+  function onStageKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    let nextIndex: number | null = null
+    let nextDir: 'next' | 'prev' | null = null
+    if (event.key === 'ArrowRight') {
+      nextIndex = (index + 1) % moments.length
+      nextDir = 'next'
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + moments.length) % moments.length
+      nextDir = 'prev'
+    } else if (event.key === 'Home') {
+      nextIndex = 0
+      nextDir = index === 0 ? null : 'prev'
+    } else if (event.key === 'End') {
+      nextIndex = moments.length - 1
+      nextDir = index === moments.length - 1 ? null : 'next'
+    }
+    if (nextIndex === null) return
+    event.preventDefault()
+    if (nextDir) {
+      setSlide(current => ({ index: nextIndex!, dir: nextDir!, step: current.step + 1 }))
+    }
+    const active = document.activeElement
+    if (active instanceof HTMLButtonElement && dotRefs.current.includes(active)) {
+      dotRefs.current[nextIndex]?.focus()
+    }
+  }
+  return <section className="rl-stage" data-dir={dir} aria-label="Как из реплики получается поручение" onKeyDown={onStageKeyDown}>
     <div className="rl-orbits" aria-hidden="true">
       {Array.from({ length: 19 }, (_, i) => <i key={i} style={{transform: 'rotate(' + i * 4 + 'deg)'}} />)}
     </div>
@@ -118,11 +169,11 @@ function MeetingPreview() {
           <strong>Планёрка о запуске</strong>
           <span className="rl-counter">{index+1} / {moments.length}</span>
         </div>
-        <VoicePlayer key={moment.name} moment={moment} />
-        <blockquote key={moment.quote}>«<em>{moment.name}</em>, {moment.quote}»</blockquote>
+        <VoicePlayer moment={moment} />
+        <blockquote key={step}>«<em>{moment.name}</em>, {moment.quote}»</blockquote>
       </div>
       <div aria-live="polite" aria-atomic="true" className="rl-result">
-        <div key={index} className="rl-task">
+        <div key={step} className="rl-task">
           <span className="rl-check" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="m4 10 4 4 8-8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </span>
@@ -138,8 +189,20 @@ function MeetingPreview() {
     </div>
     <div className="rl-controls">
       <Button type="button" variant="ghost" aria-label="Предыдущая реплика" onClick={() => move(-1)}><Arrow back /></Button>
-      <div className="rl-dots" aria-hidden="true">
-        {moments.map((item, i) => <i key={item.name} data-on={i === index} />)}
+      <div className="rl-dots" role="group" aria-label="Выбор примера">
+        {moments.map((item, i) => (
+          <button
+            key={item.name}
+            ref={node => { dotRefs.current[i] = node }}
+            type="button"
+            className="rl-dot"
+            aria-label={`Пример ${i + 1} из ${moments.length}`}
+            aria-current={i === index ? 'true' : undefined}
+            onClick={() => goTo(i)}
+          >
+            <span aria-hidden="true" />
+          </button>
+        ))}
       </div>
       <Button type="button" variant="ghost" aria-label="Следующая реплика" onClick={() => move(1)}><Arrow /></Button>
     </div>
@@ -176,7 +239,7 @@ export function Landing({ onLogin, onRegister }: { onLogin: () => void; onRegist
           <button type="button" onClick={() => jump('rl-how')}>Как это работает</button>
           <button type="button" onClick={() => jump('rl-questions')}>Вопросы</button>
         </nav>
-        <Button type="button" variant="secondary" onClick={onLogin} iconRight={<Arrow />}>Войти</Button>
+        <Button type="button" variant="secondary" className="rl-login" onClick={onLogin} iconRight={<Arrow />}>Войти</Button>
       </header>
       <div className="rl-hero">
         <div className="rl-copy">
@@ -198,7 +261,13 @@ export function Landing({ onLogin, onRegister }: { onLogin: () => void; onRegist
         </li>)}</ol>
       </section>
       <Questions />
-      <footer><Logo /><Button type="button" onClick={onRegister} iconRight={<Arrow />}>Создать команду</Button></footer>
+      <footer>
+        <Logo />
+        <div className="rl-footer-actions">
+          <Button type="button" variant="secondary" className="rl-login" onClick={onLogin} iconRight={<Arrow />}>Войти</Button>
+          <Button type="button" onClick={onRegister} iconRight={<Arrow />}>Создать команду</Button>
+        </div>
+      </footer>
     </div>
   </Page>
 }
