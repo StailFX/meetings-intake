@@ -1,4 +1,4 @@
-import { Button, Dialog } from '@replica/ui'
+import { ConfirmDialog } from '@replica/ui'
 import { createContext, useCallback, useContext, useRef, useState } from 'react'
 
 type Action = {
@@ -26,18 +26,15 @@ export function useConfirmAction() {
     setAction(undefined)
   }, [])
 
-  function confirm() {
+  function accept() {
     if (!action || pending.current !== action) return
     close()
     action.onConfirm()
   }
 
-  const dialog = action && <Dialog open role="alertdialog" onClose={close}
+  const dialog = action && <ConfirmDialog open onClose={close}
     title={action.title} description={action.description}
-    footer={<>
-      <Button type="button" data-autofocus variant="secondary" onClick={close}>Остаться</Button>
-      <Button type="button" variant="danger" onClick={confirm}>{action.label}</Button>
-    </>}
+    cancelLabel="Остаться" confirmLabel={action.label} onConfirm={accept}
   />
   return { request: parent ?? request, dialog, close }
 }
