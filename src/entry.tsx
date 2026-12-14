@@ -116,7 +116,8 @@ async function renderWorkspace(Component: ComponentType, element: HTMLElement, h
   const settings = host ? withHostedSettings(defaults, host) : defaults
   configureRelease(settings)
   const store = createWorkspaceStore({ flags: { ...featureFlags, ...settings.featureFlags } })
-  root = createRoot(element)
+  // Remote modules bundle their own React and can restart the useId counter.
+  root = createRoot(element, { identifierPrefix: 'replica-shell-' })
   root.render(
     <Provider store={store}>
       {Component === Screen ? <Screen /> : <IntakeEmotionProvider><Component /></IntakeEmotionProvider>}
