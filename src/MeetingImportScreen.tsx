@@ -441,6 +441,11 @@ const importGlobalStyles = css`
 
   .replica-import .ri-ready ~ .ri-segments { margin-top: 0; }
 
+  .replica-import .ri-form-col { container-type: inline-size; }
+  @container (max-width: 400px) {
+    .replica-import .ri-form-footer > button { width: 100%; }
+  }
+
   .replica-import .ri-form-footer {
     padding-top: 16px;
     border-top: 1px solid rgba(16, 63, 54, 0.08);
