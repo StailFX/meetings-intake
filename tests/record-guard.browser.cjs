@@ -8,7 +8,10 @@ async function main() {
     const page = await browser.newPage({ reducedMotion: 'reduce' })
     page.setDefaultTimeout(8000)
     const prompts = []
-    let uploads = 0, logouts = 0
+    let uploads = 0, logouts = 0, finishLogout
+    const base = process.env.F4_TEST_URL || 'http://localhost:18701'
+    const holdLogout = () => new Promise(resolve => { finishLogout = resolve })
+    let logoutResponse = holdLogout()
     page.on('dialog', async dialog => {
       prompts.push(dialog.type())
       await dialog.dismiss()
@@ -17,7 +20,10 @@ async function main() {
       contentType: 'text/javascript',
       body: `import { mountHosted } from '/src/entry.tsx'
         window.System = undefined
-        history.pushState(null, '', '#/meetings?source=audio')
+        if (location.search === '?fallback') {
+          Object.defineProperty(window, 'navigation', { value: undefined })
+          history.replaceState({ host: { id: 17 } }, '')
+        } else history.pushState(null, '', '#/meetings?source=audio')
         mountHosted(document.getElementById('app'))`,
     }))
     await page.route('**/api/**', route => {
@@ -26,7 +32,11 @@ async function main() {
       if (path === '/session') return reply({ mode: 'team' })
       if (path === '/auth/me') return reply({ mode: 'team', role: 'owner', permissions: ['read'],
         user: { id: '1', name: 'Ольга', email: 'owner@example.org' }, team: { id: 't', name: 'Лес' } })
-      if (path === '/auth/logout') { logouts++; return reply({}) }
+      if (path === '/auth/logout') {
+        assert.equal(route.request().method(), 'POST')
+        logouts++
+        return logoutResponse.then(status => reply({}, status))
+      }
       if (path === '/meetings') return reply({ meetings: [] })
       if (path === '/transcriptions') return ++uploads === 1 ? reply({}, 500)
         : reply({ jobId: 'mic', status: 'done', progress: 100, result: { segments } })
@@ -41,7 +51,7 @@ async function main() {
         }
       }
     })
-    await page.goto((process.env.F4_TEST_URL || 'http://localhost:18660') + '/les#/team')
+    await page.goto(base + '/les#/team')
     const click = name => page.getByRole('button', { name, exact: true }).first().click()
     const record = async () => {
       await click('Записать с микрофона')
@@ -154,12 +164,63 @@ async function main() {
     await respond('Выйти без сохранения')
     assert.ok(await page.getByRole('button', { name: /Ольга/ }).evaluate(node => node === document.activeElement))
     assert.equal(logouts, 0)
+    const pending = page.getByText('Выходим из аккаунта…', { exact: true })
+    const waitForLogout = () => page.waitForRequest(req => req.url().endsWith('/auth/logout'))
     await logout()
-    await respond('Выйти без сохранения', true)
+    await Promise.all([waitForLogout(), respond('Выйти без сохранения', true)])
+    await pending.waitFor()
+    assert.ok(await page.locator('.rs-shell').evaluate(node => node.inert))
+    await page.evaluate(() => { location.hash = '/team' })
+    await page.waitForURL(original)
+    assert.equal(await dialog.count(), 0)
+    assert.equal(logouts, 1)
+    finishLogout(200)
     await page.locator('input[name=email]').waitFor()
     assert.deepEqual(prompts, [])
     assert.equal(logouts, 1)
     assert.equal(await unloadBlocked(), false)
+    // Without Navigation API, rejecting Back must preserve the previous shell entry.
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.goto(base + '/les?fallback#/team')
+    await page.getByRole('link', { name: 'Загрузить аудио' }).click()
+    await record()
+    const audioUrl = page.url()
+    await page.evaluate(() => history.back())
+    await respond('Перейти без сохранения')
+    await page.waitForURL(audioUrl)
+    assert.equal(await page.evaluate(() => mic.state), 'recording')
+    await page.evaluate(() => history.back())
+    await respond('Перейти без сохранения', true)
+    await page.waitForURL(/#\/team$/)
+    assert.deepEqual(await page.evaluate(() => history.state.host), { id: 17 })
+    await page.evaluate(() => history.forward())
+    await page.waitForURL(audioUrl)
+    const start = page.getByRole('button', { name: 'Записать с микрофона' })
+    await start.waitFor()
+    logoutResponse = holdLogout()
+    await page.getByRole('button', { name: /Ольга/ }).click()
+    await Promise.all([waitForLogout(), page.getByRole('button', { name: 'Выйти', exact: true })
+      .evaluate(node => { node.click(); node.click() })])
+    await pending.waitFor()
+    // Try the same pointer positions while the request is in flight.
+    const shell = page.locator('.rs-shell')
+    assert.ok(await shell.evaluate(node => node.inert))
+    assert.equal(await start.count(), 0)
+    const blockedStart = shell.locator('button').filter({ hasText: 'Записать с микрофона' })
+    assert.ok(await blockedStart.evaluate(node => { node.focus(); return document.activeElement !== node }))
+    await blockedStart.click({ force: true })
+    await shell.locator('.rs-top-controls button').first().click({ force: true })
+    assert.equal(logouts, 2)
+    assert.equal(await page.evaluate(() => mic.state), 'inactive')
+    assert.equal(await shell.locator('.rs-top-controls button').first().getAttribute('aria-expanded'), 'false')
+    finishLogout(500)
+    await page.getByText('Не удалось выйти. Повторите попытку.').waitFor()
+    await start.waitFor()
+    assert.equal(await shell.evaluate(node => node.inert), false)
+    await record()
+    await cancel(true)
+    assert.equal(logouts, 2)
+    assert.deepEqual(prompts, [])
     console.log('Recording guard OK')
   } finally { await browser.close() }
 }

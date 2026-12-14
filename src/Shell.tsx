@@ -1,4 +1,4 @@
-import { ReplicaGlobalStyles, Select } from '@replica/ui'
+import { Button, ReplicaMark, ReplicaGlobalStyles, Select } from '@replica/ui'
 import { flushSync } from 'react-dom'
 import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
@@ -82,6 +82,7 @@ const shellGlobalStyles = css`
     -webkit-font-smoothing: antialiased;
   }
 
+  .rs-shell { --replica-sticky-height: 68px; }
   .rs-shell, .rs-shell * {
     box-sizing: border-box;
   }
@@ -127,35 +128,7 @@ const shellGlobalStyles = css`
     opacity: 0.96;
   }
 
-  .rs-logo {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    background: var(--rs-lime);
-    color: var(--rs-pine);
-    flex-shrink: 0;
-    box-shadow: 0 4px 12px -4px rgba(216, 246, 162, 0.45);
-  }
-
-  .rs-logo i {
-    display: block;
-    width: 3px;
-    border-radius: 4px;
-    background: currentColor;
-    transform-origin: center;
-    transition: transform 0.28s var(--rs-ease);
-  }
-  .rs-logo i:nth-child(odd) { height: 10px; }
-  .rs-logo i:nth-child(even) { height: 18px; }
-
-  .rs-brand:hover .rs-logo i:nth-child(1) { transform: scaleY(1.45); transition-delay: 0ms; }
-  .rs-brand:hover .rs-logo i:nth-child(2) { transform: scaleY(0.72); transition-delay: 35ms; }
-  .rs-brand:hover .rs-logo i:nth-child(3) { transform: scaleY(1.5); transition-delay: 70ms; }
-  .rs-brand:hover .rs-logo i:nth-child(4) { transform: scaleY(0.78); transition-delay: 105ms; }
+  .rs-logo { box-shadow: 0 4px 12px -4px rgba(216, 246, 162, 0.45); }
 
   .rs-space {
     color: rgba(196, 217, 208, 0.72);
@@ -377,57 +350,6 @@ const shellGlobalStyles = css`
   }
   .rs-eyebrow-light { color: #c7e9b4; }
   .rs-muted { color: var(--rs-muted); font-size: 13.5px; }
-
-  .rs-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    min-height: 40px;
-    padding: 9px 16px;
-    border-radius: 10px;
-    border: 1.5px solid var(--rs-pine);
-    background: var(--rs-pine);
-    color: #fff;
-    font: inherit;
-    font-size: 13.5px;
-    font-weight: 630;
-    text-decoration: none;
-    cursor: pointer;
-    transition:
-      background 0.16s ease,
-      border-color 0.16s ease,
-      transform 0.16s var(--rs-ease),
-      box-shadow 0.16s ease;
-  }
-
-  .rs-btn:hover:not(:disabled) {
-    background: var(--rs-pine-hover);
-    border-color: var(--rs-pine-hover);
-    transform: translateY(-1px);
-    box-shadow: 0 6px 16px -6px rgba(16, 63, 54, 0.42);
-  }
-
-  .rs-btn:active:not(:disabled) {
-    transform: scale(0.985);
-  }
-
-  .rs-btn:disabled {
-    opacity: 0.55;
-    cursor: wait;
-  }
-
-  .rs-btn-alt {
-    background: #ffffff;
-    color: var(--rs-pine);
-    border-color: #cfd9d2;
-  }
-
-  .rs-btn-alt:hover:not(:disabled) {
-    background: #f1f6ec;
-    border-color: #afc2b5;
-    box-shadow: 0 4px 12px -6px rgba(16, 63, 54, 0.18);
-  }
 
   .rs-link-btn {
     border: 0;
@@ -701,7 +623,8 @@ const shellGlobalStyles = css`
   @media (max-width: 900px) {
     /* Keep a consistent viewport without reserving a second gutter for overlay scrollbars. */
     html:has(.rs-shell) {
-      /* Two sticky navigation rows (118px) plus space for the focus outline. */
+      .rs-shell { --replica-sticky-height: 118px; }
+    /* Two sticky navigation rows (118px) plus space for the focus outline. */
       scroll-padding-top: 130px;
       scrollbar-gutter: auto;
       overflow-y: scroll;
@@ -787,25 +710,6 @@ const shellGlobalStyles = css`
     }
     .rs-mobile-role > span {
       display: none;
-    }
-  }
-
-  @media (max-width: 900px), (max-height: 740px) {
-    .rs-shell .rs-stage [role='dialog'][data-placement]:has([role='grid']) {
-      --calendar-header: 68px;
-      position: fixed;
-      inset: calc(50dvh + var(--calendar-header) / 2) auto auto 50%;
-      translate: -50% -50%;
-      width: min(328px, calc(100vw - 24px));
-      max-height: calc(100dvh - var(--calendar-header) - 24px);
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      box-shadow: 0 12px 36px rgba(13, 50, 43, 0.18), 0 0 0 100vmax rgba(13, 50, 43, 0.16);
-    }
-    @media (max-width: 900px) {
-      .rs-shell .rs-stage [role='dialog'][data-placement]:has([role='grid']) {
-        --calendar-header: 112px;
-      }
     }
   }
 
@@ -1023,39 +927,6 @@ const AudioLink = styled.a`
   }
 `
 
-const ActionButton = styled.button`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 9px 16px;
-  border-radius: ${({ theme }) => resolveTheme(theme).radii.md};
-  border: 1.5px solid ${({ theme }) => resolveTheme(theme).pine};
-  background: ${({ theme }) => resolveTheme(theme).pine};
-  color: #fff;
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 630;
-  cursor: pointer;
-  transition:
-    background 0.16s ease,
-    border-color 0.16s ease,
-    transform 0.16s ${({ theme }) => resolveTheme(theme).motion.ease},
-    box-shadow 0.16s ease;
-
-  &:hover:not(:disabled) {
-    background: ${({ theme }) => resolveTheme(theme).pineHover};
-    border-color: ${({ theme }) => resolveTheme(theme).pineHover};
-    transform: translateY(-1px);
-    box-shadow: 0 6px 16px -6px rgba(16, 63, 54, 0.42);
-  }
-
-  &:active:not(:disabled) {
-    transform: scale(0.985);
-  }
-`
-
 type SectionKey = 'team' | 'meetings' | 'protocol' | 'board' | 'followup' | 'agenda' | 'sources'
 
 type ParsedRoute =
@@ -1184,6 +1055,16 @@ function NavIcon({ path }: { path: string }) {
   )
 }
 
+function shellIndex(): number | undefined {
+  const index = window.history.state?.replicaShellIndex
+  return Number.isSafeInteger(index) ? index : undefined
+}
+
+function pushShellRoute(path: string) {
+  const index = shellIndex() ?? 0
+  window.history.pushState({ ...window.history.state, replicaShellIndex: index + 1 }, '', routeHref(path))
+}
+
 function shellRoute() {
   // readRoute defaults to /protocols even when Fire has no hash.
   if (brojsHost && !sandbox && !location.hash && /^\/(?:les|meetings-intake)\/?$/i.test(location.pathname)) return '/'
@@ -1251,6 +1132,11 @@ function ShellContent() {
     }
   }, [])
 
+  const logoutPending = useRef(false)
+  const [loggingOut, setLoggingOut] = useState(false)
+  const setShell = useCallback((node: HTMLDivElement | null) => {
+    if (node) node.inert = loggingOut
+  }, [loggingOut])
   const audioActive = useRef(false)
   const { request, dialog, close } = useConfirmAction()
   useLayoutEffect(() => close, [session, locationPath, close])
@@ -1266,11 +1152,12 @@ function ShellContent() {
   }, [request])
 
   const navigate = useCallback((nextPath: string) => {
+    if (logoutPending.current) return
     const url = sourceRouteWithReturn(nextPath)
     const path = url.pathname + url.search
     const proceed = () => {
       if (path !== shellRoute() || (hashMode && !audioActive.current)) {
-        window.history.pushState(null, '', routeHref(path))
+        pushShellRoute(path)
       }
       setLocationPath(path)
       window.scrollTo({ top: 0, behavior: 'auto' })
@@ -1285,18 +1172,23 @@ function ShellContent() {
     const { navigation } = window as Window & {
       navigation?: { currentEntry?: Entry; entries: () => Entry[] }
     }
-    let originalIndex = navigation?.currentEntry?.index
+    // Mark the initial entry too, so Back can return to it without replacing the host state.
+    if (shellIndex() === undefined) {
+      window.history.replaceState({ ...window.history.state, replicaShellIndex: 0 }, '')
+    }
+    const currentIndex = () => navigation?.currentEntry?.index ?? shellIndex()
+    let originalIndex = currentIndex()
     let handled = locationPath
     let approved: string | undefined
     const onPopState = () => {
       const next = shellRoute()
       const entry = navigation?.currentEntry
-      const index = entry?.index
+      const index = currentIndex()
       if (next === locationPath) originalIndex = index
       if (next === handled) return
       handled = next
       if (next === locationPath) return
-      if (next === approved || !needsConfirmation(next)) {
+      if (!logoutPending.current && (next === approved || !needsConfirmation(next))) {
         setLocationPath(next)
         return
       }
@@ -1305,17 +1197,18 @@ function ShellContent() {
       const delta = originalIndex !== undefined && index !== undefined ? index - originalIndex : 0
       if (delta) window.history.go(-delta)
       else {
-        window.history.replaceState(window.history.state, '', routeHref(locationPath))
+        window.history.replaceState({ ...window.history.state, replicaShellIndex: originalIndex }, '', routeHref(locationPath))
         handled = locationPath
       }
+      if (logoutPending.current) return
       confirmNavigation(() => {
         // A second hash edit can replace the forward entry while the dialog is open.
-        if (delta && navigation && entry && navigation.currentEntry?.index === originalIndex &&
-            navigation.entries()[entry.index]?.key === entry.key) {
+        const sameEntry = !navigation || (entry && navigation.entries()[entry.index]?.key === entry.key)
+        if (delta && currentIndex() === originalIndex && sameEntry) {
           approved = next
           window.history.go(delta)
         } else {
-          window.history.pushState(null, '', routeHref(next))
+          pushShellRoute(next)
           setLocationPath(next)
         }
       })
@@ -1498,6 +1391,7 @@ function ShellContent() {
   } : {}
 
   function logout() {
+    if (logoutPending.current) return
     if (!audioActive.current) return void endSession()
     // Opening the modal closes the profile menu. Restore focus to its persistent trigger.
     const trigger = document.activeElement?.closest('.rs-mobile-role, .rs-top-controls')
@@ -1512,11 +1406,17 @@ function ShellContent() {
   }
 
   async function endSession() {
+    if (logoutPending.current) return
+    logoutPending.current = true
+    setLoggingOut(true)
     try {
       await apiJson('/auth/logout', {})
       onUnauthorized()
     } catch {
       showToast('Не удалось выйти. Повторите попытку.')
+    } finally {
+      logoutPending.current = false
+      setLoggingOut(false)
     }
   }
 
@@ -1535,7 +1435,7 @@ function ShellContent() {
       navigateGuest={accessRoute ? navigate : undefined}
       onSuccess={next => {
         if (invite || accessRoute) {
-          window.history.replaceState(null, '', routeHref('/meetings'))
+          window.history.replaceState(window.history.state, '', routeHref('/meetings'))
           setLocationPath('/meetings')
         }
         setSession(next)
@@ -1544,7 +1444,8 @@ function ShellContent() {
   }
 
   return (
-    <ShellLayout className="rs-shell">
+    <>
+    <ShellLayout className="rs-shell" ref={setShell} aria-hidden={loggingOut || undefined}>
       <ReplicaGlobalStyles />
       {dialog}
       <Global styles={shellGlobalStyles} />
@@ -1556,12 +1457,7 @@ function ShellContent() {
               href={routeHref(brandHome)}
               onClick={(e) => onNavClick(e, brandHome)}
             >
-              <span className="rs-logo" aria-hidden="true">
-                <i />
-                <i />
-                <i />
-                <i />
-              </span>
+              <ReplicaMark className="rs-logo" size={34} inverted />
               Реплика
             </a>
             {account ? <div className="rs-mobile-role"><UserMenu mobile account={account} logout={logout} /></div> :
@@ -1661,8 +1557,8 @@ function ShellContent() {
                   <h1>Протокол встречи</h1>
                   <p className="rs-muted">Автоматический разбор протокола доступен в общем пространстве команды.</p>
                   <div className="rs-row-actions">
-                    <a className="rs-btn" href={SERVER_WORKSPACE + '/protocols'} target="_blank" rel="noreferrer">Перейти в общее пространство</a>
-                    <button type="button" className="rs-btn rs-btn-alt" onClick={() => navigate('/meetings')}>Импортировать встречу</button>
+                    <Button as="a" href={SERVER_WORKSPACE + '/protocols'} target="_blank" rel="noreferrer">Перейти в общее пространство</Button>
+                    <Button type="button" variant="secondary" onClick={() => navigate('/meetings')}>Импортировать встречу</Button>
                   </div>
                 </section>
               )}
@@ -1712,9 +1608,9 @@ function ShellContent() {
                   <h1>Раздел «Сводка» недоступен</h1>
                   <p className="rs-muted">Сводка отключена для этой команды.</p>
                   <div className="rs-row-actions">
-                    <ActionButton type="button" className="rs-btn" onClick={() => navigate('/meetings')}>
+                    <Button type="button" onClick={() => navigate('/meetings')}>
                       Перейти ко встречам
-                    </ActionButton>
+                    </Button>
                   </div>
                 </DisabledSectionCard>
               )}
@@ -1742,9 +1638,9 @@ function ShellContent() {
                   <h1>Раздел «Повестка» недоступен</h1>
                   <p className="rs-muted">{!writable ? 'Повестки доступны владельцу и ведущему команды.' : 'Повестки отключены для этой команды.'}</p>
                   <div className="rs-row-actions">
-                    <ActionButton type="button" className="rs-btn" onClick={() => navigate('/meetings')}>
+                    <Button type="button" onClick={() => navigate('/meetings')}>
                       Перейти ко встречам
-                    </ActionButton>
+                    </Button>
                   </div>
                 </DisabledSectionCard>
               )}
@@ -1785,6 +1681,8 @@ function ShellContent() {
         </ToastBanner>
       )}
     </ShellLayout>
+    {loggingOut && <ToastBanner role="status">Выходим из аккаунта…</ToastBanner>}
+    </>
   )
 }
 
