@@ -1,7 +1,7 @@
 import { keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
-import { Button, Dialog, PasswordField, Select, TextField } from '@replica/ui'
-import { useEffect, useState, type FormEvent } from 'react'
+import { Button, ButtonBase, ReplicaMark, ConfirmDialog, PasswordField, Select, TextField } from '@replica/ui'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { apiJson, expireTeamSession, getIdentity, signIn, subscribeUnauthorized, type Identity, type Role, type User } from './apiClient'
 import { routeHref, sandbox } from './releaseRuntime'
 import { replicaTheme as theme } from './theme'
@@ -97,15 +97,12 @@ const Center = styled.main`
   padding: clamp(32px, 12vh, 132px) 16px 32px;
   h1 { font-size: 30px; letter-spacing: -0.045em; line-height: 1.12; }
   strong { display: flex; gap: 12px; align-items: center; font-size: 22px; letter-spacing: -0.04em; }
-  > section > strong > svg { background: ${theme.lime}; border-radius: 10px; }
   @media (max-width: 600px) {
     padding: 20px 14px;
     @media (max-height: 600px) { padding-top: 10px; }
     h1 { font-size: clamp(24px, 7vw, 30px); }
     && input { font-size: 16px; min-height: 48px; }
     && button { min-height: 44px; }
-    && input[name="password"] { padding-right: 54px; }
-    && form button[type="button"] { width: 44px; padding: 0; }
   }
   @media (prefers-reduced-motion: no-preference) {
     > section { animation: ${reveal} 180ms ease-out; }
@@ -215,9 +212,7 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
   }
   return <Center><Panel>
     <strong>
-      <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
-        <path d="M9 15v6m6-11v16m6-11v6m6-11v16" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-      </svg>
+      <ReplicaMark size={36} />
       Реплика
     </strong>
     {session === 'error' ? <>
@@ -242,7 +237,7 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
           {error && <p role="alert">{error}</p>}
           <Button type="submit" loading={busy}>{invite ? title : register ? 'Создать команду' : 'Войти'}</Button>
         </form>
-        {!invite && <Button variant="ghost" disabled={busy} onClick={() => {
+        {!invite && <Button variant="secondary" disabled={busy} onClick={() => {
           if (navigateGuest) return navigateGuest(register ? '/login' : '/register')
           setError('')
           setFields({})
@@ -274,15 +269,16 @@ const Profile = styled.div`
 
 export function UserMenu({ account, logout, mobile }: { account: Identity; logout: () => void; mobile?: boolean }) {
   const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   return <Profile onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}
-    onKeyDown={e => { if (e.key === 'Escape') setOpen(false) }}>
-    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+    onKeyDown={e => { if (open && e.key === 'Escape') { setOpen(false); trigger.current?.focus() } }}>
+    <ButtonBase ref={trigger} type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
       {!mobile && <span className="rs-avatar" aria-hidden="true">{account.user.name.trim().slice(0, 1).toUpperCase()}</span>}
       <span>{account.user.name}{!mobile && ' · ' + labels[account.role]}</span>
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
         <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-    </button>
+    </ButtonBase>
     {open && <div>
       <strong>{account.user.name} · {labels[account.role]}</strong>
       {account.team.name}
@@ -376,15 +372,14 @@ export function Team({ account }: { account: Identity }) {
         </>}
       </article>)}
     </Panel>
-    {pendingRemoval && <Dialog open role="alertdialog" onClose={() => setPendingRemoval(null)}
+    {pendingRemoval && <ConfirmDialog open onClose={() => setPendingRemoval(null)}
       title={`Удалить участника «${pendingRemoval.name}» из команды?`}
-      footer={<>
-        <Button data-autofocus variant="secondary" onClick={() => setPendingRemoval(null)}>Отмена</Button>
-        <Button variant="danger" disabled={busy} onClick={() => {
-          setPendingRemoval(null)
-          update(pendingRemoval)
-        }}>Удалить</Button>
-      </>}
+      confirmLabel="Удалить"
+      disabled={busy}
+      onConfirm={() => {
+        setPendingRemoval(null)
+        update(pendingRemoval)
+      }}
     />}
   </TeamLayout>
 }
