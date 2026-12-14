@@ -46,6 +46,7 @@ const Panel = styled.section`
   @media (max-width: 680px) {
     padding: 16px;
     gap: 16px;
+    && input { font-size: 16px; }
     article { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding-top: 16px; }
     article > div:first-child, article > p { grid-column: 1 / -1; }
     article > button { padding-inline: 12px; }
@@ -96,7 +97,18 @@ const Center = styled.main`
   padding: clamp(32px, 12vh, 132px) 16px 32px;
   h1 { font-size: 30px; letter-spacing: -0.045em; line-height: 1.12; }
   strong { display: flex; gap: 12px; align-items: center; font-size: 22px; letter-spacing: -0.04em; }
-  svg { background: ${theme.lime}; border-radius: 10px; }
+  > section > strong > svg { background: ${theme.lime}; border-radius: 10px; }
+  @media (max-width: 600px) {
+    padding: 20px 14px;
+    h1 { font-size: clamp(24px, 7vw, 30px); }
+    && input { font-size: 16px; min-height: 48px; }
+    && button { min-height: 44px; }
+    && input[name="password"] { padding-right: 54px; }
+    && form button[type="button"] { width: 44px; padding: 0; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    > section { animation: ${reveal} 180ms ease-out; }
+  }
   > section {
     width: min(100%, 432px);
     min-width: 0;
@@ -247,7 +259,7 @@ const Profile = styled.div`
   min-width: 0;
   > button { color: inherit; background: transparent; border: 0; cursor: pointer; font: inherit;
     display: flex; align-items: center; gap: 8px;
-    max-width: min(44vw, 300px); min-height: 40px;
+    max-width: min(44vw, 300px); min-height: 44px;
     padding: 4px 8px; border-radius: 12px; transition: background-color 180ms ease; }
   > button:hover, > button[aria-expanded=true] { background: rgba(99, 144, 116, .14); }
   > button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
