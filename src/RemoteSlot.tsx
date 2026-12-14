@@ -1,3 +1,4 @@
+import { Button } from '@replica/ui'
 import styled from '@emotion/styled'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { resolveTheme, shimmerKeyframes, viewEnterKeyframes } from './theme'
@@ -74,39 +75,6 @@ const LoadingLabel = styled.p`
   margin: 0;
   font-size: 13px;
   color: ${({ theme }) => resolveTheme(theme).muted};
-`
-
-const RetryButton = styled.button`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 9px 16px;
-  border-radius: ${({ theme }) => resolveTheme(theme).radii.md};
-  border: 1.5px solid ${({ theme }) => resolveTheme(theme).pine};
-  background: ${({ theme }) => resolveTheme(theme).pine};
-  color: #fff;
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 630;
-  cursor: pointer;
-  transition:
-    background 0.16s ease,
-    border-color 0.16s ease,
-    transform 0.16s ${({ theme }) => resolveTheme(theme).motion.ease},
-    box-shadow 0.16s ease;
-
-  &:hover:not(:disabled) {
-    background: ${({ theme }) => resolveTheme(theme).pineHover};
-    border-color: ${({ theme }) => resolveTheme(theme).pineHover};
-    transform: translateY(-1px);
-    box-shadow: 0 6px 16px -6px rgba(16, 63, 54, 0.42);
-  }
-
-  &:active:not(:disabled) {
-    transform: scale(0.985);
-  }
 `
 
 export function RemoteSlot({
@@ -236,13 +204,12 @@ export function RemoteSlot({
         <ErrorCard role="alert" className="rs-card rs-error">
           <h2>Раздел «{title}» временно недоступен</h2>
           <p>{errorText}</p>
-          <RetryButton
+          <Button
             type="button"
-            className="rs-btn"
             onClick={() => setRetryToken((n) => n + 1)}
           >
             Повторить загрузку
-          </RetryButton>
+          </Button>
         </ErrorCard>
       )}
       <div ref={containerRef} hidden={status !== 'ready'} />
