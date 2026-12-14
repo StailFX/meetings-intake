@@ -70,6 +70,31 @@ async function run(browser) {
   await page.getByRole('option', {name:'Олег',exact:true}).click()
   assert.equal(await text.inputValue(), '')
   assert.equal(await title.inputValue(), '')
+  await title.fill('Отмена смены участника')
+  await text.fill('Черновик Олега')
+  const actor = page.getByRole('combobox', {name:'Участник (мобильный)'})
+  const switchActor = async () => {
+    await actor.click()
+    await page.getByRole('option', {name:'Анна',exact:true}).click()
+  }
+  await page.route('**/api/transcriptions', route => route.fulfill({ status: 500, json: {} }))
+  await page.getByRole('tab', {name:'Аудио'}).click()
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'draft.wav', mimeType: 'audio/wav', buffer: Buffer.from('mock'),
+  })
+  await page.getByText('draft.wav', {exact:true}).waitFor()
+  await switchActor()
+  const dialog = page.getByRole('alertdialog', {name:'Сменить участника?'})
+  await dialog.waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state:'hidden'})
+  assert.ok(await actor.evaluate(node => node === document.activeElement))
+  assert.ok(await page.getByText('draft.wav', {exact:true}).isVisible())
+  assert.equal(await page.getByLabel('Название').inputValue(), 'Отмена смены участника')
+  await switchActor()
+  await dialog.getByRole('button', {name:'Сменить участника'}).click()
+  assert.equal(await text.inputValue(), '')
+  assert.equal(await title.inputValue(), '')
   console.log('Draft, limits, delayed response and identity isolation passed')
 }
 ;(async()=>{const browser=await chromium.launch({channel:'chrome'})

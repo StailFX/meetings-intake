@@ -5,6 +5,7 @@ import styled from '@emotion/styled'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Provider, ReactReduxContext } from 'react-redux'
 import MeetingImportScreen, { type MeetingDraft } from './MeetingImportScreen'
+import { ConfirmationContext, useConfirmAction } from './ConfirmAction'
 import { AudioGuard } from './AudioImport'
 import AgendaScreen from './AgendaScreen'
 import { Access, Team, UserMenu, useSession } from './Team'
@@ -1251,52 +1252,73 @@ function ShellContent() {
   }, [])
 
   const audioActive = useRef(false)
-  const canLeave = useCallback((path?: string) => {
-    if (!audioActive.current || (path && /^\/meetings\/*(?:\?|$)/.test(path))) return true
-    return window.confirm('Запись не сохранена. Если продолжить, она будет потеряна. Выйти?')
-  }, [])
+  const { request, dialog, close } = useConfirmAction()
+  useLayoutEffect(() => close, [session, locationPath, close])
+  const needsConfirmation = useCallback((path: string) =>
+    audioActive.current && !/^\/meetings\/*(?:\?|$)/.test(path), [])
+  const confirmNavigation = useCallback((proceed: () => void) => {
+    request({
+      title: 'Перейти без сохранения?',
+      description: 'Несохранённая аудиозапись и правки будут потеряны.',
+      label: 'Перейти без сохранения',
+      onConfirm: proceed,
+    })
+  }, [request])
 
   const navigate = useCallback((nextPath: string) => {
     const url = sourceRouteWithReturn(nextPath)
-    if (!canLeave(url.pathname)) return
-    if (hashMode) {
-      if (!audioActive.current || url.pathname + url.search !== shellRoute()) {
-        window.history.pushState(null, '', routeHref(url.pathname + url.search))
+    const path = url.pathname + url.search
+    const proceed = () => {
+      if (path !== shellRoute() || (hashMode && !audioActive.current)) {
+        window.history.pushState(null, '', routeHref(path))
       }
-      setLocationPath(url.pathname + url.search)
+      setLocationPath(path)
       window.scrollTo({ top: 0, behavior: 'auto' })
-      return
     }
-    if (url.pathname + url.search !== window.location.pathname + window.location.search) {
-      window.history.pushState(null, '', url.pathname + url.search)
-    }
-    setLocationPath(url.pathname + url.search)
-    window.scrollTo({ top: 0, behavior: 'auto' })
-  }, [hashMode, canLeave])
+    if (needsConfirmation(url.pathname)) confirmNavigation(proceed)
+    else proceed()
+  }, [hashMode, needsConfirmation, confirmNavigation])
 
   useLayoutEffect(() => {
     // A traversal can emit both popstate and hashchange. Decide once per destination.
-    const { navigation } = window as Window & { navigation?: { currentEntry?: { index: number } } }
+    type Entry = { index: number; key: string }
+    const { navigation } = window as Window & {
+      navigation?: { currentEntry?: Entry; entries: () => Entry[] }
+    }
     let originalIndex = navigation?.currentEntry?.index
     let handled = locationPath
+    let approved: string | undefined
     const onPopState = () => {
       const next = shellRoute()
-      const index = navigation?.currentEntry?.index
+      const entry = navigation?.currentEntry
+      const index = entry?.index
       if (next === locationPath) originalIndex = index
       if (next === handled) return
       handled = next
       if (next === locationPath) return
-      if (canLeave(next)) {
+      if (next === approved || !needsConfirmation(next)) {
         setLocationPath(next)
         return
       }
-      // Preserve the rejected history entry so Back can be tried again.
-      if (originalIndex !== undefined && index !== undefined && originalIndex !== index) {
-        window.history.go(originalIndex - index)
-      } else {
+
+      // Restore the current entry while the user decides. Replay only the accepted traversal.
+      const delta = originalIndex !== undefined && index !== undefined ? index - originalIndex : 0
+      if (delta) window.history.go(-delta)
+      else {
         window.history.replaceState(window.history.state, '', routeHref(locationPath))
         handled = locationPath
       }
+      confirmNavigation(() => {
+        // A second hash edit can replace the forward entry while the dialog is open.
+        if (delta && navigation && entry && navigation.currentEntry?.index === originalIndex &&
+            navigation.entries()[entry.index]?.key === entry.key) {
+          approved = next
+          window.history.go(delta)
+        } else {
+          window.history.pushState(null, '', routeHref(next))
+          setLocationPath(next)
+        }
+      })
     }
     window.addEventListener('popstate', onPopState)
     window.addEventListener('hashchange', onPopState)
@@ -1304,7 +1326,7 @@ function ShellContent() {
       window.removeEventListener('popstate', onPopState)
       window.removeEventListener('hashchange', onPopState)
     }
-  }, [locationPath, canLeave])
+  }, [locationPath, needsConfirmation, confirmNavigation])
 
   const refreshRoles = useCallback(() => {
     void services
@@ -1329,7 +1351,17 @@ function ShellContent() {
   }, [refreshRoles, services, session])
 
   function changeActor(next: string) {
-    if (next === actor || !canLeave()) return
+    if (next === actor) return
+    if (!audioActive.current) return applyActor(next)
+    request({
+      title: 'Сменить участника?',
+      description: 'При смене участника несохранённая аудиозапись и правки будут потеряны.',
+      label: 'Сменить участника',
+      onConfirm: () => applyActor(next),
+    })
+  }
+
+  function applyActor(next: string) {
     dispatch(setActor(next))
     try {
       sessionStorage.setItem(ROLE_KEY, next)
@@ -1415,7 +1447,7 @@ function ShellContent() {
     switching.current?.skipTransition()
     switching.current = null
     const root = document.documentElement
-    if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    if (audioActive.current || !document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
         parseRoute(href.split('?')[0]).section === parsed.section) {
       root.removeAttribute('data-replica-switch')
       navigate(href)
@@ -1465,8 +1497,21 @@ function ShellContent() {
     onUnauthorized,
   } : {}
 
-  async function logout() {
-    if (!canLeave()) return
+  function logout() {
+    if (!audioActive.current) return void endSession()
+    // Opening the modal closes the profile menu. Restore focus to its persistent trigger.
+    const trigger = document.activeElement?.closest('.rs-mobile-role, .rs-top-controls')
+      ?.querySelector<HTMLElement>('button[aria-expanded="true"]')
+    trigger?.focus()
+    request({
+      title: 'Выйти из аккаунта?',
+      description: 'Несохранённая аудиозапись и правки будут потеряны.',
+      label: 'Выйти без сохранения',
+      onConfirm: endSession,
+    })
+  }
+
+  async function endSession() {
     try {
       await apiJson('/auth/logout', {})
       onUnauthorized()
@@ -1501,6 +1546,7 @@ function ShellContent() {
   return (
     <ShellLayout className="rs-shell">
       <ReplicaGlobalStyles />
+      {dialog}
       <Global styles={shellGlobalStyles} />
       <Sidebar className="rs-side" aria-label="Навигация Реплики">
         <SidebarInner className="rs-side-inner">
@@ -1594,18 +1640,20 @@ function ShellContent() {
             >
               {parsed.section === 'team' && account?.role === 'owner' && <Team account={account} />}
               {parsed.section === 'meetings' && writable && (
-                <AudioGuard.Provider value={audioActive}>
-                  <MeetingImportScreen
-                    key={JSON.stringify([account?.team.id, account?.user.id, actor])}
-                    draft={meetingDraft}
-                    aiParse={flags.aiParse}
-                    embedded
-                    shared={!sandbox}
-                    initialSource={!sandbox && currentUrl.searchParams.get('source') === 'audio' ? 'audio' : undefined}
-                    meetingId={parsed.meetingId}
-                    navigate={navigate}
-                  />
-                </AudioGuard.Provider>
+                <ConfirmationContext.Provider value={request}>
+                  <AudioGuard.Provider value={audioActive}>
+                    <MeetingImportScreen
+                      key={JSON.stringify([account?.team.id, account?.user.id, actor])}
+                      draft={meetingDraft}
+                      aiParse={flags.aiParse}
+                      embedded
+                      shared={!sandbox}
+                      initialSource={!sandbox && currentUrl.searchParams.get('source') === 'audio' ? 'audio' : undefined}
+                      meetingId={parsed.meetingId}
+                      navigate={navigate}
+                    />
+                  </AudioGuard.Provider>
+                </ConfirmationContext.Provider>
               )}
 
               {parsed.section === 'protocol' && sandbox && (
