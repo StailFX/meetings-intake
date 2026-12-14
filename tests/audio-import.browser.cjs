@@ -93,6 +93,7 @@ async function main() {
     assert.equal(await bar.getAttribute('aria-busy'), 'true')
     assert.equal((await bar.boundingBox()).height, 14)
     assert.equal(await page.getByRole('tab', { name: 'Текст' }).isDisabled(), true)
+    page.once('dialog', dialog => dialog.accept())
     await click('Отменить')
     await page.locator('input[type=file]').waitFor({ state: 'attached' })
     assert.ok(deleted)
@@ -147,8 +148,15 @@ async function main() {
     await click('Остановить')
     await page.getByText('В очереди').waitFor()
     assert.ok(recorded)
+    deleted = false
+    page.once('dialog', dialog => dialog.dismiss())
+    await click('Отменить')
+    assert.equal(deleted, false)
+    assert.ok(await page.getByText('В очереди').isVisible())
+    page.once('dialog', dialog => dialog.accept())
     await click('Отменить')
     await page.locator('input[type=file]').waitFor({ state: 'attached' })
+    assert.ok(deleted)
     console.log('Audio import OK')
   } finally {
     await browser.close()

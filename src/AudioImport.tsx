@@ -186,6 +186,10 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
   }
 
   async function cancel() {
+    const message = file
+      ? 'Отменить импорт? Несохранённая запись и правки будут потеряны.'
+      : 'Прервать запись и удалить записанное аудио?'
+    if (elapsed !== -1 && !window.confirm(message)) return
     const signal = begin()
     stop()
     setElapsed(undefined)

@@ -53,6 +53,23 @@ async function main() {
       assert.equal(audio.suggestedFilename(), 'meeting.webm')
       assert.ok(require('node:fs').statSync(await audio.path()).size > 0)
     }
+    const cancel = async confirmed => {
+      const count = prompts.length
+      accept = confirmed
+      await click('Отменить')
+      accept = false
+      assert.equal(prompts.length, count + 1)
+      assert.equal(prompts.pop(), 'confirm')
+    }
+    await record()
+    await cancel(false)
+    assert.equal(await page.evaluate(() => mic.state), 'recording')
+    assert.equal(await unloadBlocked(), true)
+    await cancel(true)
+    await page.getByRole('button', { name: 'Записать с микрофона' }).waitFor()
+    assert.ok(await page.evaluate(() => mic.stream.getTracks().every(track => track.readyState === 'ended')))
+    assert.equal(await unloadBlocked(), false)
+    assert.equal(uploads, 0)
     await record()
     assert.equal(await unloadBlocked(), true)
     const original = page.url()
@@ -74,6 +91,7 @@ async function main() {
     await page.evaluate(() => history.forward())
     await page.waitForURL(original)
     await record()
+    await cancel(false)
     await click('Остановить')
     await page.getByRole('alert').first().waitFor()
     await download()
@@ -87,8 +105,9 @@ async function main() {
     await page.evaluate(() => { location.hash = '/meetings?source=audio' })
     await record()
     await page.evaluate(() => mic.dispatchEvent(new Event('error')))
+    await cancel(false)
     await download()
-    await click('Отменить')
+    await cancel(true)
     assert.equal(await unloadBlocked(), false)
     await record()
     await page.evaluate(() => mic.dispatchEvent(new BlobEvent('dataavailable', { data: new Blob([new ArrayBuffer(100 * 1024 * 1024)]) })))
