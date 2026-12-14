@@ -1,3 +1,4 @@
+import { Button } from '@replica/ui'
 import styled from '@emotion/styled'
 import { Component, Fragment, type ErrorInfo, type ReactNode } from 'react'
 import { resolveTheme } from './theme'
@@ -42,13 +43,13 @@ export function ErrorState({
       <h2>{title}</h2>
       <p>{message}</p>
       <div className="rs-row-actions">
-        <button type="button" className="rs-btn" onClick={onRetry}>
+        <Button type="button" onClick={onRetry}>
           Повторить
-        </button>
+        </Button>
         {onHome && (
-          <button type="button" className="rs-btn rs-btn-alt" onClick={onHome}>
+          <Button type="button" variant="secondary" onClick={onHome}>
             К списку встреч
-          </button>
+          </Button>
         )}
       </div>
     </ErrorStateCard>

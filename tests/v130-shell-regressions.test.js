@@ -98,8 +98,8 @@ describe('ShellErrorBoundary', () => {
       const html = renderToStaticMarkup(React.createElement(IntakeEmotionProvider, null,
         React.createElement(ErrorState, { title: 'Раздел «Доска поручений» не открылся', message: 'x', onRetry: () => {}, onHome: () => {} })))
       expect(html).toContain('role="alert"')
-      expect(html).toContain('>Повторить</button>')
-      expect(html).toContain('>К списку встреч</button>')
+      const actions = [...html.matchAll(/<button type="button"[^>]*><span>([^<]+)<\/span><\/button>/g)]
+      expect(actions.map(match => match[1])).toEqual(['Повторить', 'К списку встреч'])
     })
   })
 
