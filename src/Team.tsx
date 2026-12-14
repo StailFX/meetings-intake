@@ -154,10 +154,12 @@ export function useSession(enabled: boolean, apiBaseUrl: string) {
   return { session, account, setSession, retry: () => setAttempt(n => n + 1) }
 }
 
-export function Access({ session, retry, invite, onSuccess, initialRegister = false, navigateGuest }: {
+export function Access({ session, retry, invite, onSuccess, initialRegister = false, guestEmail, navigateGuest }: {
   session: Session; retry: () => void; invite?: string; onSuccess: (account: Identity) => void
+  guestEmail?: { current: string }
   initialRegister?: boolean; navigateGuest?: (route: '/' | '/login' | '/register') => void
 }) {
+  const [fields, setFields] = useState<Record<string, string>>({})
   const [register, setRegister] = useState(initialRegister)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -168,10 +170,21 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
     const body: Record<string, string> = {}
     new FormData(event.currentTarget).forEach((value, key) => { body[key] = String(value) })
     body.email = body.email.trim()
-    if (!body.email || !body.password) return setError('Введите email и пароль.')
-    if (!emailPattern.test(body.email)) return setError('Проверьте адрес электронной почты.')
-    if (register && (!body.name.trim() || !body.teamName.trim())) return setError('Укажите имя и название команды.')
-    if (register && body.password.length < 10) return setError('В пароле должно быть не менее 10 символов.')
+    const issues: Record<string, string> = {}
+    if (register && !body.teamName.trim()) issues.teamName = 'Введите название команды.'
+    if (register && !body.name.trim()) issues.name = 'Введите имя.'
+    if (!body.email) issues.email = 'Введите email.'
+    else if (!emailPattern.test(body.email)) issues.email = 'Проверьте адрес электронной почты.'
+    if (!body.password) issues.password = 'Введите пароль.'
+    else if (register && body.password.length < 10) issues.password = 'В пароле должно быть не менее 10 символов.'
+    setFields(issues)
+    setError('')
+    const first = Object.keys(issues)[0]
+    if (first) {
+      if (!register && !body.email && !body.password) setError('Введите email и пароль.')
+      event.currentTarget.querySelector<HTMLInputElement>(`input[name="${first}"]`)?.focus()
+      return
+    }
     if (!body.name?.trim()) delete body.name
     setBusy(true)
     setError('')
@@ -200,11 +213,17 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
       </> : <>
         <h1>{title}</h1>
         {invite && <p>Если у вас уже есть аккаунт, введите свой email и пароль. Для нового аккаунта укажите также имя.</p>}
-        <form noValidate onSubmit={submit}>
-          {register && <TextField name="teamName" label="Название команды" required maxLength={150} autoComplete="organization" />}
-          {(register || invite) && <TextField name="name" label="Имя" required={register} maxLength={150} autoComplete="name" />}
-          <TextField name="email" label="Email" type="email" required maxLength={254} autoComplete="username" />
-          <PasswordField name="password" label="Пароль" required maxLength={256}
+        <form noValidate onSubmit={submit} onInput={event => {
+          const input = event.target
+          if (!(input instanceof HTMLInputElement)) return
+          if (input.name === 'email' && guestEmail) guestEmail.current = input.value
+          if (fields[input.name]) setFields(current => ({ ...current, [input.name]: '' }))
+          setError('')
+        }}>
+          {register && <TextField name="teamName" error={fields.teamName} label="Название команды" required maxLength={150} autoComplete="organization" />}
+          {(register || invite) && <TextField name="name" error={fields.name} label="Имя" required={register} maxLength={150} autoComplete="name" />}
+          <TextField name="email" error={fields.email} defaultValue={guestEmail?.current} label="Email" type="email" required maxLength={254} autoComplete="username" />
+          <PasswordField name="password" error={fields.password} label="Пароль" required maxLength={256}
             hint={register || invite ? 'Для нового аккаунта — не менее 10 символов' : undefined}
             autoComplete={register ? 'new-password' : 'current-password'} />
           {error && <p role="alert">{error}</p>}
@@ -213,6 +232,7 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
         {!invite && <Button variant="ghost" disabled={busy} onClick={() => {
           if (navigateGuest) return navigateGuest(register ? '/login' : '/register')
           setError('')
+          setFields({})
           setRegister(!register)
         }}>
           {register ? 'У меня есть аккаунт' : 'Регистрация команды'}
