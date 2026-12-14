@@ -3,6 +3,7 @@ import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { routeHref, type RouteLocation } from './releaseRuntime'
+import type { AgendaSuggestCommand, AgendaSuggestion } from './apiClient'
 import board from '../fixtures/team_board_sample.json'
 import {
   agendaText,
@@ -513,6 +514,22 @@ const agendaGlobalStyles = css`
     text-underline-offset: 3px;
   }
 
+  .replica-agenda .ra-reason {
+    margin-top: -4px;
+  }
+
+  .replica-agenda .ra-suggest-note {
+    margin: 12px 0 0;
+    font-size: 13.5px;
+    color: var(--ra-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .replica-agenda .ra-suggest-note[role="alert"] {
+    color: ${replicaTheme.red};
+    font-weight: 560;
+  }
+
   .replica-agenda .ra-topic-actions {
     grid-column: 2;
     display: flex;
@@ -729,6 +746,7 @@ export type AgendaHostServices = {
   listAgendas: () => Promise<Agenda[]>
   getAgenda: (id: string) => Promise<Agenda | undefined>
   saveAgenda: (draft: Agenda, expectedRevision: number) => Promise<Agenda>
+  suggestAgenda?: (command: AgendaSuggestCommand) => Promise<AgendaSuggestion>
   listMeetings: () => Promise<{ id: string; title: string }[]>
   listTasks: () => Promise<({ id: string; meetingId: string; title: string; assignee?: string | null; status: string } & MeetingItemSource)[]>
   listQuestions: () => Promise<({ id: string; meetingId: string; text: string; status: string } & MeetingItemSource)[]>
@@ -738,6 +756,7 @@ export type AgendaHostServices = {
 export type AgendaHostContext = {
   questionId?: string | null
   embedded?: boolean
+  aiParseEnabled?: boolean
   navigate?: (path: string) => void
   services?: AgendaHostServices
 }
@@ -967,10 +986,48 @@ function SourcePicker({
   )
 }
 
+function suggestFromLocalSources(command: AgendaSuggestCommand, available: AgendaSource[]): AgendaSuggestion {
+  const excluded = new Set((command.excludeRefs ?? []).map((ref) => sourceKey(ref)))
+  const candidates = available.filter((src) => !excluded.has(sourceKey(src.ref)))
+  const budget = Math.max(5, Math.min(480, Math.floor(command.budgetMinutes)))
+  const maxFit = Math.max(1, Math.floor(budget / 2))
+  const target = Math.min(candidates.length, maxFit, budget >= 15 ? Math.floor(budget / 5) : Math.floor(budget / 3))
+  const starters: readonly [string, string][] = [
+    ['Статус текущих задач', 'Синхронизация команды по текущим приоритетам.'],
+    ['Планы и риски на неделю', 'Выявление возможных блокеров и договорённости.'],
+    ['Открытые вопросы и следующие шаги', 'Фиксация решений и ответственных.'],
+  ]
+  const count = target > 0 ? target : Math.min(starters.length, maxFit, budget < 9 ? 2 : 3)
+  const base = Math.max(2, Math.floor(budget / count))
+  const rem = Math.max(0, budget - base * count)
+  const items = target > 0
+    ? candidates.slice(0, count).map((src, i) => ({
+        title: src.title,
+        lead: src.lead,
+        minutes: base + (i < rem ? 1 : 0),
+        ref: src.ref,
+        reason: src.ref.kind === 'question' ? 'Открытый вопрос команды.' : 'Открытое поручение команды.',
+      }))
+    : starters.slice(0, count).map(([title, reason], i) => ({
+        title,
+        lead: '',
+        minutes: base + (i < rem ? 1 : 0),
+        ref: null,
+        reason,
+      }))
+  return {
+    title: command.title?.trim() || `Повестка на ${formatDate(command.date)}`,
+    items,
+    mode: command.mode === 'live' ? 'fallback' : 'manual',
+    ...(command.mode === 'live' ? { fallbackReason: 'В локальном режиме черновик собран по типовой структуре встречи.' } : {}),
+  }
+}
+
 type TopicEditorProps = {
   item: AgendaItem
   index: number
   count: number
+  reason?: string
   sourceHref?: string
   meetingNames: Map<string, string>
   update: (patch: Partial<AgendaItem>) => void
@@ -978,7 +1035,7 @@ type TopicEditorProps = {
   remove: () => void
 }
 
-function TopicEditor({ item, index, count, meetingNames, sourceHref, update, move, remove }: TopicEditorProps) {
+function TopicEditor({ item, index, count, reason, meetingNames, sourceHref, update, move, remove }: TopicEditorProps) {
   const title = item.title.trim() || `Тема ${index + 1}`
   return (
     <AgendaTopicItem className="ra-topic">
@@ -996,6 +1053,11 @@ function TopicEditor({ item, index, count, meetingNames, sourceHref, update, mov
             Из встречи «{meetingNames.get(item.ref.meetingId) ?? item.ref.meetingId}» ·{' '}
             {item.ref.kind === 'question' ? 'вопрос' : 'поручение'}{' '}
             {sourceHref && <a href={routeHref(sourceHref)} target="_blank" rel="noreferrer">Открыть исходную реплику</a>}
+          </span>
+        )}
+        {reason && (
+          <span className="ra-source ra-reason">
+            {reason}
           </span>
         )}
         <TextField
@@ -1046,6 +1108,7 @@ function TopicEditor({ item, index, count, meetingNames, sourceHref, update, mov
 
 function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostContext }) {
   const services = host?.services
+  const aiParseEnabled = host?.aiParseEnabled ?? true
   const [agenda, setAgenda] = useState(initial)
   const [sourceLinks, setSourceLinks] = useState(new Map<string, string>())
   const [sourceError, setSourceError] = useState(false)
@@ -1060,6 +1123,10 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [suggesting, setSuggesting] = useState(false)
+  const [suggestNotice, setSuggestNotice] = useState('')
+  const [suggestError, setSuggestError] = useState('')
+  const [itemReasons, setItemReasons] = useState<Record<string, string>>({})
   const [picker, setPicker] = useState(false)
   const [preview, setPreview] = useState(false)
   const [copyStatus, setCopyStatus] = useState('')
@@ -1125,12 +1192,14 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
   function update(patch: Partial<Agenda>) {
     setStatus('')
     setCopyStatus('')
+    setSuggestError('')
     setAgenda((current) => ({ ...current, ...patch }))
   }
 
   function updateItems(change: (items: AgendaItem[]) => AgendaItem[]) {
     setStatus('')
     setCopyStatus('')
+    setSuggestError('')
     setAgenda((current) => ({ ...current, items: change(current.items) }))
   }
 
@@ -1150,6 +1219,95 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
     )
   }
 
+  async function suggestDraft() {
+    if (busy || suggesting || needsQuestion || !isPositiveMinutes(agenda.budgetMinutes)) return
+    const currentBudget = Number(agenda.budgetMinutes)
+    const hasItems = agenda.items.length > 0
+    const remaining = hasItems ? currentBudget - total : currentBudget
+    setSuggestNotice('')
+    setSuggestError('')
+    setStatus('')
+    setCopyStatus('')
+    if (remaining < 5) {
+      setSuggestNotice(
+        hasItems
+          ? 'Для новых тем осталось меньше 5 минут — увеличьте бюджет или удалите лишние темы.'
+          : 'Для подбора черновика укажите бюджет не меньше 5 минут.',
+      )
+      return
+    }
+    const excludeRefs = agenda.items.flatMap((item) =>
+      item.ref ? [{ kind: item.ref.kind, id: item.ref.id, meetingId: item.ref.meetingId }] : [],
+    )
+    const command: AgendaSuggestCommand = {
+      budgetMinutes: Math.min(remaining, 480),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(agenda.date) ? agenda.date : dateToday(),
+      title: agenda.title.trim().slice(0, 300),
+      mode: aiParseEnabled ? 'live' : 'manual',
+      excludeRefs,
+    }
+    setSuggesting(true)
+    try {
+      const suggestion = services?.suggestAgenda
+        ? await services.suggestAgenda(command)
+        : suggestFromLocalSources(command, sources ?? defaultSources)
+      const seen = new Set(agenda.items.flatMap((item) => (item.ref ? [sourceKey(item.ref)] : [])))
+      const prepared: { item: AgendaItem; reason: string }[] = []
+      for (const suggested of suggestion.items) {
+        if (suggested.ref) {
+          const key = sourceKey(suggested.ref)
+          if (seen.has(key)) continue
+          seen.add(key)
+        }
+        prepared.push({
+          item: {
+            id: crypto.randomUUID(),
+            title: suggested.title,
+            lead: suggested.lead ?? '',
+            minutes: String(suggested.minutes),
+            ref: suggested.ref ?? null,
+          },
+          reason: suggested.reason || '',
+        })
+      }
+      const addedItems = prepared.map((entry) => entry.item)
+      const nextReasons = Object.fromEntries(
+        prepared.filter((entry) => entry.reason).map((entry) => [entry.item.id, entry.reason]),
+      )
+      setAgenda((current) => {
+        const currentRefs = new Set(current.items.flatMap((item) => (item.ref ? [sourceKey(item.ref)] : [])))
+        const uniqueAdded = addedItems.filter((item) => !item.ref || !currentRefs.has(sourceKey(item.ref)))
+        return {
+          ...current,
+          title: current.title.trim() ? current.title : suggestion.title,
+          items: uniqueAdded.length ? [...current.items, ...uniqueAdded] : current.items,
+        }
+      })
+      if (Object.keys(nextReasons).length) {
+        setItemReasons((prev) => ({ ...prev, ...nextReasons }))
+      }
+      if (!addedItems.length) {
+        setSuggestNotice('Подходящих новых тем для добавления не осталось.')
+      } else if (suggestion.mode === 'fallback') {
+        setSuggestNotice(
+          suggestion.fallbackReason || 'Авторазбор временно недоступен — черновик повестки собран по приоритетам команды.',
+        )
+      } else if (suggestion.mode === 'manual') {
+        setSuggestNotice(
+          aiParseEnabled
+            ? 'Черновик повестки собран по приоритетам команды — проверьте и сохраните.'
+            : 'Черновик собран по приоритету задач и вопросов (авторазбор отключён).',
+        )
+      } else {
+        setSuggestNotice('Черновик повестки предложен по открытым задачам и вопросам — проверьте и сохраните.')
+      }
+    } catch (err) {
+      setSuggestError(err instanceof Error && err.message ? err.message : 'Не удалось собрать черновик повестки.')
+    } finally {
+      setSuggesting(false)
+    }
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy || needsQuestion || conflict) return
@@ -1163,6 +1321,9 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
         ? await services.saveAgenda(agenda, agenda.revision)
         : await saveLocalAgenda(agenda, agenda.revision)
       setAgenda(saved)
+      setItemReasons({})
+      setSuggestNotice('')
+      setSuggestError('')
       if (initial.revision === 0) history.replaceState(null, '', agendaLocation(saved.id))
       setConflict(false)
       setStatus('Повестка сохранена.')
@@ -1182,6 +1343,9 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
         : await getLocalAgenda(agenda.teamId, agenda.id)
       if (!saved) throw new Error('Missing agenda')
       setAgenda(saved)
+      setItemReasons({})
+      setSuggestNotice('')
+      setSuggestError('')
       setConflict(false)
       setError('')
       setCopyStatus('')
@@ -1274,6 +1438,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
                   item={item}
                   index={index}
                   count={agenda.items.length}
+                  reason={itemReasons[item.id]}
                   meetingNames={meetingNames}
                   sourceHref={item.ref ? sourceLinks.get(sourceKey(item.ref)) : undefined}
                   update={(patch) =>
@@ -1282,7 +1447,15 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
                     )
                   }
                   move={(delta) => updateItems((items) => moveTopic(items, item.id, delta))}
-                  remove={() => updateItems((items) => items.filter((topic) => topic.id !== item.id))}
+                  remove={() => {
+                    updateItems((items) => items.filter((topic) => topic.id !== item.id))
+                    setItemReasons((prev) => {
+                      if (!Object.hasOwn(prev, item.id)) return prev
+                      const next = { ...prev }
+                      delete next[item.id]
+                      return next
+                    })
+                  }}
                 />
               ))}
             </ol>
@@ -1299,7 +1472,19 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
               >
                 {picker ? 'Скрыть прошлые встречи' : 'Выбрать из прошлых встреч'}
               </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                className="ra-alt"
+                loading={suggesting}
+                disabled={busy || suggesting || needsQuestion || !isPositiveMinutes(agenda.budgetMinutes)}
+                onClick={() => void suggestDraft()}
+              >
+                Собрать черновик повестки
+              </Button>
             </div>
+            {suggestNotice && <p className="ra-suggest-note" role="status">{suggestNotice}</p>}
+            {suggestError && <p className="ra-suggest-note" role="alert">{suggestError}</p>}
             {(picker || needsQuestion) && sourceError && <p role="alert">Не удалось загрузить вопросы и поручения.{' '}
               <Button type="button" variant="secondary" className="ra-alt" onClick={() => setSourceAttempt((attempt) => attempt + 1)}>Повторить</Button>
             </p>}

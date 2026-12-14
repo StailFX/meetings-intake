@@ -6,7 +6,7 @@ import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import type { SavedMeeting } from './meetingStorage'
-import { sharedMeetings, localMeetings, protocolLimit, protocolHref, type MeetingAccess, type MeetingSummary } from './meetingApi'
+import { sharedMeetings, localMeetings, protocolLimit, protocolHref, type MeetingAccess, type MeetingSummary, type RunProgressEvent } from './meetingApi'
 import { parseText, readTranscriptFile, type ParsedTranscript } from './transcriptImport'
 import { sandbox, SERVER_WORKSPACE, routeHref } from './releaseRuntime'
 import { replicaTheme, resolveTheme, shimmerKeyframes, viewEnterKeyframes } from './theme'
@@ -462,6 +462,11 @@ const importGlobalStyles = css`
     flex: 1 1 210px;
   }
 
+  .replica-import .ri-progress {
+    margin-top: 12px;
+    min-width: 0;
+  }
+
   .replica-import .ri-list {
     list-style: none;
     margin: 0;
@@ -876,6 +881,51 @@ function SegmentPreview({ transcript, meetingId, navigate }: { transcript: Parse
   </>
 }
 
+type RunProgressState = {
+  event: RunProgressEvent
+  completed: number
+}
+
+function runProgressLabel(event?: RunProgressEvent): string {
+  if (!event) return 'Подготавливаем протокол…'
+  switch (event.stage) {
+    case 'plan':
+      return event.chunks > 1 ? `Подготовлено фрагментов: ${event.chunks}…` : 'Подготавливаем расшифровку…'
+    case 'chunk_start':
+      return event.total === 1
+        ? 'Ищем поручения, решения и вопросы…'
+        : `Разбираем фрагмент ${event.chunk} из ${event.total}…`
+    case 'chunk_repair':
+      return event.total === 1
+        ? 'Уточняем привязку цитат…'
+        : `Уточняем привязку цитат (фрагмент ${event.chunk} из ${event.total})…`
+    case 'chunk_done':
+      return event.total === 1
+        ? 'Фрагмент обработан…'
+        : `Готово фрагментов: ${event.completed} из ${event.total}…`
+    case 'finalize':
+      return 'Сверяем поручения с доской команды…'
+    case 'manual':
+      return 'Подготавливаем черновик протокола…'
+  }
+}
+
+function runProgressPercent(progress: RunProgressState | null): number | undefined {
+  if (!progress) return undefined
+  const { event, completed } = progress
+  switch (event.stage) {
+    case 'plan':
+      return 15
+    case 'chunk_start':
+    case 'chunk_repair':
+    case 'chunk_done':
+      return event.total > 0 ? Math.round(20 + (65 * Math.min(completed, event.total)) / event.total) : 20
+    case 'finalize':
+    case 'manual':
+      return 90
+  }
+}
+
 function SavedMeetingView({ meeting: initial, access, navigate, aiParse }: { aiParse: boolean; meeting: SavedMeeting; access: MeetingAccess; navigate?: (path: string) => void }) {
   const [editing, setEditing] = useState(false)
   const rosterRequest = useRef<{ input: string; id: string }>()
@@ -886,6 +936,7 @@ function SavedMeetingView({ meeting: initial, access, navigate, aiParse }: { aiP
   const [protocol, setProtocol] = useState<string>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState<RunProgressState | null>(null)
   async function send() {
     if (limit) return
     if (sandbox) { setError('Автоматический разбор доступен в общем пространстве команды.'); return }
@@ -893,9 +944,34 @@ function SavedMeetingView({ meeting: initial, access, navigate, aiParse }: { aiP
     setBusy(true)
     setError('')
     setProtocol(undefined)
-    try { setProtocol(await protocolHref(meeting, mode, access === sharedMeetings, import.meta.env.VITE_PROTOCOL_URL)) }
-    catch (error) { setError(message(error)) }
-    finally { setBusy(false) }
+    setProgress(null)
+    const onProgress = mode === 'live'
+      ? (event: RunProgressEvent) => {
+          setProgress((prev) => ({
+            event,
+            completed: event.stage === 'chunk_done'
+              ? Math.max(prev?.completed ?? 0, event.completed)
+              : (prev?.completed ?? 0),
+          }))
+        }
+      : undefined
+    try {
+      setProtocol(
+        await protocolHref(
+          meeting,
+          mode,
+          access === sharedMeetings,
+          import.meta.env.VITE_PROTOCOL_URL,
+          undefined,
+          onProgress,
+        ),
+      )
+    } catch (error) {
+      setError(message(error))
+    } finally {
+      setBusy(false)
+      setProgress(null)
+    }
   }
   async function saveParticipants(event: FormEvent) {
     event.preventDefault()
@@ -905,6 +981,7 @@ function SavedMeetingView({ meeting: initial, access, navigate, aiParse }: { aiP
     setBusy(true)
     setError('')
     setProtocol(undefined)
+    setProgress(null)
     try {
       const { title, meetingDate, timeZone, transcript: previous, id } = meeting
       const transcript = previous.sourceKind === 'glossa-json' || previous.sourceKind === 'asr-json' ? previous : {
@@ -942,7 +1019,7 @@ function SavedMeetingView({ meeting: initial, access, navigate, aiParse }: { aiP
         <Select<'live' | 'manual'>
           label="Способ разбора" disabled={busy} value={mode}
           options={[...(aiParse ? [{ value: 'live' as const, label: 'Авторазбор' }] : []), { value: 'manual', label: 'По репликам' }]}
-          onChange={(value) => { setMode(value); setProtocol(undefined); setError('') }}
+          onChange={(value) => { setMode(value); setProtocol(undefined); setError(''); setProgress(null) }}
         />
         <Button type="button" className="ri-primary" disabled={busy || Boolean(limit)} onClick={send}>Подготовить черновик протокола</Button>
         <p className="ri-muted ri-mode-note">{mode === 'live'
@@ -953,7 +1030,17 @@ function SavedMeetingView({ meeting: initial, access, navigate, aiParse }: { aiP
         <TextField label="Участники для протокола" required disabled={busy} value={participantInput} onChange={(event) => setParticipantInput(event.currentTarget.value)} />
         <div className="ri-actions"><Button type="submit" disabled={busy}>Сохранить участников</Button></div>
       </form>}
-      {busy && <p role="status">Подготавливаем протокол…</p>}
+      {busy && mode === 'live' && (
+        <div role="status" className="ri-progress">
+          <ProgressBar
+            height={14}
+            tone="pine"
+            label={runProgressLabel(progress?.event)}
+            value={runProgressPercent(progress)}
+          />
+        </div>
+      )}
+      {busy && mode !== 'live' && <p role="status">Подготавливаем протокол…</p>}
       {error && <p role="alert">{error}</p>}
       {protocol && (
         <p className="ri-protocol-link">

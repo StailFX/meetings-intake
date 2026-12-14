@@ -210,3 +210,122 @@ test('protocol limits count characters, line breaks and segments before starting
   exact[19].rawText += 'я'
   expect(api.protocolLimit(exact)).toContain('60001')
 })
+
+function sseResponse(chunks, headers = { 'Content-Type': 'text/event-stream; charset=utf-8' }, status = 200) {
+  const encoder = new TextEncoder()
+  let idx = 0
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: new Headers(headers),
+    body: {
+      getReader() {
+        return {
+          async read() {
+            if (idx >= chunks.length) return { done: true, value: undefined }
+            return { done: false, value: encoder.encode(chunks[idx++]) }
+          },
+          releaseLock() {},
+          async cancel() {},
+        }
+      },
+      async cancel() {},
+    },
+    async json() { return null },
+    async text() { return chunks.join('') },
+  }
+}
+
+test('createApiServices.suggestAgenda posts to /agendas/suggest and returns suggestion', async () => {
+  const client = loadApiClient().createApiServices(() => 'Анна')
+  const expected = {
+    title: 'Еженедельная планёрка',
+    items: [{ title: 'Смета', lead: 'Анна', minutes: 10, ref: { kind: 'task', id: 't1', meetingId: 'm1' }, reason: 'Просрочено' }],
+    mode: 'live',
+    agentMeta: { attempts: 1, repairs: 0, durationMs: 120 },
+  }
+  global.fetch.mockResolvedValueOnce(Response.json(expected))
+  const result = await client.suggestAgenda({
+    budgetMinutes: 30,
+    date: '2026-12-15',
+    title: '',
+    mode: 'live',
+    excludeRefs: [{ kind: 'question', id: 'q1', meetingId: 'm1' }],
+  })
+  expect(result).toEqual(expected)
+  expect(global.fetch.mock.calls[1][0]).toBe('/api/agendas/suggest')
+  expect(JSON.parse(global.fetch.mock.calls[1][1].body)).toEqual({
+    budgetMinutes: 30,
+    date: '2026-12-15',
+    title: '',
+    mode: 'live',
+    excludeRefs: [{ kind: 'question', id: 'q1', meetingId: 'm1' }],
+  })
+})
+
+test('protocolHref streams /runs/stream SSE progress frames (split chunks and : ping) and resolves on complete', async () => {
+  const events = []
+  global.fetch.mockResolvedValueOnce(sseResponse([
+    ': ping\n\nevent: progress\ndata: {"stage":"plan",',
+    '"chunks":2}\n\nevent: progress\ndata: {"stage":"chunk_start","chunk":1,"total":2}\n\n',
+    ': ping\r\n\r\nevent: progress\r\ndata: {"stage":"chunk_repair","chunk":1,"total":2}\r\n\r\n',
+    'event: progress\ndata: {"stage":"chunk_done","chunk":1,"total":2,"completed":1}\n\n',
+    'event: progress\ndata: {"stage":"finalize","chunks":2}\n\n',
+    'event: complete\ndata: {"runId":"stream-run"}\n\n',
+  ]))
+  const href = await api.protocolHref(row, 'live', true, undefined, undefined, (ev) => events.push(ev))
+  expect(href).toBe('/protocols/stream-run')
+  expect(global.fetch.mock.calls[1][0]).toBe('/api/runs/stream')
+  expect(events).toEqual([
+    { stage: 'plan', chunks: 2 },
+    { stage: 'chunk_start', chunk: 1, total: 2 },
+    { stage: 'chunk_repair', chunk: 1, total: 2 },
+    { stage: 'chunk_done', chunk: 1, total: 2, completed: 1 },
+    { stage: 'finalize', chunks: 2 },
+  ])
+})
+
+test('protocolHref rejects on SSE error frame without falling back to /runs', async () => {
+  global.fetch.mockResolvedValueOnce(sseResponse([
+    'event: progress\ndata: {"stage":"plan","chunks":1}\n\n',
+    'event: error\ndata: {"status":503,"code":"provider_unavailable","detail":"Авторазбор временно недоступен."}\n\n',
+  ]))
+  await expect(api.protocolHref(row, 'live', true, undefined, undefined, () => {})).rejects.toMatchObject({
+    message: 'Авторазбор временно недоступен.',
+    status: 503,
+  })
+  expect(global.fetch).toHaveBeenCalledTimes(2)
+})
+
+test.each([
+  ['HTTP 404', () => Response.json({ detail: 'Not found' }, { status: 404 })],
+  ['HTTP 405', () => Response.json({ detail: 'Method not allowed' }, { status: 405 })],
+  ['non-SSE content-type', () => Response.json({ runId: 'ignored' }, { status: 200 })],
+  ['missing body reader', () => ({ ok: true, status: 200, headers: new Headers({ 'Content-Type': 'text/event-stream' }), body: null })],
+])('protocolHref falls back to /runs when /runs/stream returns %s', async (_label, makeStreamRes) => {
+  global.fetch
+    .mockResolvedValueOnce(makeStreamRes())
+    .mockResolvedValueOnce(Response.json({ runId: 'fallback-run' }))
+  const href = await api.protocolHref(row, 'live', true, undefined, undefined, () => {})
+  expect(href).toBe('/protocols/fallback-run')
+  expect(global.fetch.mock.calls.map(([u]) => u)).toEqual(['/api/session', '/api/runs/stream', '/api/runs'])
+})
+
+test('protocolHref in manual mode skips /runs/stream even when onProgress is passed', async () => {
+  global.fetch.mockResolvedValueOnce(Response.json({ runId: 'manual-run' }))
+  const onProgress = jest.fn()
+  const href = await api.protocolHref(row, 'manual', true, undefined, undefined, onProgress)
+  expect(href).toBe('/protocols/manual-run')
+  expect(global.fetch.mock.calls.map(([u]) => u)).toEqual(['/api/session', '/api/runs'])
+  expect(onProgress).not.toHaveBeenCalled()
+})
+
+test('protocolHref rejects if SSE stream closes without complete event and handles 401 session retry', async () => {
+  global.fetch
+    .mockResolvedValueOnce(Response.json({ detail: 'Expired' }, { status: 401 }))
+    .mockResolvedValueOnce(Response.json({ ok: true }))
+    .mockResolvedValueOnce(sseResponse([': ping\n\n']))
+
+  await expect(api.protocolHref(row, 'live', true, undefined, undefined, () => {})).rejects.toThrow('прервался')
+  expect(global.fetch.mock.calls.map(([u]) => u)).toEqual(['/api/session', '/api/runs/stream', '/api/session', '/api/runs/stream'])
+})
