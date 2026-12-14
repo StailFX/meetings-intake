@@ -415,11 +415,9 @@ const importGlobalStyles = css`
     min-width: 0;
   }
 
-  .replica-import .ri-ready span[title] {
+  .replica-import .ri-ready .ri-ready-name {
     display: block;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
     font-size: 12px;
     color: var(--ri-muted);
   }

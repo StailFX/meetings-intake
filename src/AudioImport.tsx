@@ -1,5 +1,6 @@
 import { createContext, type MutableRefObject, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, FileDropzone, ProgressBar, Select, TextArea } from '@replica/ui'
+import { useConfirmAction } from './ConfirmAction'
 import * as api from './audioApi'
 
 export const AudioGuard = createContext<MutableRefObject<boolean> | null>(null)
@@ -185,11 +186,28 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
     }
   }
 
-  async function cancel() {
-    const message = file
-      ? 'Отменить импорт? Несохранённая запись и правки будут потеряны.'
-      : 'Прервать запись и удалить записанное аудио?'
-    if (elapsed !== -1 && !window.confirm(message)) return
+  const { request, dialog } = useConfirmAction()
+  // Upload can finish while the dialog is open. Cancel the latest server job.
+  const currentJob = useRef(job)
+  useLayoutEffect(() => { currentJob.current = job }, [job])
+
+  function cancel() {
+    if (elapsed === -1) return void discard()
+    request(file ? {
+      title: 'Отменить импорт?',
+      description: 'Несохранённая аудиозапись и правки будут потеряны.',
+      label: 'Отменить импорт',
+      onConfirm: discard,
+    } : {
+      title: 'Прервать запись?',
+      description: 'Записанное аудио будет удалено без сохранения.',
+      label: 'Удалить запись',
+      onConfirm: discard,
+    })
+  }
+
+  async function discard() {
+    const job = currentJob.current
     const signal = begin()
     stop()
     setElapsed(undefined)
@@ -256,6 +274,7 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
   const retryButton = retry && <Button variant="secondary" type="button" onClick={repeat}>Повторить</Button>
   const cancelButton = <Button variant="secondary" type="button" disabled={cancelling} onClick={() => void cancel()}>Отменить</Button>
   return <div className="ri-stack">
+    {dialog}
     {!file && elapsed === undefined && <>
       <p>Выберите файл или запишите встречу. Распознавание начнётся автоматически.</p>
       <FileDropzone label="Аудиофайл" accept=".wav,.mp3,.m4a,.ogg,.webm,.flac" maxSize={limit}
@@ -280,7 +299,7 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
     {!!segments.length && !cancelling && <div className="ri-ready">
       <div role="status">
         <strong>Расшифровка готова</strong>
-        <span title={file?.name}>{file?.name}</span>
+        <span className="ri-ready-name">{file?.name}</span>
       </div>
       <div className="ri-actions">
         <Button type="button" variant="secondary" onClick={() => {
