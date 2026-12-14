@@ -19,6 +19,8 @@ declare global {
   }
 }
 
+const DEVELOP_SESSION_BUILD = String(Date.now())
+
 const RemoteWrap = styled.div`
   min-width: 0;
 `
@@ -108,8 +110,11 @@ export function RemoteSlot({
 
     const remote = new URL(url, window.location.origin)
     const moduleName = /^\/meetings-(board|protocol|followup)\/develop\/index\.js$/.exec(remote.pathname)?.[1]
-    if (remote.origin === 'https://static.brojs.ru' && moduleName) {
-      remote.searchParams.set('build', moduleName === 'protocol' ? '20261213.3' : '20261212.5')
+    if (remote.origin === 'https://static.brojs.ru' && moduleName && !remote.searchParams.has('build')) {
+      remote.searchParams.set(
+        'build',
+        retryToken > 0 ? `${DEVELOP_SESSION_BUILD}.${retryToken}` : DEVELOP_SESSION_BUILD,
+      )
     }
     const resolvedUrl = remote.href
 
