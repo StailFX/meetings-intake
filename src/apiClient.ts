@@ -68,6 +68,44 @@ export type SourcePayload = {
   linkedQuestions: QuestionItem[]
 }
 
+export type AgendaSuggestRef = {
+  kind: 'task' | 'question'
+  id: string
+  meetingId: string
+}
+
+export type AgendaSuggestCommand = {
+  budgetMinutes: number
+  date: string
+  title?: string
+  mode: 'live' | 'manual'
+  excludeRefs?: AgendaSuggestRef[]
+}
+
+export type AgendaSuggestedItem = {
+  title: string
+  lead: string
+  minutes: number
+  ref: AgendaSuggestRef | null
+  reason: string
+}
+
+export type AgendaSuggestAgentMeta = {
+  model?: string
+  attempts: number
+  repairs: number
+  durationMs: number
+  tokens?: { prompt: number; completion: number; total: number }
+}
+
+export type AgendaSuggestion = {
+  title: string
+  items: AgendaSuggestedItem[]
+  mode: 'live' | 'manual' | 'fallback'
+  fallbackReason?: string
+  agentMeta?: AgendaSuggestAgentMeta
+}
+
 export type SyncEntity = 'run' | 'task' | 'question' | 'agenda'
 
 const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('replica-sync-v1')
@@ -247,11 +285,11 @@ export function ensureSession(apiBaseUrl?: string): Promise<void> {
   return sessionPromise
 }
 
-export async function apiJson<T>(
+export async function apiFetch(
   path: string,
   body?: object,
-  options?: { apiBaseUrl?: string; method?: 'PATCH' | 'DELETE' },
-): Promise<T> {
+  options?: { apiBaseUrl?: string; method?: 'PATCH' | 'DELETE'; headers?: Record<string, string> },
+): Promise<Response> {
   const base = normalizeApiBase(options?.apiBaseUrl)
   const crossOrigin = isCrossOriginBase(base)
 
@@ -259,7 +297,7 @@ export async function apiJson<T>(
   let sentToken: string | null = null
   const perform = async (): Promise<Response> => {
     await ensureSession(base)
-    const headers: Record<string, string> = {}
+    const headers: Record<string, string> = { ...(options?.headers ?? {}) }
     const token = readSessionToken()
     sentToken = token
     if (token) headers['X-Replica-Session'] = token
@@ -289,7 +327,15 @@ export async function apiJson<T>(
     clearSession()
     response = await perform()
   }
+  return response
+}
 
+export async function apiJson<T>(
+  path: string,
+  body?: object,
+  options?: { apiBaseUrl?: string; method?: 'PATCH' | 'DELETE' },
+): Promise<T> {
+  const response = await apiFetch(path, body, options)
   const payload = await response.json().catch(() => null)
   if (!response.ok || payload === null) {
     const detail = typeof payload?.detail === 'string' ? payload.detail : `Ошибка запроса (${response.status}).`
@@ -402,6 +448,15 @@ export function createApiServices(getActor: () => string, apiBaseUrl?: string) {
         if ((error as { status?: number })?.status === 404) return undefined
         throw error
       }
+    },
+    async suggestAgenda(command: AgendaSuggestCommand): Promise<AgendaSuggestion> {
+      return request<AgendaSuggestion>('/agendas/suggest', {
+        budgetMinutes: command.budgetMinutes,
+        date: command.date,
+        ...(command.title !== undefined ? { title: command.title } : {}),
+        mode: command.mode,
+        excludeRefs: command.excludeRefs ?? [],
+      })
     },
     async saveAgenda(draft: Agenda, expectedRevision: number): Promise<Agenda> {
       try {

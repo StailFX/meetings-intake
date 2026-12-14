@@ -1651,6 +1651,7 @@ function ShellContent() {
                   host={{
                     questionId: parsed.id === 'new' ? currentUrl.searchParams.get('questionId') : null,
                     embedded: true,
+                    aiParseEnabled: flags.aiParse,
                     navigate,
                     services,
                   }}

@@ -30,3 +30,39 @@ test('sandbox lists real imports without pretending publication or server connec
   expect(await services.listTasks()).toEqual([])
   await expect(services.seedDemo()).rejects.toThrow('синтетическую')
 })
+
+test('sandbox suggestAgenda builds deterministic topics locally with zero network calls', async () => {
+  const prevFetch = global.fetch
+  const fetchSpy = jest.fn()
+  global.fetch = fetchSpy
+  try {
+    const services = load({})
+    const liveReq = await services.suggestAgenda({
+      budgetMinutes: 20,
+      date: '2026-12-15',
+      title: '',
+      mode: 'live',
+      excludeRefs: [],
+    })
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(liveReq.title).toContain('15.12.2026')
+    expect(liveReq.mode).toBe('fallback')
+    expect(liveReq.fallbackReason).toBeTruthy()
+    expect(liveReq.items.length).toBeGreaterThanOrEqual(2)
+    expect(liveReq.items.every((item) => Number.isInteger(item.minutes) && item.minutes >= 2 && item.ref === null && item.reason)).toBe(true)
+    expect(liveReq.items.reduce((sum, item) => sum + item.minutes, 0)).toBe(20)
+
+    const manualReq = await services.suggestAgenda({
+      budgetMinutes: 15,
+      date: '2026-12-15',
+      title: 'Своё название',
+      mode: 'manual',
+      excludeRefs: [],
+    })
+    expect(manualReq.title).toBe('Своё название')
+    expect(manualReq.mode).toBe('manual')
+    expect(manualReq.items.reduce((sum, item) => sum + item.minutes, 0)).toBe(15)
+  } finally {
+    global.fetch = prevFetch
+  }
+})

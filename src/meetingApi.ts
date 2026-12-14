@@ -1,6 +1,14 @@
-import { apiJson } from './apiClient'
+import { apiFetch, apiJson } from './apiClient'
 import * as local from './meetingStorage'
 import type { MeetingInput, SavedMeeting } from './meetingStorage'
+
+export type RunProgressEvent =
+  | { stage: 'plan'; chunks: number }
+  | { stage: 'chunk_start'; chunk: number; total: number }
+  | { stage: 'chunk_repair'; chunk: number; total: number }
+  | { stage: 'chunk_done'; chunk: number; total: number; completed: number }
+  | { stage: 'finalize'; chunks: number }
+  | { stage: 'manual' }
 
 export type MeetingSummary = Pick<SavedMeeting, 'id' | 'title' | 'meetingDate' | 'updatedAt' | 'sourceRevisionId'> & { segmentCount: number }
 export interface MeetingAccess {
@@ -76,12 +84,134 @@ export function protocolLimit(segments: readonly { rawText: string }[]) {
   if (total > 60000) return `В расшифровке ${total} символов. Для разбора доступно до 60 000.`
 }
 
+async function streamProtocolRun(
+  payload: object,
+  onProgress: (event: RunProgressEvent) => void,
+  apiBaseUrl?: string,
+): Promise<unknown> {
+  const fallback = () => apiJson<unknown>('/runs', payload, apiBaseUrl ? { apiBaseUrl } : undefined)
+  const response = await apiFetch('/runs/stream', payload, {
+    apiBaseUrl,
+    headers: { Accept: 'text/event-stream' },
+  })
+  if (response.status === 404 || response.status === 405) {
+    await response.body?.cancel?.().catch(() => {})
+    return fallback()
+  }
+  if (!response.ok) {
+    const errPayload = await response.json().catch(() => null)
+    const detail = isRecord(errPayload) && typeof errPayload.detail === 'string'
+      ? errPayload.detail
+      : `Ошибка запроса (${response.status}).`
+    const error = new Error(detail) as Error & { status?: number }
+    error.status = response.status
+    throw error
+  }
+  const contentType = response.headers?.get?.('content-type')?.toLowerCase() ?? ''
+  if (!contentType.includes('text/event-stream') || typeof response.body?.getReader !== 'function') {
+    await response.body?.cancel?.().catch(() => {})
+    return fallback()
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let raw = ''
+  let completed: unknown
+  let hasComplete = false
+
+  const handleFrame = (block: string) => {
+    let eventName = 'message'
+    const dataLines: string[] = []
+    for (const line of block.split('\n')) {
+      if (!line || line.startsWith(':')) continue
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim()
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).replace(/^ /, ''))
+      }
+    }
+    if (!dataLines.length) return
+    const rawData = dataLines.join('\n')
+    if (eventName === 'progress') {
+      try {
+        const parsed: unknown = JSON.parse(rawData)
+        if (isRecord(parsed) && typeof parsed.stage === 'string') {
+          onProgress(parsed as RunProgressEvent)
+        }
+      } catch {
+        /* ignore malformed progress frame */
+      }
+      return
+    }
+    if (eventName === 'complete') {
+      try {
+        completed = JSON.parse(rawData)
+      } catch {
+        throw new Error('Сервер вернул некорректный ответ.')
+      }
+      hasComplete = true
+      return
+    }
+    if (eventName === 'error') {
+      let parsed: unknown = null
+      try {
+        parsed = JSON.parse(rawData)
+      } catch {
+        parsed = null
+      }
+      const detail = isRecord(parsed) && typeof parsed.detail === 'string'
+        ? parsed.detail
+        : 'Не удалось подготовить протокол.'
+      const error = new Error(detail) as Error & { status?: number; code?: string }
+      if (isRecord(parsed) && typeof parsed.status === 'number') error.status = parsed.status
+      if (isRecord(parsed) && typeof parsed.code === 'string') error.code = parsed.code
+      throw error
+    }
+  }
+
+  const drain = (flush: boolean) => {
+    const trailingCr = !flush && raw.endsWith('\r')
+    const ready = trailingCr ? raw.slice(0, -1) : raw
+    const normalized = ready.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+    const parts = normalized.split('\n\n')
+    const rest = flush ? '' : (parts.pop() ?? '')
+    raw = rest + (trailingCr ? '\r' : '')
+    for (const block of parts) {
+      if (block.trim()) handleFrame(block)
+      if (hasComplete) return
+    }
+  }
+
+  try {
+    while (!hasComplete) {
+      const { done, value } = await reader.read()
+      if (done) {
+        raw += decoder.decode()
+        drain(true)
+        break
+      }
+      if (value) {
+        raw += decoder.decode(value, { stream: true })
+        drain(false)
+      }
+    }
+    if (hasComplete) {
+      await reader.cancel?.().catch(() => {})
+      return completed
+    }
+  } finally {
+    reader.releaseLock?.()
+  }
+  throw new Error('Поток подготовки протокола прервался до завершения.')
+}
+
 export async function protocolHref(
   meeting: SavedMeeting,
   mode: 'manual' | 'live',
   shared: boolean,
   standaloneUrl?: string,
   apiBaseUrl?: string,
+  onProgress?: (event: RunProgressEvent) => void,
 ) {
   const segments = meeting.transcript.segments
   const limit = protocolLimit(segments)
@@ -90,16 +220,19 @@ export async function protocolHref(
   if (meeting.participants.length > 100 || meeting.participants.some((name) => Array.from(name).length > 150)) {
     throw new Error('Протокол принимает до 100 участников с именами длиной до 150 символов.')
   }
-  const body = await apiJson<unknown>(
-    '/runs',
-    {
-      requestId: `import:${meeting.sourceRevisionId}:${mode}`, mode, transcript,
-      meetingTitle: meeting.title, meetingDate: meeting.meetingDate,
-      timeZone: meeting.timeZone, participants: meeting.participants,
-      ...(shared ? { meetingId: meeting.id, sourceRevisionId: meeting.sourceRevisionId } : {}),
-    },
-    apiBaseUrl ? { apiBaseUrl } : undefined,
-  )
+  const payload = {
+    requestId: `import:${meeting.sourceRevisionId}:${mode}`, mode, transcript,
+    meetingTitle: meeting.title, meetingDate: meeting.meetingDate,
+    timeZone: meeting.timeZone, participants: meeting.participants,
+    ...(shared ? { meetingId: meeting.id, sourceRevisionId: meeting.sourceRevisionId } : {}),
+  }
+  const body = mode === 'live' && onProgress
+    ? await streamProtocolRun(payload, onProgress, apiBaseUrl)
+    : await apiJson<unknown>(
+      '/runs',
+      payload,
+      apiBaseUrl ? { apiBaseUrl } : undefined,
+    )
   if (!isRecord(body) || typeof body.runId !== 'string' || !body.runId) throw new Error('Сервер не вернул идентификатор протокола.')
   if (shared) return '/protocols/' + encodeURIComponent(body.runId)
   const url = new URL(standaloneUrl || '/', location.origin)
