@@ -12,6 +12,8 @@ async function main() {
     page.on('pageerror', console.error)
     let uploads = 0, polls = 0, deleted = false, saved, recorded = false
     const { segments } = require('./fixtures/audio_sample.json')
+    let releaseUpload
+    const uploadReady = new Promise(resolve => { releaseUpload = resolve })
     let releaseList
     const listReady = new Promise(resolve => { releaseList = resolve })
     await page.route('**/demo-api/**', async route => {
@@ -29,6 +31,7 @@ async function main() {
         }
         assert.match(req.postDataBuffer().toString(), /name="file"; filename="demo.wav"/)
         if (++uploads === 1) return reply({ detail: 'internal failure' }, 500)
+        if (uploads === 2) await uploadReady
         return reply({ jobId: 'j' + uploads, status: 'queued', progress: 0 }, 202)
       }
       if (req.method() === 'DELETE') {
@@ -60,6 +63,20 @@ async function main() {
       }))
       </script>`) }))
     await page.goto(server.resolvedUrls.local[0] + 'fixture')
+    const nativeDialogs = []
+    page.on('dialog', dialog => { nativeDialogs.push(dialog.type()); return dialog.dismiss() })
+    const cancelImport = async (confirmed, whileOpen) => {
+      const trigger = page.getByRole('button', { name: 'Отменить', exact: true })
+      await trigger.click()
+      const dialog = page.getByRole('alertdialog', { name: 'Отменить импорт?' })
+      await dialog.waitFor()
+      assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().right <= innerWidth))
+      await whileOpen?.()
+      await dialog.getByRole('button', { name: confirmed ? 'Отменить импорт' : 'Остаться', exact: true }).click()
+      await dialog.waitFor({ state: 'hidden' })
+      if (!confirmed) assert.ok(await trigger.evaluate(node => node === document.activeElement))
+      assert.deepEqual(nativeDialogs, [])
+    }
     const click = name => page.getByRole('button', { name, exact: true }).click()
     await page.getByText('Загрузка встреч…').waitFor()
     assert.equal(await page.getByText('Пока нет сохранённых встреч.').count(), 0)
@@ -89,12 +106,13 @@ async function main() {
     assert.doesNotMatch(await page.locator('body').innerText(), /internal failure/)
     await click('Повторить')
     const bar = page.getByRole('progressbar')
-    await page.getByText(/В очереди/).waitFor()
-    assert.equal(await bar.getAttribute('aria-busy'), 'true')
-    assert.equal((await bar.boundingBox()).height, 14)
-    assert.equal(await page.getByRole('tab', { name: 'Текст' }).isDisabled(), true)
-    page.once('dialog', dialog => dialog.accept())
-    await click('Отменить')
+    await cancelImport(true, async () => {
+      releaseUpload()
+      await page.getByText(/В очереди/).waitFor()
+      assert.equal(await bar.getAttribute('aria-busy'), 'true')
+      assert.equal((await bar.boundingBox()).height, 14)
+      assert.equal(await page.getByRole('tab', { name: 'Текст' }).isDisabled(), true)
+    })
     await page.locator('input[type=file]').waitFor({ state: 'attached' })
     assert.ok(deleted)
     assert.equal(await page.getByLabel('Название').inputValue(), 'Демо')
@@ -104,6 +122,9 @@ async function main() {
     assert.equal(await bar.getAttribute('aria-valuenow'), '45')
     assert.equal((await page.locator('body').innerText()).match(/45%/g)?.length, 1)
     await page.getByText(/00:05/).waitFor()
+    const fileName = page.getByText('demo.wav', { exact: true })
+    assert.ok(await fileName.isVisible())
+    assert.equal(await fileName.getAttribute('title'), null)
     const saveButtons = page.getByRole('button', { name: 'Сохранить встречу' })
     const saveButton = saveButtons.first()
     const firstLine = page.getByLabel('Текст реплики 1', { exact: true })
@@ -149,12 +170,10 @@ async function main() {
     await page.getByText('В очереди').waitFor()
     assert.ok(recorded)
     deleted = false
-    page.once('dialog', dialog => dialog.dismiss())
-    await click('Отменить')
+    await cancelImport(false)
     assert.equal(deleted, false)
     assert.ok(await page.getByText('В очереди').isVisible())
-    page.once('dialog', dialog => dialog.accept())
-    await click('Отменить')
+    await cancelImport(true)
     await page.locator('input[type=file]').waitFor({ state: 'attached' })
     assert.ok(deleted)
     console.log('Audio import OK')
