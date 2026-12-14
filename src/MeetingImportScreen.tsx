@@ -6,12 +6,16 @@ import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import type { SavedMeeting } from './meetingStorage'
-import { sharedMeetings, localMeetings, protocolHref, type MeetingAccess, type MeetingSummary } from './meetingApi'
+import { sharedMeetings, localMeetings, protocolLimit, protocolHref, type MeetingAccess, type MeetingSummary } from './meetingApi'
 import { parseText, readTranscriptFile, type ParsedTranscript } from './transcriptImport'
 import { sandbox, SERVER_WORKSPACE, routeHref } from './releaseRuntime'
 import { replicaTheme, resolveTheme, shimmerKeyframes, viewEnterKeyframes } from './theme'
 
-type ImportRoute = { initialSource?: 'audio'; meetingId?: string; segmentId?: string; shared?: boolean; embedded?: boolean; navigate?: (path: string) => void }
+export type MeetingDraft = {
+  current?: { title: string; meetingDate: string; timeZone: string; participants: string; text: string }
+}
+
+type ImportRoute = { draft?: MeetingDraft; aiParse?: boolean; initialSource?: 'audio'; meetingId?: string; segmentId?: string; shared?: boolean; embedded?: boolean; navigate?: (path: string) => void }
 type Field = 'title' | 'meetingDate' | 'timeZone' | 'transcript'
 type Errors = Partial<Record<Field, string>>
 
@@ -44,7 +48,6 @@ const importGlobalStyles = css`
   }
 
   section.replica-import {
-    max-width: 1240px;
     padding: 0;
     margin: 0;
   }
@@ -286,8 +289,13 @@ const importGlobalStyles = css`
   }
 
   .replica-import .ri-details {
+    container-type: inline-size;
     padding-top: 16px;
     border-top: 1px solid var(--ri-line);
+  }
+
+  @container (max-width: 475px) {
+    .replica-import .ri-grid-2 { grid-template-columns: minmax(0, 1fr); }
   }
 
   .replica-import .ri-stack > p {
@@ -444,6 +452,8 @@ const importGlobalStyles = css`
     align-items: flex-end;
     gap: 12px;
   }
+
+  .replica-import .ri-mode-note { flex-basis: 100%; margin: 0; }
 
   .replica-import .ri-protocol-controls > div {
     flex: 1 1 210px;
@@ -863,16 +873,18 @@ function SegmentPreview({ transcript, meetingId, navigate }: { transcript: Parse
   </>
 }
 
-function SavedMeetingView({ meeting: initial, access, navigate }: { meeting: SavedMeeting; access: MeetingAccess; navigate?: (path: string) => void }) {
+function SavedMeetingView({ meeting: initial, access, navigate, aiParse }: { aiParse: boolean; meeting: SavedMeeting; access: MeetingAccess; navigate?: (path: string) => void }) {
   const [editing, setEditing] = useState(false)
   const rosterRequest = useRef<{ input: string; id: string }>()
   const [meeting, setMeeting] = useState(initial)
   const [participantInput, setParticipantInput] = useState(initial.participants.join(', '))
-  const [mode, setMode] = useState<'manual' | 'live'>('manual')
+  const [mode, setMode] = useState<'manual' | 'live'>(aiParse ? 'live' : 'manual')
+  const limit = useMemo(() => protocolLimit(meeting.transcript.segments), [meeting.transcript])
   const [protocol, setProtocol] = useState<string>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function send() {
+    if (limit) return
     if (sandbox) { setError('Автоматический разбор доступен в общем пространстве команды.'); return }
     if (busy) return
     setBusy(true)
@@ -922,13 +934,17 @@ function SavedMeetingView({ meeting: initial, access, navigate }: { meeting: Sav
     </header>
     <ImportCard className="ri-card" aria-label="Протокол">
       <h2>Протокол встречи</h2>
+      {!sandbox && limit && <p role="alert">{limit} Создайте новую редакцию с частью текста. Оригинал сохранится.</p>}
       {sandbox ? <p><a href={SERVER_WORKSPACE + '/meetings'} target="_blank" rel="noreferrer">Перейти в общее пространство</a></p> : meeting.participants.length > 0 ? <div className="ri-protocol-controls">
         <Select<'live' | 'manual'>
           label="Способ разбора" disabled={busy} value={mode}
-          options={[{ value: 'live', label: 'Авторазбор' }, { value: 'manual', label: 'По репликам' }]}
-          onChange={(value) => { setMode(value); setProtocol(undefined) }}
+          options={[...(aiParse ? [{ value: 'live' as const, label: 'Авторазбор' }] : []), { value: 'manual', label: 'По репликам' }]}
+          onChange={(value) => { setMode(value); setProtocol(undefined); setError('') }}
         />
-        <Button type="button" className="ri-primary" disabled={busy} onClick={send}>Подготовить черновик протокола</Button>
+        <Button type="button" className="ri-primary" disabled={busy || Boolean(limit)} onClick={send}>Подготовить черновик протокола</Button>
+        <p className="ri-muted ri-mode-note">{mode === 'live'
+          ? 'GigaChat получит расшифровку и найдёт поручения, решения и вопросы.'
+          : 'По одной карточке на реплику. Исполнителей и сроки вы укажете сами.'}</p>
       </div> : <form noValidate className="ri-stack" onSubmit={saveParticipants}>
         <p className="ri-muted">Добавьте участников, чтобы подготовить протокол.</p>
         <TextField label="Участники для протокола" required disabled={busy} value={participantInput} onChange={(event) => setParticipantInput(event.currentTarget.value)} />
@@ -961,17 +977,25 @@ function SavedMeetingView({ meeting: initial, access, navigate }: { meeting: Sav
   </>
 }
 
-function MeetingForm({ initialSource, onImported, onSaved, access, previous, onCancel }: {
+function MeetingForm({ initialSource, draft, onImported, onSaved, access, previous, onCancel }: {
+  draft?: MeetingDraft
   initialSource?: ImportRoute['initialSource']
   onImported?: (id: string) => void
   onSaved: (meeting: SavedMeeting) => void; access: MeetingAccess; previous?: SavedMeeting; onCancel?: () => void
 }) {
-  const [title, setTitle] = useState(previous?.title ?? '')
-  const [meetingDate, setMeetingDate] = useState(() => previous?.meetingDate ?? today())
+  const [title, setTitle] = useState(previous?.title ?? draft?.current?.title ?? '')
+  const [meetingDate, setMeetingDate] = useState(() => previous?.meetingDate ?? draft?.current?.meetingDate ?? today())
   const zones = useMemo(() => getTimeZoneOptions(new Date(meetingDate + 'T12:00:00Z')), [meetingDate])
-  const [timeZone, setTimeZone] = useState(previous?.timeZone ?? 'Europe/Moscow')
-  const [participants, setParticipants] = useState(previous?.participants.join(', ') ?? '')
-  const [text, setText] = useState('')
+  const [timeZone, setTimeZone] = useState(previous?.timeZone ?? draft?.current?.timeZone ?? 'Europe/Moscow')
+  const [participants, setParticipants] = useState(previous?.participants.join(', ') ?? draft?.current?.participants ?? '')
+  const [text, setText] = useState(() => {
+    const transcript = previous?.transcript
+    if (transcript && (transcript.sourceKind === 'text' || transcript.sourceKind === 'txt')) return transcript.original
+    return draft?.current?.text ?? ''
+  })
+  useEffect(() => {
+    if (draft) draft.current = { title, meetingDate, timeZone, participants, text }
+  }, [draft, title, meetingDate, timeZone, participants, text])
   const [file, setFile] = useState<File>()
   const [audioActive, setAudioActive] = useState(false)
   const [source, setSource] = useState<'text' | 'file' | 'audio'>(onImported && initialSource ? initialSource : 'text')
@@ -1014,10 +1038,13 @@ function MeetingForm({ initialSource, onImported, onSaved, access, previous, onC
       const body = JSON.stringify([input.title, meetingDate, input.timeZone, people, transcript.sourceKind, transcript.original])
       if (request.current?.body !== body) request.current = { body, id: crypto.randomUUID() }
       const meeting = await access.save(input, request.current.id, previous?.id, previous?.revision)
+      if (draft) draft.current = undefined
       onSaved(meeting)
     } catch (issue) { setError(message(issue)) }
     finally { lock.current = false; setBusy(false) }
   }
+
+  const previewLimit = useMemo(() => preview && protocolLimit(preview.segments), [preview])
 
   function submit(event: FormEvent) { event.preventDefault(); if (source !== 'audio') void prepare(true) }
   const audioMode = source === 'audio'
@@ -1092,11 +1119,13 @@ function MeetingForm({ initialSource, onImported, onSaved, access, previous, onC
       </div>}
       {error && <p role="alert">{error}</p>}
     </ImportFormCard>
-    {preview && <ImportCard className="ri-card"><h2>Предпросмотр расшифровки</h2><SegmentPreview transcript={preview} /></ImportCard>}
+    {preview && <ImportCard className="ri-card"><h2>Предпросмотр расшифровки</h2>
+      {previewLimit && !sandbox && <p role="alert">{previewLimit} Вы можете сохранить оригинал или разбить текст на части.</p>}
+      <SegmentPreview transcript={preview} /></ImportCard>}
   </>
 }
 
-function MeetingIndex({ access, navigate, initialSource }: { initialSource?: ImportRoute['initialSource']; access: MeetingAccess; navigate?: (path: string) => void }) {
+function MeetingIndex({ access, navigate, initialSource, draft }: { draft?: MeetingDraft; initialSource?: ImportRoute['initialSource']; access: MeetingAccess; navigate?: (path: string) => void }) {
   function openMeeting(id: string) {
     if (navigate) navigate(`/meetings/${encodeURIComponent(id)}`)
     else location.assign(meetingHref(id))
@@ -1117,7 +1146,10 @@ function MeetingIndex({ access, navigate, initialSource }: { initialSource?: Imp
     </header>
     <div className="ri-workspace-grid">
       <div className="ri-form-col">
-        <MeetingForm initialSource={initialSource} access={access} onImported={access === sharedMeetings ? openMeeting : undefined} onSaved={meeting => openMeeting(meeting.id)} />
+        <MeetingForm draft={draft} initialSource={initialSource} access={access} onImported={access === sharedMeetings ? id => {
+          if (draft) draft.current = undefined
+          openMeeting(id)
+        } : undefined} onSaved={meeting => openMeeting(meeting.id)} />
       </div>
       <aside className="ri-list-col" aria-label="Сохранённые встречи">
         <ImportCard className="ri-card ri-saved-card">
@@ -1132,7 +1164,7 @@ function MeetingIndex({ access, navigate, initialSource }: { initialSource?: Imp
   </>
 }
 
-function SavedRoute({ meetingId, segmentId, access, navigate }: { meetingId: string; segmentId?: string; access: MeetingAccess; navigate?: (path: string) => void }) {
+function SavedRoute({ meetingId, segmentId, access, navigate, aiParse }: { aiParse: boolean; meetingId: string; segmentId?: string; access: MeetingAccess; navigate?: (path: string) => void }) {
   const [saved, setSaved] = useState<SavedMeeting>()
   const [error, setError] = useState('')
   useEffect(() => {
@@ -1162,7 +1194,7 @@ function SavedRoute({ meetingId, segmentId, access, navigate }: { meetingId: str
       </div>
     )
   }
-  if (!segmentId) return <SavedMeetingView meeting={saved} access={access} navigate={navigate} />
+  if (!segmentId) return <SavedMeetingView aiParse={aiParse} meeting={saved} access={access} navigate={navigate} />
   const segments = saved.transcript.segments
   const segment = segments.find((s) => s.id === segmentId)
   if (!segment) return <p role="alert">Реплика не найдена.</p>
@@ -1183,13 +1215,14 @@ function SavedRoute({ meetingId, segmentId, access, navigate }: { meetingId: str
   </>
 }
 
-export default function MeetingImportScreen({ initialSource, meetingId, segmentId, shared = false, embedded = false, navigate }: ImportRoute) {
+export default function MeetingImportScreen({ initialSource, draft, aiParse = true, meetingId, segmentId, shared = false, embedded = false, navigate }: ImportRoute) {
   const access = shared ? sharedMeetings : localMeetings
   const content = (
     <>
       <Global styles={importGlobalStyles} />
       {meetingId ? (
         <SavedRoute
+          aiParse={aiParse}
           access={access}
           key={JSON.stringify([meetingId, segmentId, shared])}
           meetingId={meetingId}
@@ -1197,7 +1230,7 @@ export default function MeetingImportScreen({ initialSource, meetingId, segmentI
           navigate={navigate}
         />
       ) : (
-        <MeetingIndex key={String(shared)} initialSource={initialSource} access={access} navigate={navigate} />
+        <MeetingIndex draft={draft} key={String(shared)} initialSource={initialSource} access={access} navigate={navigate} />
       )}
     </>
   )

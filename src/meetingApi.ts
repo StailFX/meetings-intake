@@ -64,6 +64,18 @@ export const localMeetings: MeetingAccess = {
   save: local.saveMeeting,
 }
 
+// Count Unicode code points and separators exactly as the protocol service does.
+export function protocolLimit(segments: readonly { rawText: string }[]) {
+  if (segments.length > 500) return `Количество реплик — ${segments.length}. Для разбора доступно до 500.`
+  let total = Math.max(0, segments.length - 1)
+  for (const [index, segment] of segments.entries()) {
+    const length = Array.from(segment.rawText).length
+    if (length > 3000) return `В реплике №${index + 1} — ${length} символов. Разделите её на части до 3000 символов.`
+    total += length
+  }
+  if (total > 60000) return `В расшифровке ${total} символов. Для разбора доступно до 60 000.`
+}
+
 export async function protocolHref(
   meeting: SavedMeeting,
   mode: 'manual' | 'live',
@@ -72,11 +84,9 @@ export async function protocolHref(
   apiBaseUrl?: string,
 ) {
   const segments = meeting.transcript.segments
-  const transcript = segments.map((segment) => segment.rawText).join('\n')
-  if (segments.length > 500 || segments.some((segment) => Array.from(segment.rawText).length > 3000)
-    || Array.from(transcript).length > 60000) {
-    throw new Error('Для черновика протокола нужно не более 500 реплик, 3000 символов в реплике и 60 000 символов всего.')
-  }
+  const limit = protocolLimit(segments)
+  if (limit) throw new Error(limit)
+  const transcript = segments.map(segment => segment.rawText).join('\n')
   if (meeting.participants.length > 100 || meeting.participants.some((name) => Array.from(name).length > 150)) {
     throw new Error('Протокол принимает до 100 участников с именами длиной до 150 символов.')
   }

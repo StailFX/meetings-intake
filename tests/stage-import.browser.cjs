@@ -37,6 +37,8 @@ async function run() {
     const meeting = new URL(page.url()).pathname
     const firstSource = await page.getByRole('link', { name: 'Открыть реплику 1', exact: true }).getAttribute('href')
     const revision = decodeURIComponent(firstSource.split('/').pop()).split(':')[0]
+    await page.getByRole('combobox', {name:'Способ разбора'}).click()
+    await page.getByRole('option', {name:'По репликам'}).click()
     await page.getByRole('button', { name: 'Подготовить черновик протокола' }).click()
     await page.getByRole('link', { name: 'Открыть протокол' }).click()
     await page.waitForURL(/\/protocols\/[\w-]+$/)

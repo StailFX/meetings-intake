@@ -1,0 +1,48 @@
+const assert = require('node:assert/strict')
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const base = process.env.F4_TEST_URL || 'http://localhost:18664'
+
+async function run(browser) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  page.setDefaultTimeout(7000)
+  const field = name => page.getByLabel(name, { exact: true })
+  const link = name => page.getByRole('link', {name, exact:true}).click()
+  const button = name => page.getByRole('button', {name, exact:true}).click()
+  await page.goto(base + '/meetings')
+  const title = field('Название'), text = field('Расшифровка')
+  for (const width of [961, 1024, 1190, 1366, 1920]) {
+    await page.setViewportSize({width,height:900})
+    await title.waitFor()
+    const { gap, overflow } = await page.locator('.ri-grid-2 input[role=combobox]').evaluate(zone => {
+      const right = selector => document.querySelector(selector).getBoundingClientRect().right
+      return {
+        gap: Math.abs(right('.replica-import') - right('.rs-top-controls')),
+        overflow: zone.scrollWidth - zone.clientWidth,
+      }
+    })
+    assert.ok(gap <= 1 && overflow <= 1, JSON.stringify({ width, gap, overflow }))
+  }
+  await page.setViewportSize({width:390,height:844})
+  await title.fill('Планёрка')
+  await text.fill('Анна: Сверить смету')
+  await field('Участники для протокола').fill('Анна')
+  await link('Сводка')
+  await page.getByRole('heading', {name:'Сводка команды'}).waitFor()
+  await link('Встречи')
+  assert.equal(await title.inputValue(), 'Планёрка')
+  assert.equal(await text.inputValue(), 'Анна: Сверить смету')
+  assert.equal(await field('Участники для протокола').inputValue(), 'Анна')
+  await text.fill(Array.from({length:501}, (_, i) => 'Анна: Пункт ' + i).join('\n'))
+  await button('Предпросмотр')
+  await page.getByText(/501.*500/).first().waitFor()
+  await button('Сохранить встречу')
+  await page.waitForURL(/meetings\/[^/]+$/)
+  assert.ok(await page.getByRole('button',{name:'Подготовить черновик протокола'}).isDisabled())
+  await link('Встречи')
+  assert.equal(await title.inputValue(), '')
+  assert.equal(await text.inputValue(), '')
+  console.log('Draft, preview, protocol limit and cleanup passed')
+}
+;(async()=>{const browser=await chromium.launch({channel:'chrome'})
+  try { await run(browser) } finally { await browser.close() }
+})().catch(err=>{console.error(err);process.exitCode=1})
