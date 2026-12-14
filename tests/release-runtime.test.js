@@ -312,3 +312,36 @@ test('auth defaults off and accepts Fire and hosted overrides', () => {
   expect(flags.auth).toBe(true)
   expect(runtime.withHostedSettings({ featureFlags: flags }, { featureFlags: { auth: false } }).featureFlags.auth).toBe(false)
 })
+
+test('treats unchecked BroJS product flags omitted from getFeatures(app) as false and preserves ?ff_* above hosted flags', () => {
+  const runtime = load()
+  const brojsConfig = {
+    getFeatures: (app) => ({
+      'meetings-intake': {
+        followup: { on: true, value: 'true', key: 'followup' },
+        aiParse: { on: true, value: 'true', key: 'aiParse' },
+        monetization: { on: true, value: 'true', key: 'monetization' },
+        trackerCopy: { on: true, value: 'true', key: 'trackerCopy' },
+      },
+      'meetings-protocol': {},
+      'meetings-board': { trackerCopy: { on: true, value: 'true', key: 'trackerCopy' } },
+      'meetings-followup': { monetization: { on: true, value: 'true', key: 'monetization' } },
+    }[app]),
+  }
+  const resolved = runtime.resolveFeatureFlags({ config: brojsConfig })
+  expect(resolved.agenda).toBe(false)
+  expect(resolved.aiParse).toBe(false)
+  expect(resolved.followup).toBe(true)
+  expect(resolved.trackerCopy).toBe(true)
+  expect(resolved.monetization).toBe(true)
+
+  const hosted = runtime.withHostedSettings(
+    { featureFlags: resolved },
+    { featureFlags: { agenda: true, followup: true, aiParse: true, monetization: true, trackerCopy: true } },
+  )
+  runtime.configureRelease(hosted)
+  const effective = runtime.getEffectiveFeatureFlags('?ff_agenda=0&ff_aiParse=0')
+  expect(effective.agenda).toBe(false)
+  expect(effective.aiParse).toBe(false)
+  expect(effective.followup).toBe(true)
+})

@@ -6,6 +6,7 @@ import { createWorkspaceStore } from './store'
 import { IntakeEmotionProvider } from './theme'
 import {
   configureRelease,
+  getEffectiveFeatureFlags,
   isBrojsHost,
   isSandboxRequested,
   resolveConfiguredApiBaseUrl,
@@ -115,7 +116,8 @@ async function renderWorkspace(Component: ComponentType, element: HTMLElement, h
   }
   const settings = host ? withHostedSettings(defaults, host) : defaults
   configureRelease(settings)
-  const store = createWorkspaceStore({ flags: { ...featureFlags, ...settings.featureFlags } })
+  // Keep URL ?ff_<key>=0|1 overrides above hosted BroJS card flags.
+  const store = createWorkspaceStore({ flags: getEffectiveFeatureFlags(location.search) })
   // Remote modules bundle their own React and can restart the useId counter.
   root = createRoot(element, { identifierPrefix: 'replica-shell-' })
   root.render(
