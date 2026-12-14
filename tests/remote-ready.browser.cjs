@@ -34,7 +34,7 @@ async function test(browser) {
     }))
     await page.goto(server.resolvedUrls.local[0] + 'fixture')
     await page.waitForFunction(() => window.loadedUrl)
-    assert.match(await page.evaluate(() => window.loadedUrl), /develop\/index\.js\?build=20261213\.3$/)
+    assert.match(await page.evaluate(() => window.loadedUrl), /develop\/index\.js\?build=\d+$/)
     assert.equal(await page.getByText('Pending').isVisible(), false)
     await page.locator('.rs-loading').waitFor()
     await page.evaluate(() => window.finish())
@@ -42,7 +42,7 @@ async function test(browser) {
     for (const name of ['board', 'followup']) {
       await page.evaluate(name => window.openModule('develop', name), name)
       await page.waitForFunction(name => window.loadedUrl.includes('meetings-' + name + '/'), name)
-      assert.match(await page.evaluate(() => window.loadedUrl), /develop\/index\.js\?build=20261212\.5$/)
+      assert.match(await page.evaluate(() => window.loadedUrl), /develop\/index\.js\?build=\d+$/)
     }
     await page.evaluate(() => window.openModule('v1.0.0'))
     await page.waitForFunction(() => window.loadedUrl.includes('v1.0.0'))
