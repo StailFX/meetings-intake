@@ -17,6 +17,8 @@ async function main() {
     const page = await browser.newPage()
     page.setDefaultTimeout(30000)
     // Vite serves intake alone. Supply the remote contract to exercise the shell's navigation.
+    // A configured preview can also serve SystemJS. Keep it from replacing this test double.
+    await page.route('**/vendor/system.min.js', route => route.fulfill({ contentType: 'text/javascript', body: '' }))
     await page.addInitScript(() => {
       window.System = {
         async import(url) {
