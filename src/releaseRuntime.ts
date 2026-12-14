@@ -293,6 +293,31 @@ function readVirtualFeature(reader: VirtualFeatureReader | undefined, app: strin
   return undefined
 }
 
+function hasAppFeatureMap(reader: VirtualFeatureReader | undefined, app: string): boolean {
+  const all = reader?.getFeatures?.(app)
+  return Boolean(all && typeof all === 'object' && !Array.isArray(all))
+}
+
+function readBrojsProductFeature(
+  reader: VirtualFeatureReader | undefined,
+  key: string,
+  apps: readonly string[],
+): unknown {
+  let resolved: unknown
+  for (const app of apps) {
+    const raw = readVirtualFeature(reader, app, key)
+    const parsed = parseBooleanFeatureValue(raw)
+    if (parsed === false) return false
+    if (raw !== undefined) {
+      if (resolved === undefined) resolved = raw
+      continue
+    }
+    // BroJS omits unchecked feature keys from features[app] instead of emitting { on: false }.
+    if (hasAppFeatureMap(reader, app)) return false
+  }
+  return resolved
+}
+
 export function resolveFeatureFlags(
   sources: {
     search?: string
@@ -309,12 +334,12 @@ export function resolveFeatureFlags(
     }, false),
     agenda: resolveBooleanFeature('agenda', {
       search,
-      feature: readVirtualFeature(config, 'meetings-intake', 'agenda'),
+      feature: readBrojsProductFeature(config, 'agenda', ['meetings-intake']),
       brojsGlobal,
     }),
     followup: resolveBooleanFeature('followup', {
       search,
-      feature: readVirtualFeature(config, 'meetings-intake', 'followup'),
+      feature: readBrojsProductFeature(config, 'followup', ['meetings-intake']),
       brojsGlobal,
     }),
     demoSeed: resolveBooleanFeature('demoSeed', {
@@ -324,25 +349,19 @@ export function resolveFeatureFlags(
     }),
     aiParse: resolveBooleanFeature('aiParse', {
       search,
-      feature:
-        readVirtualFeature(config, 'meetings-protocol', 'aiParse') ??
-        readVirtualFeature(config, 'meetings-intake', 'aiParse'),
+      feature: readBrojsProductFeature(config, 'aiParse', ['meetings-protocol', 'meetings-intake']),
       brojsGlobal,
       appName: 'meetings-protocol',
     }),
     monetization: resolveBooleanFeature('monetization', {
       search,
-      feature:
-        readVirtualFeature(config, 'meetings-followup', 'monetization') ??
-        readVirtualFeature(config, 'meetings-intake', 'monetization'),
+      feature: readBrojsProductFeature(config, 'monetization', ['meetings-followup', 'meetings-intake']),
       brojsGlobal,
       appName: 'meetings-followup',
     }),
     trackerCopy: resolveBooleanFeature('trackerCopy', {
       search,
-      feature:
-        readVirtualFeature(config, 'meetings-board', 'trackerCopy') ??
-        readVirtualFeature(config, 'meetings-intake', 'trackerCopy'),
+      feature: readBrojsProductFeature(config, 'trackerCopy', ['meetings-board', 'meetings-intake']),
       brojsGlobal,
       appName: 'meetings-board',
     }),
