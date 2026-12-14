@@ -1,6 +1,8 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { createContext, type MutableRefObject, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, FileDropzone, ProgressBar, Select, TextArea } from '@replica/ui'
 import * as api from './audioApi'
+
+export const AudioGuard = createContext<MutableRefObject<boolean> | null>(null)
 
 const limit = 100 * 1024 * 1024
 export function timecode(ms: number) {
@@ -37,6 +39,32 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
 
   const active = !!file || elapsed !== undefined
   useEffect(() => { onActive(active) }, [active, onActive])
+
+  const guard = useContext(AudioGuard)
+  const release = useRef<() => void>()
+  useLayoutEffect(() => {
+    if (!active) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    if (guard) guard.current = true
+    window.addEventListener('beforeunload', warn)
+    release.current = () => {
+      window.removeEventListener('beforeunload', warn)
+      if (guard) guard.current = false
+      release.current = undefined
+    }
+    return release.current
+  }, [active, guard])
+
+  function download(recording: File) {
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(recording)
+    link.download = recording.name
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  }
 
   function stop() {
     window.clearInterval(timer.current)
@@ -117,24 +145,33 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
       recorder.current = active
       const chunks: Blob[] = []
       let size = 0
+      let interrupted = false
       active.ondataavailable = ({ data }) => {
         chunks.push(data)
         size += data.size
-        if (size > limit && !signal.aborted) stop()
+        if (size >= limit && !signal.aborted) stop()
       }
       active.onerror = () => {
         if (signal.aborted) return
-        begin()
+        // MediaRecorder delivers its final dataavailable before stop, even on error.
+        interrupted = true
         stop()
-        setElapsed(undefined)
-        failed(new Error('Запись прервалась. Проверьте микрофон.'), 'record')
       }
       active.onstop = () => {
         if (signal.aborted) return
         stop()
         setElapsed(undefined)
         const ext = type === 'audio/mp4' ? 'm4a' : type.split('/')[1]
-        void upload(new File(chunks, 'meeting.' + ext, { type }))
+        const recording = new File(chunks, 'meeting.' + ext, { type })
+        if (recording.size > limit) {
+          setFile(recording)
+          setError('Запись превышает 100 МБ. Скачайте её и загрузите по частям.')
+        } else if (interrupted) {
+          if (recording.size) setFile(recording)
+          failed(new Error('Запись прервалась. Проверьте микрофон.'), recording.size ? 'upload' : 'record')
+        } else {
+          void upload(recording)
+        }
       }
       active.start(1000)
       const start = Date.now()
@@ -181,7 +218,10 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
     onSaving(true)
     try {
       const id = await api.save(job.jobId, { ...meeting, speakerMap, textMap }, signal)
-      if (!signal.aborted) onSaved(id)
+      if (!signal.aborted) {
+        release.current?.()
+        onSaved(id)
+      }
     } catch (issue) { if (!signal.aborted) failed(issue, 'save') }
     finally { if (!signal.aborted) onSaving(false) }
   }
@@ -223,6 +263,9 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
     {elapsed !== undefined && elapsed >= 0 && <div className="ri-actions">
       <span role="timer">{timecode(elapsed)}</span>
       <Button variant="secondary" type="button" onClick={stop}>Остановить</Button>
+    </div>}
+    {file && <div className="ri-actions">
+      <Button variant="secondary" type="button" onClick={() => download(file)}>Скачать запись</Button>
     </div>}
     {file && !segments.length && <span className="ri-file-name">{file.name}</span>}
     {!error && (cancelling || elapsed === -1 || (file && !segments.length)) && (

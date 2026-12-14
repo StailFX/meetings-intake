@@ -5,6 +5,7 @@ import styled from '@emotion/styled'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Provider, ReactReduxContext } from 'react-redux'
 import MeetingImportScreen, { type MeetingDraft } from './MeetingImportScreen'
+import { AudioGuard } from './AudioImport'
 import AgendaScreen from './AgendaScreen'
 import { Access, Team, UserMenu, useSession } from './Team'
 import { Landing } from './Landing'
@@ -1245,10 +1246,19 @@ function ShellContent() {
     }
   }, [])
 
+  const audioActive = useRef(false)
+  const canLeave = useCallback((path?: string) => {
+    if (!audioActive.current || (path && /^\/meetings\/*(?:\?|$)/.test(path))) return true
+    return window.confirm('Запись не сохранена. Если продолжить, она будет потеряна. Выйти?')
+  }, [])
+
   const navigate = useCallback((nextPath: string) => {
     const url = sourceRouteWithReturn(nextPath)
+    if (!canLeave(url.pathname)) return
     if (hashMode) {
-      window.history.pushState(null, '', routeHref(url.pathname + url.search))
+      if (!audioActive.current || url.pathname + url.search !== shellRoute()) {
+        window.history.pushState(null, '', routeHref(url.pathname + url.search))
+      }
       setLocationPath(url.pathname + url.search)
       window.scrollTo({ top: 0, behavior: 'auto' })
       return
@@ -1258,17 +1268,39 @@ function ShellContent() {
     }
     setLocationPath(url.pathname + url.search)
     window.scrollTo({ top: 0, behavior: 'auto' })
-  }, [hashMode])
+  }, [hashMode, canLeave])
 
-  useEffect(() => {
-    const onPopState = () => setLocationPath(shellRoute())
+  useLayoutEffect(() => {
+    // A traversal can emit both popstate and hashchange. Decide once per destination.
+    const { navigation } = window as Window & { navigation?: { currentEntry?: { index: number } } }
+    let originalIndex = navigation?.currentEntry?.index
+    let handled = locationPath
+    const onPopState = () => {
+      const next = shellRoute()
+      const index = navigation?.currentEntry?.index
+      if (next === locationPath) originalIndex = index
+      if (next === handled) return
+      handled = next
+      if (next === locationPath) return
+      if (canLeave(next)) {
+        setLocationPath(next)
+        return
+      }
+      // Preserve the rejected history entry so Back can be tried again.
+      if (originalIndex !== undefined && index !== undefined && originalIndex !== index) {
+        window.history.go(originalIndex - index)
+      } else {
+        window.history.replaceState(window.history.state, '', routeHref(locationPath))
+        handled = locationPath
+      }
+    }
     window.addEventListener('popstate', onPopState)
     window.addEventListener('hashchange', onPopState)
     return () => {
       window.removeEventListener('popstate', onPopState)
       window.removeEventListener('hashchange', onPopState)
     }
-  }, [])
+  }, [locationPath, canLeave])
 
   const refreshRoles = useCallback(() => {
     void services
@@ -1429,6 +1461,7 @@ function ShellContent() {
   } : {}
 
   async function logout() {
+    if (!canLeave()) return
     try {
       await apiJson('/auth/logout', {})
       onUnauthorized()
@@ -1555,15 +1588,17 @@ function ShellContent() {
             >
               {parsed.section === 'team' && account?.role === 'owner' && <Team account={account} />}
               {parsed.section === 'meetings' && writable && (
-                <MeetingImportScreen
-                  draft={meetingDraft}
-                  aiParse={flags.aiParse}
-                  embedded
-                  shared={!sandbox}
-                  initialSource={!sandbox && currentUrl.searchParams.get('source') === 'audio' ? 'audio' : undefined}
-                  meetingId={parsed.meetingId}
-                  navigate={navigate}
-                />
+                <AudioGuard.Provider value={audioActive}>
+                  <MeetingImportScreen
+                    draft={meetingDraft}
+                    aiParse={flags.aiParse}
+                    embedded
+                    shared={!sandbox}
+                    initialSource={!sandbox && currentUrl.searchParams.get('source') === 'audio' ? 'audio' : undefined}
+                    meetingId={parsed.meetingId}
+                    navigate={navigate}
+                  />
+                </AudioGuard.Provider>
               )}
 
               {parsed.section === 'protocol' && sandbox && (
