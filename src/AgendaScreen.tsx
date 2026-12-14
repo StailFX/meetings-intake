@@ -637,6 +637,7 @@ const agendaGlobalStyles = css`
     .replica-agenda .ra-hero { padding: 20px; }
     .replica-agenda .ra-grid { grid-template-columns: minmax(0, 1fr); }
     .replica-agenda .ra-summary { position: static; }
+    .replica-agenda .ra-topic-actions button { min-height: 44px; }
   }
 
   @media (max-width: 760px) {
