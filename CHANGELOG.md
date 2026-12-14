@@ -3,6 +3,12 @@
 Все заметные изменения проекта фиксируются в этом файле.
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), нумерация версий следует [Семантическому версионированию](https://semver.org/lang/ru/).
 
+## [1.4.1] - 2026-12-14
+
+### Исправлено
+- **Приоритет URL-переопределений `?ff_*` на `/les`**: `createWorkspaceStore` использует `getEffectiveFeatureFlags(location.search)` после наложения настроек хоста `les`, поэтому `?ff_agenda=0`, `?ff_followup=0`, `?ff_aiParse=0`, `?ff_trackerCopy=0`, `?ff_monetization=0` работают одинаково и на `/les`, и на `/meetings-intake`.
+- **Снятие галочек фич в `admin.brojs.ru`**: отсутствие ключа продуктового флага в объекте `getFeatures(app)` от BroJS корректно трактуется как выключенная фича (`false`), при сохранении дефолта `true` вне BroJS.
+
 ## [1.4.0] - 2026-12-14
 
 ### Изменено
