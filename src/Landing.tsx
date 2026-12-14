@@ -1,4 +1,4 @@
-import { Button } from '@replica/ui'
+import { Button, ButtonBase, ReplicaMark } from '@replica/ui'
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Page } from './LandingStyles'
 import estimate from './voice/estimate.mp3?inline'
@@ -44,9 +44,7 @@ function Arrow({ back = false }) {
 
 function Logo() {
   return <span className="rl-brand">
-    <svg aria-hidden="true" width="40" height="40" viewBox="0 0 40 40" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round">
-      <path d="M10 15v10m7-15v20m7-15v10m7-15v20" />
-    </svg>
+    <ReplicaMark />
     Реплика
   </span>
 }
@@ -91,11 +89,11 @@ function VoicePlayer({ moment }: { moment: typeof moments[number] }) {
   return <div className="rl-player">
     <audio key={moment.audio} ref={ref} src={moment.audio} preload="none" onPlaying={() => setPlaying(true)}
       onPause={() => setPlaying(false)} onEnded={() => wave.current?.style.removeProperty('--played')} />
-    <Button type="button" className="rl-play" aria-label={playing ? 'Пауза' : 'Прослушать реплику'} onClick={toggle}>
+    <ButtonBase type="button" className="rl-play" aria-label={playing ? 'Пауза' : 'Прослушать реплику'} onClick={toggle}>
       <svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true">
         {playing ? <path d="M5 4h4v14H5zM13 4h4v14h-4z" /> : <path d="M6 4.1a1 1 0 0 1 1.5-.87l12 6.9a1 1 0 0 1 0 1.74l-12 6.9A1 1 0 0 1 6 17.9z" />}
       </svg>
-    </Button>
+    </ButtonBase>
     {failed ? <span role="alert">Не удалось включить звук. Попробуйте ещё раз.</span> :
       <div key={moment.name} ref={wave} className="rl-wave" aria-hidden="true">
         {moment.wave.map((size, i) => <i key={i} style={{
@@ -191,7 +189,7 @@ function MeetingPreview() {
       <Button type="button" variant="ghost" aria-label="Предыдущая реплика" onClick={() => move(-1)}><Arrow back /></Button>
       <div className="rl-dots" role="group" aria-label="Выбор примера">
         {moments.map((item, i) => (
-          <button
+          <ButtonBase
             key={item.name}
             ref={node => { dotRefs.current[i] = node }}
             type="button"
@@ -201,7 +199,7 @@ function MeetingPreview() {
             onClick={() => goTo(i)}
           >
             <span aria-hidden="true" />
-          </button>
+          </ButtonBase>
         ))}
       </div>
       <Button type="button" variant="ghost" aria-label="Следующая реплика" onClick={() => move(1)}><Arrow /></Button>
@@ -215,9 +213,9 @@ function Questions() {
     <h2 id="rl-questions" tabIndex={-1}>Вопросы и ответы</h2>
     <div>{questions.map(([question, answer], i) =>
       <div className="rl-question" key={question}>
-        <h3><button type="button" aria-expanded={open === i} aria-controls={'rl-answer-'+i} onClick={() => setOpen(open === i ? undefined : i)}>
+        <h3><ButtonBase type="button" aria-expanded={open === i} aria-controls={'rl-answer-'+i} onClick={() => setOpen(open === i ? undefined : i)}>
           {question}<span aria-hidden="true" />
-        </button></h3>
+        </ButtonBase></h3>
         <div className="rl-answer" aria-hidden={open !== i} id={'rl-answer-'+i}><div><p>{answer}</p></div></div>
       </div>
     )}</div>
@@ -236,8 +234,8 @@ export function Landing({ onLogin, onRegister }: { onLogin: () => void; onRegist
       <header>
         <Logo />
         <nav aria-label="О Реплике">
-          <button type="button" onClick={() => jump('rl-how')}>Как это работает</button>
-          <button type="button" onClick={() => jump('rl-questions')}>Вопросы</button>
+          <ButtonBase type="button" onClick={() => jump('rl-how')}>Как это работает</ButtonBase>
+          <ButtonBase type="button" onClick={() => jump('rl-questions')}>Вопросы</ButtonBase>
         </nav>
         <Button type="button" variant="secondary" className="rl-login" onClick={onLogin} iconRight={<Arrow />}>Войти</Button>
       </header>
