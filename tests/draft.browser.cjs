@@ -41,7 +41,33 @@ async function run(browser) {
   await link('Встречи')
   assert.equal(await title.inputValue(), '')
   assert.equal(await text.inputValue(), '')
-  console.log('Draft, preview, protocol limit and cleanup passed')
+  await title.fill('Проверка конкурирующих сохранений')
+  await text.fill('Первая версия')
+  let release, started
+  const pause = new Promise(resolve => { release = resolve })
+  const saving = new Promise(resolve => { started = resolve })
+  await page.route('**/api/meetings', async route => {
+    if (route.request().method() === 'POST') { started(); await pause }
+    await route.continue()
+  })
+  const response = page.waitForResponse(r => r.url().endsWith('/api/meetings') && r.request().method() === 'POST')
+  await button('Сохранить встречу')
+  await saving
+  await link('Сводка')
+  await page.getByRole('heading', {name:'Сводка команды'}).waitFor()
+  await link('Встречи')
+  await text.fill('Новая версия')
+  release()
+  assert.equal((await response).status(), 200)
+  await link('Сводка')
+  await page.getByRole('heading', {name:'Сводка команды'}).waitFor()
+  await link('Встречи')
+  assert.equal(await text.inputValue(), 'Новая версия')
+  await page.getByRole('combobox', {name:'Участник (мобильный)'}).click()
+  await page.getByRole('option', {name:'Олег',exact:true}).click()
+  assert.equal(await text.inputValue(), '')
+  assert.equal(await title.inputValue(), '')
+  console.log('Draft, limits, delayed response and identity isolation passed')
 }
 ;(async()=>{const browser=await chromium.launch({channel:'chrome'})
   try { await run(browser) } finally { await browser.close() }
