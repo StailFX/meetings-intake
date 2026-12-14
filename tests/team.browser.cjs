@@ -147,6 +147,10 @@ async function exercise(browser) {
   await page.getByRole('heading', { name: 'Вход' }).waitFor()
   role = 'owner'
   await page.getByRole('button', { name: 'Регистрация команды' }).click()
+  await page.getByRole("button", { name: "Создать команду", exact: true }).click()
+  assert(await page.locator("input[name=teamName]").evaluate(el => el === document.activeElement))
+  await page.getByText("Введите название команды.").waitFor()
+  await page.getByText("Введите имя.").waitFor()
   await page.locator('input[name=teamName]').fill('Лес')
   await page.locator('input[name=name]').fill(user.name)
   await submit('Создать команду')
