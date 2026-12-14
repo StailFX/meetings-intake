@@ -48,7 +48,6 @@ export const Page = styled.main`
   .rl-login { border-color: #b7c8bc; background: transparent; }
   .rl-login svg { width: 17px; }
   .rl-brand { font-size: 25px; font-weight: 750; letter-spacing: -.05em; }
-  .rl-brand svg { background: ${theme.pine}; color: ${theme.lime}; border-radius: 12px; }
   nav { gap: 32px; }
   nav button, .rl-question button { background: none; border: 0; padding: 0; color: inherit; }
   nav button { min-height: 44px; font-size: 15px; font-weight: 550; position: relative; }
@@ -105,6 +104,7 @@ export const Page = styled.main`
     width: 54px; height: 54px; border: 0; color: ${theme.pineDeep}; background: ${theme.lime};
   }
   .rl-player .rl-play:hover { background: #e2ffac; color: ${theme.pineDeep}; box-shadow: 0 0 0 6px #d8f6a222; }
+  .rl-player .rl-play:active { background: #c9ef86; transform: scale(.96); }
   .rl-player .rl-play:focus-visible { outline-color: white; }
   .rl-wave {
     flex: 1; display: flex; height: 70px; align-items: center; justify-content: space-between;
