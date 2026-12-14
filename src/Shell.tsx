@@ -4,7 +4,7 @@ import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Provider, ReactReduxContext } from 'react-redux'
-import MeetingImportScreen from './MeetingImportScreen'
+import MeetingImportScreen, { type MeetingDraft } from './MeetingImportScreen'
 import AgendaScreen from './AgendaScreen'
 import { Access, Team, UserMenu, useSession } from './Team'
 import { Landing } from './Landing'
@@ -1212,6 +1212,9 @@ function ShellContent() {
   const { session, account, setSession, retry } = useSession(flags.auth, apiBaseUrl)
   const actor = account?.user.name ?? legacyActor
   const writable = !account || account.role === 'owner' || account.role === 'lead'
+  // Only keep the unsaved transcript while this identity owns the shell.
+  const meetingDraft = useMemo<MeetingDraft>(() => ({}), [session, actor, apiBaseUrl])
+  const guestEmail = useMemo(() => ({ current: '' }), [session])
   const actorRef = useRef(actor)
   actorRef.current = actor
   const toastTimerRef = useRef<number | undefined>(undefined)
@@ -1443,6 +1446,7 @@ function ShellContent() {
       session={session}
       invite={invite}
       retry={retry}
+      guestEmail={accessRoute ? guestEmail : undefined}
       initialRegister={currentUrl.pathname === '/register'}
       navigateGuest={accessRoute ? navigate : undefined}
       onSuccess={next => {
@@ -1552,6 +1556,8 @@ function ShellContent() {
               {parsed.section === 'team' && account?.role === 'owner' && <Team account={account} />}
               {parsed.section === 'meetings' && writable && (
                 <MeetingImportScreen
+                  draft={meetingDraft}
+                  aiParse={flags.aiParse}
                   embedded
                   shared={!sandbox}
                   initialSource={!sandbox && currentUrl.searchParams.get('source') === 'audio' ? 'audio' : undefined}

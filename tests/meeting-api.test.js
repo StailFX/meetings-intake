@@ -198,3 +198,15 @@ test('team bootstrap propagates timeouts and can be retried', async () => {
   await expect(client.getIdentity(false)).rejects.toThrow('timeout')
   expect(await client.getIdentity(false)).toBeNull()
 })
+
+test('protocol limits count characters, line breaks and segments before starting a run', () => {
+  const segments = (count, length) => Array.from({length: count}, () => ({rawText: '🙂'.repeat(length)}))
+  expect(api.protocolLimit(segments(500, 1))).toBeUndefined()
+  expect(api.protocolLimit(segments(501, 1))).toContain('501')
+  expect(api.protocolLimit(segments(1, 3000))).toBeUndefined()
+  expect(api.protocolLimit(segments(1, 3001))).toContain('3001')
+  const exact = [...segments(19, 3000), ...segments(1, 2981)]
+  expect(api.protocolLimit(exact)).toBeUndefined()
+  exact[19].rawText += 'я'
+  expect(api.protocolLimit(exact)).toContain('60001')
+})
