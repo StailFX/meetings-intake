@@ -56,3 +56,17 @@ export function reducer(state: State, action: Action): State {
       return draft(state.index)
   }
 }
+
+export const steps = {
+  draft: ['Черновик', 'Опубликовать в примере'],
+  pending: ['Ожидает принятия', 'Принять поручение'],
+  todo: ['К работе', 'Начать'],
+  in_progress: ['В работе', 'Завершить'],
+  done: ['Готово', 'Вернуть в работу'],
+}
+
+export function formatDate(value: string) {
+  return new Date(value).toLocaleDateString('ru-RU', {
+    day: 'numeric', month: 'long', year: value.startsWith('2026') ? undefined : 'numeric', timeZone: 'UTC',
+  })
+}
