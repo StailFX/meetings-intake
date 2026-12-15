@@ -45,7 +45,7 @@ export default defineConfig(({ command, isPreview }) => {
         if (config.server.host !== host) throw new Error('Hero доступен только на 127.0.0.1.')
       },
       transformIndexHtml(html) {
-        return html.replace('<script src="/vendor/system.min.js"></script>', '')
+        return html.replace('</head>', '<link rel="icon" href="data:,"></head>').replace('<script src="/vendor/system.min.js"></script>', '')
       },
       resolveId(source, importer) {
         if (source === './Landing' && importer === localFile('./src/Shell.tsx')) {
