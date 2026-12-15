@@ -113,6 +113,7 @@ export type ShowcaseHandle = { openAgenda: () => void; openSummary: () => void }
 export const ProductShowcase = forwardRef<ShowcaseHandle, ShowcaseProps>(function ProductShowcase(props, ref) {
   const id = useId()
   const [active, setActive] = useState<View>('digest')
+  const [leaving, setLeaving] = useState<View>()
   const [collapsed, setCollapsed] = useState(false)
   const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 899px)').matches)
   const triggers = useRef(new Map<View, HTMLButtonElement>())
@@ -124,6 +125,7 @@ export const ProductShowcase = forwardRef<ShowcaseHandle, ShowcaseProps>(functio
       for (const [view, element] of triggers.current) {
         if (element === document.activeElement) focusAfterRender.current = view
       }
+      setLeaving(undefined)
       setMobile(media.matches)
       setCollapsed(false)
     }
@@ -131,23 +133,48 @@ export const ProductShowcase = forwardRef<ShowcaseHandle, ShowcaseProps>(functio
     return () => media.removeEventListener('change', update)
   }, [])
 
+  useEffect(() => {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    const finish = () => setLeaving(undefined)
+    reduced.addEventListener('change', finish)
+    return () => reduced.removeEventListener('change', finish)
+  }, [])
+
+  function select(view: View, close = false) {
+    if (active === view && collapsed === close) return
+    const animate = !collapsed && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    setLeaving(animate ? active : undefined)
+    setActive(view)
+    setCollapsed(close)
+  }
+
   useLayoutEffect(() => {
     if (!focusAfterRender.current) return
     const trigger = triggers.current.get(focusAfterRender.current)
     trigger?.focus({ preventScroll: true })
-    scrollToContent(trigger)
+    if (trigger && mobile) scrollToView(trigger)
+    else scrollToContent(trigger)
     focusAfterRender.current = null
   }, [mobile, active, collapsed])
 
+  function scrollToView(trigger: HTMLButtonElement) {
+    // When the preceding accordion closes, aim at the trigger's final position.
+    const closing = trigger.closest('[data-showcase]')?.querySelector('[data-leaving]')
+    if (closing && (closing.compareDocumentPosition(trigger) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      trigger.style.scrollMarginTop = (closing.getBoundingClientRect().height + 10) + 'px'
+    }
+    scrollToContent(trigger, 'start')
+    trigger.style.removeProperty('scroll-margin-top')
+  }
+
   function open(view: View) {
-    setActive(view)
-    setCollapsed(false)
+    select(view)
     const trigger = triggers.current.get(view)
     trigger?.focus({ preventScroll: true })
     requestAnimationFrame(() => {
       if (document.activeElement !== trigger) return
-      const destination = mobile ? trigger : trigger?.closest('[data-showcase]')
-      scrollToContent(destination, mobile ? 'start' : 'center')
+      if (mobile && trigger) scrollToView(trigger)
+      else scrollToContent(trigger?.closest('[data-showcase]'), 'center')
     })
   }
   useImperativeHandle(ref, () => ({
@@ -166,8 +193,7 @@ export const ProductShowcase = forwardRef<ShowcaseHandle, ShowcaseProps>(functio
       aria-expanded={mobile ? selected : undefined} tabIndex={mobile || selected ? 0 : -1}
       onClick={() => {
         if (mobile && !selected) focusAfterRender.current = view.id
-        setActive(view.id)
-        setCollapsed(mobile && selected)
+        select(view.id, mobile && selected)
       }}
       onKeyDown={event => {
         if (mobile || event.altKey || event.ctrlKey || event.metaKey) return
@@ -192,12 +218,17 @@ export const ProductShowcase = forwardRef<ShowcaseHandle, ShowcaseProps>(functio
 
   function panel(view: typeof views[number]) {
     const visible = view.id === active && !collapsed
+    const exiting = view.id === leaving
     return <div key={view.id} id={id + view.id + '-panel'} aria-labelledby={id + view.id}
-      hidden={!visible} role={mobile ? 'region' : 'tabpanel'} tabIndex={mobile ? undefined : 0}>
-      {visible && <>
+      data-leaving={exiting || undefined} aria-hidden={exiting || undefined} ref={node => { if (node) node.inert = exiting }}
+      onAnimationEnd={event => {
+        if (exiting && event.target === event.currentTarget) setLeaving(undefined)
+      }}
+      hidden={!visible && !exiting} role={mobile ? 'region' : 'tabpanel'} tabIndex={mobile ? undefined : 0}>
+      {(visible || exiting) && <div className="screen">
         {mobile && <p className="view-detail">{view.detail}</p>}
         <Workspace view={view.id} open={open} {...props} />
-      </>}
+      </div>}
     </div>
   }
 
@@ -210,7 +241,11 @@ export const ProductShowcase = forwardRef<ShowcaseHandle, ShowcaseProps>(functio
     <div data-showcase>
       {mobile ? views.map((view, index) => <div key={view.id}>{control(view, index)}{panel(view)}</div>) :
         <>
-          <div role="tablist" aria-label="Возможности Реплики" aria-orientation="vertical">{views.map(control)}</div>
+          <div role="tablist" aria-label="Возможности Реплики" aria-orientation="vertical">
+            <span className="tab-marker" aria-hidden="true"
+              style={{ transform: `translateY(calc(${views.findIndex(view => view.id === active)} * (100% + 4px)))` }} />
+            {views.map(control)}
+          </div>
           {views.map(panel)}
         </>}
     </div>
