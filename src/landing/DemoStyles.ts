@@ -31,8 +31,8 @@ export const Stage = styled.section`
   }
   button.play:hover { background: #eaffca; }
   .audio .wave { flex: 1; min-width: 0; height: 48px; }
-  .base { fill: #a7d8bd; }
-  .elapsed { fill: var(--lime); clip-path: inset(0 calc(100% - var(--played, 0%)) 0 0); }
+  .base { stroke: #a7d8bd; }
+  .elapsed { stroke: var(--lime); clip-path: inset(0 calc(100% - var(--played, 0%)) 0 0); }
   .duration { font-size: 14px; font-variant-numeric: tabular-nums; color: #d7ebe2; }
   .text-only { font-size: 15px; color: #c9ded6; }
   blockquote {

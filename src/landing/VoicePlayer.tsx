@@ -14,7 +14,26 @@ const waves = {
 }
 const durations = { estimate: 3.531, poster: 3.363, launch: 3.519 }
 
-export function VoicePlayer({ track, onStart }: { track: keyof typeof tracks; onStart: () => void }) {
+// Approximate phrase boundaries in seconds, including the silence in each clip.
+const cues = {
+  estimate: [[.42, 'name'], [.94, 'date'], [1.48, 'action'], [3.05, undefined]],
+  poster: [[.42, 'name'], [1.01, 'action'], [2.16, 'date'], [2.86, undefined]],
+  launch: [[.41, 'name'], [.98, 'date'], [1.69, 'action'], [3.02, undefined]],
+} as const
+
+function wavePath(samples: number[]) {
+  return samples.map((h, i) => `M${i * 4 + 2} ${25 - h / 2 + 1}v${h - 2}`).join('')
+}
+
+const paths = { estimate: wavePath(waves.estimate), poster: wavePath(waves.poster), launch: wavePath(waves.launch) }
+
+type Props = {
+  track: keyof typeof tracks
+  onStart: () => void
+  onCue: (part?: string) => void
+}
+
+export function VoicePlayer({ track, onStart, onCue }: Props) {
   const ref = useRef<HTMLAudioElement>(null)
   const wave = useRef<SVGSVGElement>(null)
   const [playing, setPlaying] = useState(false)
@@ -35,18 +54,45 @@ export function VoicePlayer({ track, onStart }: { track: keyof typeof tracks; on
   useEffect(() => {
     if (!playing) return
     const audio = ref.current!
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
     let frame = 0
+    let previous: string | undefined
     function update() {
-      if (audio.duration) wave.current?.style.setProperty('--played', (100 * audio.currentTime / audio.duration) + '%')
+      if (motion.matches || audio.paused) return
+      const time = audio.currentTime
+      if (audio.duration) wave.current?.style.setProperty('--played', (100 * time / audio.duration) + '%')
+      let part: string | undefined
+      for (const [start, field] of cues[track]) {
+        if (time < start) break
+        part = field
+      }
+      if (part !== previous) {
+        previous = part
+        onCue(part)
+      }
       frame = requestAnimationFrame(update)
     }
+    function syncMotion() {
+      cancelAnimationFrame(frame)
+      previous = undefined
+      onCue()
+      update()
+    }
+    motion.addEventListener('change', syncMotion)
     update()
-    return () => cancelAnimationFrame(frame)
-  }, [playing])
+    return () => {
+      motion.removeEventListener('change', syncMotion)
+      cancelAnimationFrame(frame)
+      onCue()
+    }
+  }, [playing, track, onCue])
 
   async function toggle() {
     const audio = ref.current!
-    if (!audio.paused) return audio.pause()
+    if (!audio.paused) {
+      onCue()
+      return audio.pause()
+    }
     onStart()
     const id = ++attempt.current
     if (status === 'failed') audio.load()
@@ -78,10 +124,9 @@ export function VoicePlayer({ track, onStart }: { track: keyof typeof tracks; on
     </ButtonBase>
     {status === 'failed' ? <span role="alert">Не удалось включить звук. Текст примера доступен ниже.</span> :
       <>
-        <svg ref={wave} className="wave" viewBox="0 0 360 50" preserveAspectRatio="none" aria-hidden="true">
-          {['base', 'elapsed'].map(part => <g key={part} className={part}>
-            {waves[track].map((h,i) => <rect key={i} x={i*4} y={25-h/2} width="2.55" height={h} rx="1.25"/>)}
-          </g>)}
+        <svg ref={wave} className="wave" strokeWidth="2.55" strokeLinecap="round" viewBox="0 0 360 50" preserveAspectRatio="none" aria-hidden="true">
+          <path className="base" d={paths[track]}/>
+          <path className="elapsed" d={paths[track]}/>
         </svg>
         <span className="duration">{status === 'loading' ? 'Загрузка…' : '0:0' + (playing || seconds ? seconds : Math.floor(durations[track]))}</span>
       </>}
