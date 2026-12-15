@@ -9,6 +9,7 @@ export const Page = styled.div`
   --ink: ${tokens.color.ink};
   --section-space: clamp(80px, 8.5vw, 134px);
   --page-pad: clamp(32px, 6.25vw, 120px);
+  --settle: cubic-bezier(.22, .61, .26, 1);
   --rule: 1px solid #103f3626;
   color: var(--ink); background: ${replicaTheme.bg};
   font: 16px/1.5 ${tokens.font.sans}; -webkit-font-smoothing: antialiased;
@@ -88,7 +89,9 @@ export const Page = styled.div`
     font-size: clamp(17px, 1.45vw, 20px); font-weight: 600; line-height: 1.35;
     padding: 24px 0; gap: 16px; letter-spacing: -.02em;
   }
-  .answers h3 svg { width: 22px; height: 22px; color: var(--pine); }
+  .answers [role=region] { transition-duration: 520ms, 0s; }
+  .answers [role=region][data-open=false] { transition-delay: 0s, 520ms; }
+  .answers h3 svg { transition-duration: 440ms; width: 22px; height: 22px; color: var(--pine); }
   .answers p { font-size: 17px; line-height: 1.56; padding: 0 24px 15px 0; color: var(--muted); max-width: 68ch; }
   & footer { color: white; background: ${tokens.color.pineDeep}; }
   .closing {

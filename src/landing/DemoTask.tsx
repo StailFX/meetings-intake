@@ -1,5 +1,6 @@
 import { Button, ButtonBase, DatePicker } from '@replica/ui'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { scrollToContent } from './useLandingMotion'
 import { Icon } from './Icons'
 import { formatDate, steps, type initialState, type reducer, type Step } from './demoState'
 import { scenarios } from './scenarios'
@@ -42,7 +43,7 @@ export function DemoTask({ state, dispatch, interrupt, onRegister, onSummary, on
     if (!focus) return
     const target = focus === 'step' ? heading : focus === 'source' ? context : trigger
     target.current?.focus({ preventScroll: true })
-    target.current?.scrollIntoView({ block: 'nearest' })
+    scrollToContent(target.current)
     setFocus(undefined)
   }, [focus])
 
