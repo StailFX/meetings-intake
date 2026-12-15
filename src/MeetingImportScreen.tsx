@@ -762,6 +762,36 @@ const RU_MONTHS = [
   'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря',
 ]
 
+const TIME_ZONE_LABELS: Record<string, string> = {
+  'Europe/Moscow': 'Москва',
+  'Europe/Kaliningrad': 'Калининград',
+  'Europe/Samara': 'Самара',
+  'Europe/Volgograd': 'Волгоград',
+  'Europe/Saratov': 'Саратов',
+  'Europe/Minsk': 'Минск',
+  'Asia/Yekaterinburg': 'Екатеринбург',
+  'Asia/Omsk': 'Омск',
+  'Asia/Novosibirsk': 'Новосибирск',
+  'Asia/Krasnoyarsk': 'Красноярск',
+  'Asia/Irkutsk': 'Иркутск',
+  'Asia/Yakutsk': 'Якутск',
+  'Asia/Vladivostok': 'Владивосток',
+  'Asia/Magadan': 'Магадан',
+  'Asia/Kamchatka': 'Камчатка',
+  'Asia/Almaty': 'Алматы',
+  'Asia/Tbilisi': 'Тбилиси',
+  'Asia/Yerevan': 'Ереван',
+  'Asia/Dubai': 'Дубай',
+  'Europe/London': 'Лондон',
+  'Europe/Berlin': 'Берлин',
+  'Etc/UTC': 'UTC',
+  UTC: 'UTC',
+}
+
+function formatTimeZone(value: string) {
+  return TIME_ZONE_LABELS[value] ?? value
+}
+
 function formatMeetingDate(value?: string | null) {
   if (!value) return 'Дата не указана'
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim())
@@ -1009,7 +1039,7 @@ function SavedMeetingView({ meeting: initial, access, navigate, aiParse }: { aiP
     <header className="ri-pagehead">
       <h1>{meeting.title}</h1>
       <p className="ri-muted">
-        {formatMeetingDate(meeting.meetingDate)} · {meeting.timeZone}
+        {formatMeetingDate(meeting.meetingDate)} · {formatTimeZone(meeting.timeZone)}
       </p>
     </header>
     <ImportCard className="ri-card" aria-label="Протокол">
@@ -1090,7 +1120,11 @@ function MeetingForm({ initialSource, draft, onImported, onSaved, access, previo
   }, [draft, title, meetingDate, timeZone, participants, text])
   const [file, setFile] = useState<File>()
   const [audioActive, setAudioActive] = useState(false)
-  const [source, setSource] = useState<'text' | 'file' | 'audio'>(onImported && initialSource ? initialSource : 'text')
+  const hasAudioImport = Boolean(onImported)
+  const [source, setSource] = useState<'text' | 'file' | 'audio'>(hasAudioImport && initialSource ? initialSource : 'text')
+  useEffect(() => {
+    if (hasAudioImport && initialSource) setSource(initialSource)
+  }, [hasAudioImport, initialSource])
   const [preview, setPreview] = useState<ParsedTranscript>()
   const [errors, setErrors] = useState<Errors>({})
   const [error, setError] = useState('')
