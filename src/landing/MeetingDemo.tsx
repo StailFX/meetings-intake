@@ -24,6 +24,7 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
   const [spoken, setSpoken] = useState<string>()
   const [started, setStarted] = useState(false)
   const [source, setSource] = useState(false)
+  const [returnToTask, setReturnToTask] = useState(false)
   const [generation, setGeneration] = useState(0)
   const [direction, setDirection] = useState<'prev' | 'next'>()
   const refocusPlayer = useRef(false)
@@ -72,6 +73,18 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
     ;(play ?? choices.current[index])?.focus({ preventScroll: true })
   }, [index])
 
+  useLayoutEffect(() => {
+    if (!returnToTask) return
+    setReturnToTask(false)
+    const card = stage.current?.querySelector<HTMLElement>('[data-step]')
+    if (!card) return
+    card.querySelector<HTMLElement>('h3')?.focus({ preventScroll: true })
+    const { top, bottom, height } = card.getBoundingClientRect()
+    if (top >= 0 && bottom <= window.innerHeight) return
+    if (height <= window.innerHeight) scrollToContent(card, 'center')
+    else scrollToContent(card.querySelector('[role=status]')?.parentElement, 'start')
+  }, [returnToTask])
+
   function focusExample() {
     const example = stage.current
     if (!example) return
@@ -84,8 +97,13 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
   useImperativeHandle(ref, () => ({
     focusExample,
     explore() {
+      if (step !== 'draft' || source || scene.date !== state.date) {
+        interrupt()
+        setSource(false)
+        setReturnToTask(true)
+        return
+      }
       focusExample()
-      if (step !== 'draft' || source || scene.date !== state.date) return
       setStarted(true)
       if (scene.audio) return player.current?.replay()
       cancel()

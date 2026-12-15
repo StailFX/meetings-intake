@@ -39,7 +39,7 @@ export const VoicePlayer = forwardRef<VoicePlayerHandle, Props>(function VoicePl
   const ref = useRef<HTMLAudioElement>(null)
   const wave = useRef<SVGSVGElement>(null)
   const [playing, setPlaying] = useState(false)
-  const [seconds, setSeconds] = useState(0)
+  const [seconds, setSeconds] = useState<number>()
   const [status, setStatus] = useState<'ready' | 'loading' | 'failed'>('ready')
   const attempt = useRef(0)
   const timer = useRef<number>()
@@ -125,7 +125,10 @@ export const VoicePlayer = forwardRef<VoicePlayerHandle, Props>(function VoicePl
 
   return <div className="audio">
     <audio ref={ref} src={tracks[track]} preload="none"
-      onPlaying={() => setPlaying(true)}
+      onPlaying={event => {
+        setSeconds(Math.floor(event.currentTarget.currentTime))
+        setPlaying(true)
+      }}
       onTimeUpdate={event => setSeconds(Math.floor(event.currentTarget.currentTime))}
       onPause={event => {
         if (!event.currentTarget.paused) return
@@ -134,7 +137,7 @@ export const VoicePlayer = forwardRef<VoicePlayerHandle, Props>(function VoicePl
         setStatus('ready')
         setPlaying(false)
       }}
-      onEnded={() => { wave.current?.style.removeProperty('--played'); setSeconds(0) }} />
+      onEnded={() => { wave.current?.style.removeProperty('--played'); setSeconds(undefined) }} />
     <ButtonBase className="play" aria-label={playing ? 'Пауза' : status === 'failed' ? 'Повторить' : 'Прослушать реплику'} onClick={toggle}>
       <Icon name={playing ? 'pause' : 'play'} size={22} />
     </ButtonBase>
@@ -144,7 +147,7 @@ export const VoicePlayer = forwardRef<VoicePlayerHandle, Props>(function VoicePl
           <path className="base" d={paths[track]}/>
           <path className="elapsed" d={paths[track]}/>
         </svg>
-        <span className="duration">{status === 'loading' ? 'Загрузка…' : '0:0' + (playing || seconds ? seconds : Math.floor(durations[track]))}</span>
+        <span className="duration">{status === 'loading' ? 'Загрузка…' : '0:0' + (seconds ?? Math.floor(durations[track]))}</span>
       </>}
   </div>
 })
