@@ -140,7 +140,7 @@ export const ProductShowcase = forwardRef<ShowcaseHandle>(function ProductShowca
 
   function control(view: typeof views[number], index: number) {
     const selected = view.id === active && !collapsed
-    return <ButtonBase key={view.id} id={id + view.id} ref={node => {
+    return <ButtonBase key={'control-' + view.id} id={id + view.id} ref={node => {
       if (node) triggers.current.set(view.id, node)
       else triggers.current.delete(view.id)
     }}
