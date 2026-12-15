@@ -79,8 +79,7 @@ export const Hero = styled.div`
     width: 32px; height: 32px; transition: background 160ms;
   }
   @media (hover: hover) {
-    & button.signin:hover, & button.explore:hover span { background: #ffffff19; }
-    & button.register:hover { background: #e6ffbd; }
+    & button.explore:hover span { background: #ffffff19; }
     & button.register:hover svg { transform: translateX(3px); }
   }
   @media (max-width: 1199px) {

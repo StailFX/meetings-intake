@@ -58,7 +58,10 @@ export const Page = styled.div`
     gap: 20px; font-size: 16px; min-height: 52px; border-radius: 32px;
     padding: 10px 24px; margin-top: 30px; background: var(--lime); color: var(--pine);
   }
-  & button.agenda-link:hover { background: #e6ffbd; }
+  && button:is(.agenda-link, .register):hover { background: #e6ffbd; }
+  && button:is(.agenda-link, .register):active { background: #c4e98c; }
+  && button.signin:hover { background: #ffffff19; }
+  && button.signin:active { background: #ffffff30; }
   & button.agenda-link:focus-visible { outline-color: var(--lime); }
   .agenda-link svg { transform: rotate(-45deg); }
   .timeline { --node: 58px; --gap: 44px; list-style: none; padding: 0; }
@@ -109,11 +112,9 @@ export const Page = styled.div`
     padding: 0 26px; min-height: 56px; gap: 20px; font-size: 17px;
     background: var(--lime); color: var(--pine); border-radius: 30px; font-weight: 650;
   }
-  .closing-actions button.register:hover { background: #e6ffbd; }
   .footer-line { display: flex; align-items: center; justify-content: space-between; padding: 28px 0; border-top: 1px solid #ffffff30; }
   .footer-line .branding { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 23px; letter-spacing: -.05em; }
   .footer-line button.signin { min-height: 44px; padding-inline: 20px; border: 1px solid #ffffff50; border-radius: 30px; color: white; font-size: 15px; gap: 10px; }
-  .footer-line button.signin:hover { background: #ffffff19; }
   @media (max-width: 1199px) { --page-pad: 4vw; }
   @media (max-width: 899px) {
     --page-pad: 5vw;
