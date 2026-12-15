@@ -45,30 +45,39 @@ export const Page = styled.div`
   }
   .split { display: grid; align-items: start; gap: clamp(48px, 7vw, 100px); grid-template-columns: 1fr 1.35fr; }
   .next-meeting {
-    background: linear-gradient(104deg, #e4eee1 28%, #eaf3d9);
-    padding-block: clamp(64px, 7vw, 110px);
+    overflow: hidden; color: white; isolation: isolate; position: relative;
+    background: radial-gradient(ellipse at 75% 100%, #1b5646, transparent 70%), #0b342d;
+    padding-block: clamp(68px, 7vw, 110px);
   }
-  .next-meeting .split { grid-template-columns: 1.2fr 1fr; align-items: center; }
-  .next-meeting p { max-width: 43ch; margin-top: 20px; }
+  .next-meeting .split { grid-template-columns: 1.15fr 1fr; align-items: center; }
+  .next-meeting .kicker, .next-meeting h2 em { color: var(--lime); }
+  .next-meeting h2 { color: white; }
+  .next-meeting h2 em { display: block; }
+  .next-meeting h2 + p { max-width: 44ch; margin-top: 20px; color: #d3e2dc; }
   & button.agenda-link {
     gap: 20px; font-size: 16px; min-height: 52px; border-radius: 32px;
-    padding: 10px 24px; margin-top: 30px;
+    padding: 10px 24px; margin-top: 30px; background: var(--lime); color: var(--pine);
   }
+  & button.agenda-link:hover { background: #e6ffbd; }
+  & button.agenda-link:focus-visible { outline-color: var(--lime); }
   .agenda-link svg { transform: rotate(-45deg); }
-  .timeline { list-style: none; padding: 0; }
+  .timeline { --node: 58px; --gap: 44px; list-style: none; padding: 0; }
   .timeline li { display: flex; align-items: center; position: relative; gap: 22px; }
-  .timeline li + li { margin-top: 36px; }
+  .timeline li + li { margin-top: var(--gap); }
   .milestone {
-    width: 58px; height: 58px; flex: none; border-radius: 50%; display: grid; place-items: center;
-    color: var(--pine); border: 1px solid #103f3626; background: #f9fcf6; z-index: 1;
+    width: var(--node); height: var(--node); flex: none; border-radius: 50%; display: grid; place-items: center;
+    color: #d9eee1; border: 1px solid #63917d; background: #15483c; z-index: 1;
   }
-  .timeline li:last-child .milestone { background: var(--pine); color: var(--lime); }
+  .timeline li:last-child .milestone {
+    background: var(--lime); color: var(--pine); border-color: transparent;
+    box-shadow: 0 0 0 8px #d2fba410, 0 0 45px #cafa9630;
+  }
   .timeline li:not(:last-child)::after {
-    content: ''; position: absolute; top: 50%; height: calc(100% + 36px);
-    left: 29px; width: 1px; background: #739c7e;
+    content: ''; position: absolute; top: 50%; height: calc(100% + var(--gap));
+    left: calc(var(--node) / 2); width: 1px; background: #87ae96;
   }
   .timeline strong { display: block; font-size: clamp(20px, 1.8vw, 26px); letter-spacing: -.03em; line-height: 1.22; }
-  .timeline time { display: block; color: var(--muted); margin-bottom: 4px; font-size: 15px; }
+  .timeline time, .timeline div > span { display: block; color: #b6d6c6; margin-bottom: 4px; font-size: 15px; }
   [data-faq] { padding-block: var(--section-space); }
   .answers { min-width: 0; border-top: var(--rule); }
   .answers > div { border-bottom: var(--rule); }
@@ -88,7 +97,7 @@ export const Page = styled.div`
     position: absolute; z-index: -1; inset: auto 0 0; width: 100%; height: 54%; opacity: .7;
     pointer-events: none;
   }
-  .closing h2 { color: white; max-width: 24ch; margin: auto; }
+  .closing h2 { color: white; max-width: 32ch; margin: auto; }
   .closing h2 em {
     display: block; color: var(--lime); text-decoration: underline;
     text-decoration-thickness: .035em; text-decoration-color: #d8f6a26b; text-underline-offset: .13em;
@@ -112,7 +121,7 @@ export const Page = styled.div`
     .section-width { max-width: 660px; }
     .split, .next-meeting .split { grid-template-columns: 100%; gap: 36px; }
     .section-width h2 { font-size: clamp(34px, 6.2vw, 46px); text-wrap: pretty; }
-    .timeline li + li { margin-top: 28px; }
+    .timeline { --gap: 30px; }
     .footer-line { flex-wrap: wrap; gap: 16px; }
     .footer-line nav { order: 3; width: 100%; gap: 24px; }
   }
@@ -125,9 +134,8 @@ export const Page = styled.div`
     .next-meeting { padding-block: 54px; }
     .timeline li { gap: 16px; }
     .timeline strong { font-size: 19px; }
-    .timeline time { font-size: 14px; }
-    .milestone { width: 48px; height: 48px; }
-    .timeline li:not(:last-child)::after { left: 24px; }
+    .timeline time, .timeline div > span { font-size: 14px; }
+    .timeline { --node: 48px; }
     .answers h3 button { font-size: 16px; padding: 20px 0; }
     .answers p { padding-right: 0; }
     .closing { padding: 64px 0 74px; }

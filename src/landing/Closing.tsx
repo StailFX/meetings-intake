@@ -44,8 +44,8 @@ export function Closing({ jump, onLogin, onRegister }: GuestActions & { jump: (t
     <div className="closing">
       <Soundscape />
       <div className="section-width">
-        <h2>Пусть у каждой встречи <em>будет продолжение</em></h2>
-        <p>Создайте команду, добавьте встречу и проверьте первые поручения вместе.</p>
+        <h2>Проведите встречу. <em>Получите план действий.</em></h2>
+        <p>Создайте команду и добавьте запись или текст встречи. Проверьте поручения перед публикацией.</p>
         <div className="closing-actions">
           <Button className="register" onClick={onRegister} iconRight={<Icon name="arrow" />}>Создать команду</Button>
           <ButtonBase onClick={() => jump('example')}><Icon name="up" size={17}/>Вернуться к примеру</ButtonBase>
