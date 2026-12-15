@@ -57,7 +57,7 @@ export const Showcase = styled.section`
   }
   .stats > div { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; padding: 14px; }
   .stats svg { border-radius: 9px; background: var(--lime); color: var(--pine); padding: 6px; width: 30px; height: 30px; }
-  .stats > div:nth-child(2) svg { background: #fcf1d9; color: #7e5114; }
+  .stats > div:nth-of-type(2) svg { background: #fcf1d9; color: #7e5114; }
   .stats > div:last-child svg { background: #e5eee7; }
   .stats strong { font-size: 27px; line-height: 1.2; }
   .stats span { grid-column: 1/-1; font-size: 14px; color: #435d54; }
@@ -73,22 +73,22 @@ export const Showcase = styled.section`
   .open { background: #e8f0ea; color: var(--pine); }
   .board-rows { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
   .board-rows > div { border-radius: 14px; padding: 12px; background: #e9eee5; }
-  .board-rows > div:first-child { grid-column: 1/-1; background: #e1efe5; }
+  .board-rows > div:first-of-type { grid-column: 1/-1; background: #e1efe5; }
   .ticket { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px; }
   .ticket strong { flex: 1 1 180px; }
   .ticket > span:last-child { font-size: 14px; color: var(--muted); margin-left: auto; }
   .lane { margin: 0 0 9px 3px; gap: 8px; font-size: 14px; font-weight: 600; }
   .lane i { width: 7px; height: 7px; border-radius: 50%; background: #297858; }
-  .board-rows > div:first-child i { background: #b8791a; }
+  .board-rows > div:first-of-type i { background: #b8791a; }
   .draft, .agenda-details { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .draft { padding: 23px; }
-  .draft > div:first-child, .draft > div:last-child { grid-column: 1/-1; }
+  .draft > div:first-of-type, .draft > div:last-child { grid-column: 1/-1; }
   .draft strong, .agenda-details strong { font-size: 19px; line-height: 1.3; letter-spacing: -.02em; }
   .draft small, .agenda-details small { display: block; margin-bottom: 8px; }
   .draft p { color: var(--pine); border-left: 3px solid #88a679; padding-left: 12px; }
   .dialogue { padding: 10px; }
   .dialogue > div { display: flex; gap: 15px; padding: 20px 14px; }
-  .dialogue > div:nth-child(2) { border-radius: 9px; background: #edf6dc; }
+  .dialogue > div:nth-of-type(2) { border-radius: 9px; background: #edf6dc; }
   .dialogue strong { display: block; margin-bottom: 6px; color: #36593c; font-size: 14px; }
   .agenda-details > div { padding: 22px; }
   .agenda-details strong { display: block; margin-bottom: 26px; }
