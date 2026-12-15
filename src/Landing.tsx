@@ -9,9 +9,11 @@ import { ProductShowcase, type ShowcaseHandle } from './landing/ProductShowcase'
 import { Questions } from './landing/Questions'
 import { initialState, reducer } from './landing/demoState'
 import { workspaceFor } from './landing/workspaceExample'
+import { useGuestMetadata } from './landing/useGuestMetadata'
 import { Page } from './LandingStyles'
 
 export function Landing({ onLogin, onRegister }: GuestActions) {
+  useGuestMetadata()
   const headline = useRef<HTMLHeadingElement>(null)
   const demo = useRef<DemoHandle>(null)
   const showcase = useRef<ShowcaseHandle>(null)
