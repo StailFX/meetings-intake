@@ -2,6 +2,29 @@ const assert = require('node:assert/strict')
 const engines = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const engine = process.env.BROWSER || 'chromium'
 
+async function checkPosition(browser) {
+  const page = await browser.newPage({ viewport: { width: 667, height: 320 }, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(5000)
+  await page.goto('http://127.0.0.1:18865/les')
+  const launch = page.getByRole('button', { name: 'Разобрать пример', exact: true })
+  const pause = page.getByRole('button', { name: 'Пауза', exact: true })
+  await launch.click()
+  await pause.waitFor()
+  assert.ok(await pause.evaluate(button => {
+    const rect = button.getBoundingClientRect()
+    return rect.top >= 0 && rect.bottom <= innerHeight
+  }), 'the full pause control must be visible in landscape')
+  await pause.click()
+
+  await page.setViewportSize({ width: 1440, height: 960 })
+  await page.evaluate(async () => { await document.fonts.ready; window.scrollTo(0, 0) })
+  const repeat = page.getByRole('button', { name: 'Повторить разбор', exact: true })
+  await repeat.click()
+  await pause.waitFor()
+  assert.equal(await page.evaluate(() => window.scrollY), 0, 'keep a fully visible demo in place')
+  await page.close()
+}
+
 async function exercise(browser, reduced) {
   const page = await browser.newPage({
     viewport: reduced ? { width: 390, height: 844 } : { width: 1440, height: 900 },
@@ -65,6 +88,7 @@ async function exercise(browser, reduced) {
 
 engines[engine].launch(engine === 'chromium' ? { channel: 'chrome' } : {}).then(async browser => {
   try {
+    await checkPosition(browser)
     await exercise(browser, false)
     await exercise(browser, true)
     console.log('Hero playback, restart after end, during playback and from pause, silent example and reduced motion passed in', engine)

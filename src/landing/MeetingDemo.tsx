@@ -73,8 +73,12 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
   }, [index])
 
   function focusExample() {
-    stage.current?.focus({ preventScroll: true })
-    scrollToContent(stage.current, 'center')
+    const example = stage.current
+    if (!example) return
+    example.focus({ preventScroll: true })
+    const { top, bottom, height } = example.getBoundingClientRect()
+    if (top >= 0 && bottom <= window.innerHeight) return
+    scrollToContent(example, height > window.innerHeight ? 'start' : 'center')
   }
 
   useImperativeHandle(ref, () => ({
