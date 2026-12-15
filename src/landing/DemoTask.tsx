@@ -32,9 +32,10 @@ type Props = {
 
 function hintFor(step: Step, genitive: string, date: string | null, changed: boolean) {
   if (step === 'done') return 'Поручение выполнено. Исходная реплика осталась под рукой.'
+  if (step === 'todo') return 'Поручение принято. Теперь можно начать работу.'
   if (step !== 'draft') return 'Теперь вы действуете от лица ' + genitive + '.'
   if (!date) return 'Укажите срок перед публикацией.'
-  return changed ? 'Срок изменён. Сверьте его с цитатой.' : 'Измените срок и сверьте его с цитатой.'
+  return changed ? 'Срок изменён. Сверьте его с цитатой.' : 'Вы ведущий. Попробуйте изменить срок.'
 }
 
 export function DemoTask({ state, dispatch, interrupt, onRegister, onChoose, source, setSource }: Props) {
@@ -91,7 +92,7 @@ export function DemoTask({ state, dispatch, interrupt, onRegister, onChoose, sou
     {!draft && <div className="board">
       <strong>Доска поручений</strong>
       <ol aria-label="Этапы поручения">
-        {board.map(item => <li key={item} aria-current={step === item ? 'step' : undefined}>
+        {board.map(item => <li key={item} aria-label={item === 'pending' ? 'Ожидают ответа' : undefined} aria-current={step === item ? 'step' : undefined}>
           {item === 'pending' ? 'Ответ' : steps[item][0]}
         </li>)}
       </ol>
@@ -112,13 +113,19 @@ export function DemoTask({ state, dispatch, interrupt, onRegister, onChoose, sou
           date && <span className="deadline"><Icon name="calendar" size={17}/>{formatDate(date)}</span>}
       </div>
     </div>
-    <p className="hint" aria-live="polite">{draft && <span className="visually-hidden">Вы проверяете поручение как ведущий. </span>}{hintFor(step, scene.genitive, date, changed)}</p>
+    <p className="hint" aria-live="polite">{hintFor(step, scene.genitive, date, changed)}</p>
     <div className="controls">
-      {!draft && <ButtonBase className="previous" aria-label="Назад в примере" onClick={() => go(true)}><Icon name="back" /></ButtonBase>}
-      {done ? <Button className="primary-step" onClick={onRegister} iconRight={<Icon name="arrow" size={18}/>}>Создать команду</Button> :
-        <Button className="primary-step" disabled={!date} iconRight={<Icon name="arrow" size={18}/>} onClick={event => {
-          if (event.detail < 2) go()
-        }}>{action}</Button>}
+      <Button className="primary-step" disabled={!date} iconRight={<Icon name="arrow" size={18}/>}
+        onClick={event => {
+          // A second click at the same position belongs to the previous step.
+          if (event.detail > 1) return
+          if (done) onRegister()
+          else go()
+        }}>
+        {done ? 'Создать команду' : action}
+      </Button>
+      {!draft && <ButtonBase className="previous" aria-label="Назад в примере"
+        onClick={event => { if (event.detail < 2) go(true) }}><Icon name="back" /></ButtonBase>}
     </div>
     {done && <div className="row done-links">
       <ButtonBase onClick={() => go()}>{action}</ButtonBase>
