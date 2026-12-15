@@ -1,6 +1,7 @@
 import { ButtonBase, ReplicaMark } from '@replica/ui'
 import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { meeting, question, underway, views, waiting, type Example, type View } from './workspaceExample'
+import { Agenda } from './AgendaExample'
 import { Showcase } from './ShowcaseStyles'
 import { Icon } from './Icons'
 
@@ -8,9 +9,10 @@ function Owner({ name }: { name: string }) {
   return <span className="owner"><b aria-hidden="true">{name[0]}</b>{name}</span>
 }
 
-type WorkspaceProps = { example: Example; onReturn: () => void }
+type ShowcaseProps = { example: Example; onReturn: () => void }
+type WorkspaceProps = ShowcaseProps & { open: (view: View) => void }
 
-function CurrentTask({ example, onReturn }: WorkspaceProps) {
+function CurrentTask({ example, onReturn }: ShowcaseProps) {
   return <div className="current-task">
     <div className="task-top">
       <span className="tag" data-phase={example.step}>{example.status}</span>
@@ -21,7 +23,7 @@ function CurrentTask({ example, onReturn }: WorkspaceProps) {
   </div>
 }
 
-function Digest({ example, onReturn }: WorkspaceProps) {
+function Digest({ example, onReturn, open }: WorkspaceProps) {
   return <>
     <div className="sheet-heading"><h3>Сводка команды</h3><span>15–18 декабря</span></div>
     <CurrentTask example={example} onReturn={onReturn} />
@@ -43,7 +45,9 @@ function Digest({ example, onReturn }: WorkspaceProps) {
       <div>
         <Icon name="question" />
         <div><strong>Открытые вопросы</strong> <b>1</b><p>{question}</p></div>
-        <span>В повестке</span>
+        <ButtonBase className="view-link" onClick={() => open('agenda')}>
+          В повестку<Icon name="arrow" size={16}/>
+        </ButtonBase>
       </div>
     </div>
   </>
@@ -90,25 +94,6 @@ function Transcript({ example }: WorkspaceProps) {
   </>
 }
 
-function Agenda() {
-  return <>
-    <div className="sheet-heading"><h3>Повестка встречи</h3><span>18 декабря</span></div>
-    <div className="agenda-details">
-      <div>
-        <small>Порядок обсуждения</small>
-        <strong>{question}</strong>
-        <span className="tag">5 минут</span>
-      </div>
-      <div>
-        <small>Бюджет времени</small>
-        <strong>5 из 20 минут</strong>
-        <div className="budget" aria-hidden="true"/>
-        <span>Осталось 15 минут</span>
-      </div>
-    </div>
-  </>
-}
-
 const screens = { digest: Digest, board: Board, protocol: Protocol, source: Transcript, agenda: Agenda }
 function Workspace({ view, ...props }: WorkspaceProps & { view: View }) {
   const Screen = screens[view]
@@ -121,9 +106,9 @@ function Workspace({ view, ...props }: WorkspaceProps & { view: View }) {
   </div>
 }
 
-export type ShowcaseHandle = { openAgenda: () => void }
+export type ShowcaseHandle = { openAgenda: () => void; openSummary: () => void }
 
-export const ProductShowcase = forwardRef<ShowcaseHandle, WorkspaceProps>(function ProductShowcase(props, ref) {
+export const ProductShowcase = forwardRef<ShowcaseHandle, ShowcaseProps>(function ProductShowcase(props, ref) {
   const id = useId()
   const [active, setActive] = useState<View>('digest')
   const [collapsed, setCollapsed] = useState(false)
@@ -152,19 +137,22 @@ export const ProductShowcase = forwardRef<ShowcaseHandle, WorkspaceProps>(functi
     focusAfterRender.current = null
   }, [mobile, active, collapsed])
 
+  function open(view: View) {
+    setActive(view)
+    setCollapsed(false)
+    const trigger = triggers.current.get(view)
+    trigger?.focus({ preventScroll: true })
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    requestAnimationFrame(() => {
+      if (document.activeElement !== trigger) return
+      const destination = mobile ? trigger : trigger?.closest('[data-showcase]')
+      destination?.scrollIntoView({ block: mobile ? 'start' : 'center', behavior: reduced ? 'instant' : 'smooth' })
+    })
+  }
   useImperativeHandle(ref, () => ({
-    openAgenda() {
-      setActive('agenda')
-      setCollapsed(false)
-      const trigger = triggers.current.get('agenda')
-      trigger?.focus({ preventScroll: true })
-      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-      requestAnimationFrame(() => {
-        const destination = mobile ? trigger : trigger?.closest('[data-showcase]')
-        destination?.scrollIntoView({ block: mobile ? 'start' : 'center', behavior: reduced ? 'instant' : 'smooth' })
-      })
-    },
-  }), [mobile])
+    openAgenda: () => open('agenda'),
+    openSummary: () => open('digest'),
+  }))
 
   function control(view: typeof views[number], index: number) {
     const selected = view.id === active && !collapsed
@@ -205,7 +193,7 @@ export const ProductShowcase = forwardRef<ShowcaseHandle, WorkspaceProps>(functi
       hidden={!visible} role={mobile ? 'region' : 'tabpanel'} tabIndex={mobile ? undefined : 0}>
       {visible && <>
         {mobile && <p className="view-detail">{view.detail}</p>}
-        <Workspace view={view.id} {...props} />
+        <Workspace view={view.id} open={open} {...props} />
       </>}
     </div>
   }
