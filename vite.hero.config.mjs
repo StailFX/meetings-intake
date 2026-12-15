@@ -47,11 +47,6 @@ export default defineConfig(({ command, isPreview }) => {
       transformIndexHtml(html) {
         return html.replace('</head>', '<link rel="icon" href="data:,"></head>').replace('<script src="/vendor/system.min.js"></script>', '')
       },
-      resolveId(source, importer) {
-        if (source === './Landing' && importer === localFile('./src/Shell.tsx')) {
-          return localFile('./src/landing/GuestPreview.tsx')
-        }
-      },
       transform(_, id) {
         if (id === localFile('./src/dev.tsx')) return entry
       },
