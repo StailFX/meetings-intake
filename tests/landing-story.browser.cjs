@@ -20,7 +20,18 @@ async function exercise(browser, viewport) {
   await page.goto('http://127.0.0.1:18865/les')
   await action('Смета').click()
   const estimate = /Подготовить смету на запуск/
+  if (mobile) {
+    const publish = await action('Опубликовать в примере').boundingBox()
+    assert.ok(publish.y >= 0 && publish.y + publish.height <= viewport.height)
+  }
+  const digest = await open('Сводка')
+  for (const detail of ['Илья', 'Собрать список гостей', 'Вера', 'Проверить страницу запуска', '17 декабря']) {
+    assert.ok(digest.includes(detail), 'Missing team context in summary: ' + detail)
+  }
+  const tabTop = () => overview.getByRole('tablist').evaluate(node => node.offsetTop)
+  const anchor = mobile ? null : await tabTop()
   const before = await open('Протокол')
+  if (!mobile) assert.equal(await tabTop(), anchor, 'tabs must stay in place')
   assert.match(before, estimate)
   assert.match(before, /16 декабря/)
   await demo.getByRole('button', { name: /Срок.*16 декабря/ }).click()
