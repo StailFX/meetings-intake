@@ -1,9 +1,8 @@
 import styled from '@emotion/styled'
 import { keyframes } from '@emotion/react'
-import { motion } from '@replica/ui'
 
 const arrive = keyframes`
-  from { opacity: .4; transform: translateY(6px) }
+  from { opacity: .69; transform: translateY(6px) }
   to { opacity: 1; transform: translateY(0) }
 `
 
@@ -32,7 +31,7 @@ export const Stage = styled.section`
   button.play {
     flex: none; display: grid; place-items: center;
     width: 48px; height: 48px; border-radius: 50%; color: var(--pine);
-    background: var(--lime); transition: background 160ms;
+    background: var(--lime); transition: background 280ms;
   }
   button.play:hover { background: #eaffca; }
   .audio .wave { flex: 1; min-width: 0; height: 48px; }
@@ -42,9 +41,9 @@ export const Stage = styled.section`
   .text-only { font-size: 15px; color: #c9ded6; }
   blockquote {
     max-width: 25ch; min-height: 2.56em; font-weight: 500; font-size: clamp(23px, 2vw, 32px);
-    line-height: 1.28; letter-spacing: -.025em; text-wrap: balance; animation: ${arrive} 240ms ${motion.easing};
+    line-height: 1.28; letter-spacing: -.025em; text-wrap: balance; animation: ${arrive} 540ms var(--settle);
   }
-  [data-part] { -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: color 160ms, background 160ms; border-radius: 5px; }
+  [data-part] { -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: color 220ms, background 220ms, box-shadow 220ms; border-radius: 5px; }
   [data-part="date"] {
     color: var(--lime); text-decoration: underline; text-underline-offset: .18em;
     text-decoration-thickness: 2px; text-decoration-color: #d8f6a289;
@@ -57,7 +56,7 @@ export const Stage = styled.section`
   .status {
     display: inline-flex; gap: 7px; align-items: center; font-size: 13px;
     font-weight: 600; border-radius: 50px; color: #7e5114;
-    padding: 5px 11px; background: #fcf1d9; animation: ${arrive} 240ms;
+    padding: 5px 11px; background: #fcf1d9; animation: ${arrive} 540ms var(--settle);
   }
   .status:not(:has(svg))::before {
     content: ''; width: 6px; height: 6px; background: #b8791a; border-radius: 50%;
@@ -94,7 +93,7 @@ export const Stage = styled.section`
   .paper button.primary-step { width: 100%; font-size: 15px; font-weight: 600; }
   .paper button.previous { order: -1; width: 48px; color: var(--pine); background: #edf2eb; }
   .done-links { margin: 8px 0 -12px; }
-  .board { animation: ${arrive} 320ms; margin-bottom: 4px; }
+  .board { animation: ${arrive} 560ms var(--settle); margin-bottom: 4px; }
   .board-title { min-height: 44px; }
   .board-title strong { font-size: 15px; letter-spacing: -.015em; }
   .board-title > span { color: #526961; font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -116,20 +115,20 @@ export const Stage = styled.section`
   }
   .board li:not(:last-child)::before {
     width: 100%; height: 2px; background: linear-gradient(to right, #347655 50%, #dce5dc 50%) 100% 0 / 200% 100%;
-    transition: background-position 280ms ${motion.easing};
+    transition: background-position 570ms var(--settle);
   }
   .board li[data-past=true]::before { background-position: 0 0; }
   .board li::after {
     transform: translate(-50%, -40%); background: #dce5dc; width: 9px; height: 9px; border-radius: 50%;
-    transition: background 160ms, box-shadow 240ms;
+    transition: background 320ms, box-shadow 400ms;
   }
   .board li[data-past=true]::after, .board li[aria-current]::after { background: #347655; }
   .board li[aria-current]::after { box-shadow: 0 0 0 5px #deefcf; }
   .board li[aria-current] { color: var(--pine); font-weight: 700; }
-  [data-step=done] .status path { stroke-dasharray: 22; animation: ${tick} 340ms ${motion.easing}; }
+  [data-step=done] .status path { stroke-dasharray: 22; animation: ${tick} 560ms var(--settle); }
   .paper[data-step=done] { background: linear-gradient(155deg, #f1fbe8, #fcfdf9 68%); }
-  .source { padding-block: 22px; animation: ${arrive} 240ms; }
-  .paper[data-step] { animation: ${arrive} 240ms; }
+  .source { padding-block: 22px; animation: ${arrive} 540ms var(--settle); }
+  .paper[data-step] { animation: ${arrive} 540ms var(--settle); }
   .source h3 { margin-top: 0; }
   .transcript { font-size: 15px; color: #526961; line-height: 1.42; }
   .transcript .original { margin: 8px 0; background: #eff8db; color: var(--pine); padding: 8px 12px; border-left: 3px solid #568346; }
@@ -140,12 +139,12 @@ export const Stage = styled.section`
   .scenarios button {
     flex: 1; padding: 0 6px; min-height: 44px; color: #d1e4dc;
     font-size: 14px; font-weight: 550; border-radius: 24px;
-    transition: background 160ms;
+    transition: background 280ms;
   }
   .scenarios button:hover { background: #ffffff0d; }
   .scenarios button[aria-pressed=true] { color: var(--lime); background: #ffffff14; }
   .caption { position: absolute; text-shadow: 0 1px 5px #05251e; top: calc(100% + 17px); width: 100%; text-align: center; color: #c0d6ca; font-size: 13px; }
-  [data-field] { border-radius: 8px; transition: background 240ms, box-shadow 240ms, transform 240ms; }
+  [data-field] { border-radius: 8px; transition: background 280ms, box-shadow 280ms, transform 350ms var(--settle); }
   ${['name', 'date', 'action'].map(field => `
     &[data-highlight="${field}"] [data-part="${field}"] { background: var(--lime); color: var(--pine); box-shadow: 0 0 0 2px var(--lime); }
     &[data-highlight="${field}"] [data-field="${field}"] {

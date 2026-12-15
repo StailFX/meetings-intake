@@ -2,8 +2,12 @@ import styled from '@emotion/styled'
 import { keyframes } from '@emotion/react'
 import { tokens } from '@replica/ui'
 
-const next = keyframes`from { opacity: .6; transform: translateX(8px) }`
-const previous = keyframes`from { opacity: .6; transform: translateX(-8px) }`
+const next = keyframes`from { opacity: .72; transform: translateX(8px) }`
+const previous = keyframes`from { opacity: .72; transform: translateX(-8px) }`
+
+const drift = keyframes`
+  to { transform: translateY(-12%) scaleY(1.16); }
+`
 
 export const Hero = styled.div`
   --lime: ${tokens.color.lime};
@@ -28,6 +32,16 @@ export const Hero = styled.div`
   .soundscape {
     position: absolute; inset: auto 0 0; width: 100%; height: min(45vh, 480px);
     pointer-events: none; z-index: -1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: scroll()) and (animation-range: 0 100vh) {
+      .soundscape {
+        transform-origin: center bottom;
+        animation: ${drift} linear both;
+        animation-timeline: scroll();
+        animation-range: 0 100vh;
+      }
+    }
   }
   & header, .composition { width: 100%; max-width: 1330px; margin-inline: auto; }
   & header {
@@ -69,14 +83,14 @@ export const Hero = styled.div`
     padding: 0 26px; min-height: 58px; border-radius: 36px;
     font-size: 17px; font-weight: 650; color: var(--pine); background: var(--lime); gap: 22px;
   }
-  .register svg { transition: transform 160ms; }
+  .register svg { transition: transform 320ms var(--settle); }
   & button.explore {
     display: inline-flex; align-items: center; justify-content: center;
     font-size: 16px; font-weight: 550; gap: 11px; min-height: 46px; color: white;
   }
   .explore span {
     display: grid; place-items: center; border: 1px solid #f3fff894; border-radius: 50%;
-    width: 32px; height: 32px; transition: background 160ms;
+    width: 32px; height: 32px; transition: background 280ms;
   }
   @media (hover: hover) {
     & button.explore:hover span { background: #ffffff19; }
