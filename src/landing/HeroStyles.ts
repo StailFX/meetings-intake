@@ -116,7 +116,7 @@ export const Hero = styled.div`
     .explore span { width: 25px; height: 25px; }
   }
   @media (max-width: 349px) { .paper[data-step] h3 { min-height: 2lh; } }
-  @media (min-width: 375px) and (max-width: 429px) {
+  @media (max-width: 429px) {
     .actions { justify-content: space-between; gap: 10px; flex-wrap: nowrap; }
     & button.register { padding-inline: 14px; gap: 0; }
     & button.register svg { display: none; }
@@ -124,10 +124,19 @@ export const Hero = styled.div`
     .explore span { flex: none; }
   }
   @media (max-width: 374px) {
-    & button.register { width: 100%; }
-    & button.explore { width: 100%; }
-    .actions { gap: 3px; }
-    .composition { gap: 15px; }
+    .actions { gap: 8px; }
+    & button.register { font-size: 14px; padding-inline: 12px; flex-shrink: 0; }
+    & button.explore { font-size: 14px; }
+    .explore span { width: 22px; height: 22px; }
+    .composition { gap: 18px; padding-top: 16px; }
+    .intro p { font-size: 15px; }
+    & h1 { margin-block: 12px; }
+  }
+  @media (max-width: 359px) {
+    & button.explore { max-width: 118px; text-align: left; }
+  }
+  @media (max-width: 306px) {
+    .actions { flex-wrap: wrap; }
   }
   @media (prefers-reduced-motion: reduce) {
     & *, & *::before, & *::after { transition: none !important; animation: none !important; }

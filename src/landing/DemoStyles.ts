@@ -7,6 +7,11 @@ const arrive = keyframes`
   to { opacity: 1; transform: translateY(0) }
 `
 
+const tick = keyframes`
+  from { stroke-dashoffset: 22; }
+  to { stroke-dashoffset: 0; }
+`
+
 export const Stage = styled.section`
   --pad: clamp(20px, 2.2vw, 36px);
   position: relative; min-width: 0; border-radius: 30px;
@@ -39,7 +44,7 @@ export const Stage = styled.section`
     max-width: 25ch; min-height: 2.56em; font-weight: 500; font-size: clamp(23px, 2vw, 32px);
     line-height: 1.28; letter-spacing: -.025em; text-wrap: balance; animation: ${arrive} 240ms ${motion.easing};
   }
-  [data-part] { transition: color 160ms, background 160ms; border-radius: 5px; }
+  [data-part] { -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: color 160ms, background 160ms; border-radius: 5px; }
   [data-part="date"] {
     color: var(--lime); text-decoration: underline; text-underline-offset: .18em;
     text-decoration-thickness: 2px; text-decoration-color: #d8f6a289;
@@ -89,18 +94,40 @@ export const Stage = styled.section`
   .paper button.primary-step { width: 100%; font-size: 15px; font-weight: 600; }
   .paper button.previous { order: -1; width: 48px; color: var(--pine); background: #edf2eb; }
   .done-links { margin: 8px 0 -12px; }
-  .board { animation: ${arrive} 320ms; margin: 4px 0 6px; }
-  .board strong { font-size: 15px; }
+  .board { animation: ${arrive} 320ms; margin-bottom: 4px; }
+  .board-title { min-height: 44px; }
+  .board-title strong { font-size: 15px; letter-spacing: -.015em; }
+  .board-title > span { color: #526961; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .board-title button {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+    font-size: 14px; font-weight: 600; color: var(--pine);
+  }
+  .board-title button:hover { text-decoration: underline; text-underline-offset: 3px; }
   .board ol {
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;
-    list-style: none; margin: 8px 0 0; padding: 0;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    list-style: none; padding: 0; margin: 0;
   }
   .board li {
-    font-size: 13px; line-height: 1.25; text-align: center; color: #526961;
-    padding: 6px 0; border-top: 3px solid #dce5dc;
-    transition: border-color 240ms, color 240ms;
+    position: relative; text-align: center; color: #526961; padding: 22px 0 6px;
+    font-size: 13px; line-height: 1.25; transition: color 240ms;
   }
-  .board li[aria-current] { border-color: #347655; color: #103f36; font-weight: 700; background: #ecf5e7; }
+  .board li::before, .board li::after {
+    content: ''; position: absolute; left: 50%; top: 9px;
+  }
+  .board li:not(:last-child)::before {
+    width: 100%; height: 2px; background: linear-gradient(to right, #347655 50%, #dce5dc 50%) 100% 0 / 200% 100%;
+    transition: background-position 280ms ${motion.easing};
+  }
+  .board li[data-past=true]::before { background-position: 0 0; }
+  .board li::after {
+    transform: translate(-50%, -40%); background: #dce5dc; width: 9px; height: 9px; border-radius: 50%;
+    transition: background 160ms, box-shadow 240ms;
+  }
+  .board li[data-past=true]::after, .board li[aria-current]::after { background: #347655; }
+  .board li[aria-current]::after { box-shadow: 0 0 0 5px #deefcf; }
+  .board li[aria-current] { color: var(--pine); font-weight: 700; }
+  [data-step=done] .status path { stroke-dasharray: 22; animation: ${tick} 340ms ${motion.easing}; }
+  .paper[data-step=done] { background: linear-gradient(155deg, #f1fbe8, #fcfdf9 68%); }
   .source { padding-block: 22px; animation: ${arrive} 240ms; }
   .paper[data-step] { animation: ${arrive} 240ms; }
   .source h3 { margin-top: 0; }
@@ -120,7 +147,7 @@ export const Stage = styled.section`
   .caption { position: absolute; text-shadow: 0 1px 5px #05251e; top: calc(100% + 17px); width: 100%; text-align: center; color: #c0d6ca; font-size: 13px; }
   [data-field] { border-radius: 8px; transition: background 240ms, box-shadow 240ms, transform 240ms; }
   ${['name', 'date', 'action'].map(field => `
-    &[data-highlight="${field}"] [data-part="${field}"] { background: var(--lime); color: var(--pine); }
+    &[data-highlight="${field}"] [data-part="${field}"] { background: var(--lime); color: var(--pine); box-shadow: 0 0 0 2px var(--lime); }
     &[data-highlight="${field}"] [data-field="${field}"] {
       background: #e3fac4; box-shadow: 0 0 0 4px #e3fac4; transform: translateY(-2px);
     }
@@ -146,11 +173,14 @@ export const Stage = styled.section`
     .paper button.primary-step { font-size: 14px; padding-inline: 10px; gap: 8px; white-space: normal; }
     .scenarios { gap: 1px; }
     .board li { font-size: 12px; }
+    .board-title button { font-size: 13px; }
+    .board-title strong { font-size: 14px; }
     .scenarios button { font-size: 13px; padding: 0 3px; }
     & .caption { position: static; margin-top: 14px; font-size: 12px; }
     .source { padding-block: 16px; }
   }
   @media (max-width: 374px) {
+    .board-title strong span { display: none; }
     .meeting { flex-wrap: wrap; gap: 0; }
     .meeting time { order: 3; width: 100%; margin-top: -6px; }
     .scenarios { display: grid; grid-template-columns: repeat(2, 1fr); }
