@@ -1,17 +1,21 @@
 import { ButtonBase, IconButton } from '@replica/ui'
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from './Icons'
 import { Stage } from './DemoStyles'
 import { DemoTask } from './DemoTask'
 import { VoicePlayer } from './VoicePlayer'
 import { scenarios } from './scenarios'
-import { initialState, reducer } from './demoState'
+import type { initialState, reducer } from './demoState'
 
 export type DemoHandle = { focusExample: () => void; explore: () => void }
-type Props = { onRegister: () => void; onAction: (action: string) => void }
+type Props = {
+  state: typeof initialState
+  dispatch: (action: Parameters<typeof reducer>[1]) => void
+  onRegister: () => void
+  onAction: (action: string) => void
+}
 
-export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ onRegister, onAction }, ref) {
-  const [state, dispatch] = useReducer(reducer, initialState)
+export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ onRegister, onAction, state, dispatch }, ref) {
   const { index, step } = state
   const scene = scenarios[index]
   const [highlight, setHighlight] = useState<string>()

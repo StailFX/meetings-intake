@@ -1,6 +1,6 @@
 import { ButtonBase, ReplicaMark } from '@replica/ui'
 import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
-import { announcement, estimate, meeting, poster, question, quote, views, type View } from './workspaceExample'
+import { meeting, question, underway, views, waiting, type Example, type View } from './workspaceExample'
 import { Showcase } from './ShowcaseStyles'
 import { Icon } from './Icons'
 
@@ -8,27 +8,38 @@ function Owner({ name }: { name: string }) {
   return <span className="owner"><b aria-hidden="true">{name[0]}</b>{name}</span>
 }
 
-function Digest() {
+type WorkspaceProps = { example: Example; onReturn: () => void }
+
+function CurrentTask({ example, onReturn }: WorkspaceProps) {
+  return <div className="current-task">
+    <div className="task-top">
+      <span className="tag" data-phase={example.step}>{example.status}</span>
+      <ButtonBase onClick={onReturn}><Icon name="up" size={16}/>К поручению</ButtonBase>
+    </div>
+    <strong>{example.task}</strong>
+    <div className="task-meta"><Owner name={example.owner}/><span>{example.day}</span></div>
+  </div>
+}
+
+function Digest({ example, onReturn }: WorkspaceProps) {
   return <>
-    <div className="sheet-heading"><h3>Сводка команды</h3><span>16 декабря</span></div>
+    <div className="sheet-heading"><h3>Сводка команды</h3><span>15–18 декабря</span></div>
     <div className="stats">
-      <div><strong>1</strong><Icon name="calendar" /><span>Ближайшие сроки</span></div>
-      <div><strong>1</strong><Icon name="clock" /><span>Без подтверждения</span></div>
+      <div><strong>{example.upcoming}</strong><Icon name="calendar" /><span>Ближайшие сроки</span></div>
+      <div><strong>{example.awaiting}</strong><Icon name="clock" /><span>Без подтверждения</span></div>
       <div><strong>1</strong><Icon name="question" /><span>Открытые вопросы</span></div>
     </div>
-    <div className="sheet-list">
-      <div><strong>{poster.task}</strong><Owner name={poster.owner}/><span className="tag">{poster.day}</span></div>
-      <div><strong>{announcement.task}</strong><Owner name={announcement.owner}/><span className="tag wait">Ждём ответа</span></div>
-      <div><strong>{question}</strong><span className="tag open">Вопрос открыт</span></div>
-    </div>
+    <CurrentTask example={example} onReturn={onReturn} />
+    <div className="open-topic"><Icon name="question" size={18}/><strong>{question}</strong><span>В повестке</span></div>
   </>
 }
 
-function Board() {
+function Board(props: WorkspaceProps) {
   return <>
-    <div className="sheet-heading"><h3>Доска поручений</h3><span>16 декабря</span></div>
+    <div className="sheet-heading"><h3>Доска поручений</h3><span>15 декабря</span></div>
+    <CurrentTask {...props} />
     <div className="board-rows">
-      {([['Ожидают ответа', announcement], ['В работе', poster], ['Готово', estimate]] as const).map(([status, task]) =>
+      {([['Ожидают ответа', waiting], ['В работе', underway]] as const).map(([status, task]) =>
         <div key={status}>
           <div className="lane"><i/>{status}</div>
           <div className="ticket"><strong>{task.task}</strong><Owner name={task.owner}/><span>{task.day}</span></div>
@@ -37,26 +48,28 @@ function Board() {
   </>
 }
 
-function Protocol() {
+function Protocol({ example }: WorkspaceProps) {
   return <>
-    <div className="sheet-heading"><h3>Протокол встречи</h3><span>До публикации</span></div>
+    <div className="sheet-heading"><h3>Протокол встречи</h3>
+      <span>{example.step === 'draft' ? 'До публикации' : 'Опубликовано'}</span>
+    </div>
     <div className="draft">
-      <div><small>Поручение</small><strong>{poster.task}</strong></div>
-      <div><small>Исполнитель</small><Owner name={poster.owner}/></div>
-      <div><small>Срок</small><span>{poster.day}</span></div>
-      <div><small>Исходная реплика</small><p>«{quote}»</p></div>
+      <div><small>Поручение</small><strong>{example.task}</strong></div>
+      <div><small>Исполнитель</small><Owner name={example.owner}/></div>
+      <div><small>Срок</small><span>{example.day}</span></div>
+      <div><small>Исходная реплика</small><p>«{example.quote}»</p></div>
     </div>
   </>
 }
 
-function Transcript() {
+function Transcript({ example }: WorkspaceProps) {
   return <>
-    <div className="sheet-heading"><h3>Реплики встречи</h3><span>14 декабря</span></div>
+    <div className="sheet-heading"><h3>Реплики встречи</h3><span>15 декабря</span></div>
     <div className="dialogue">
-      {['Когда выйдет анонс?', quote, 'Успеем согласовать до пятницы?'].map((line, i) =>
+      {['Когда выйдет анонс?', example.quote, 'И ещё один вопрос. ' + question].map((line, i) =>
         <div key={line}>
           <small>0{i + 1}</small>
-          <p>{line === quote && <strong>Выбранная реплика</strong>}{line}</p>
+          <p>{line === example.quote && <strong>Выбранная реплика</strong>}{line}</p>
         </div>)}
     </div>
   </>
@@ -82,20 +95,20 @@ function Agenda() {
 }
 
 const screens = { digest: Digest, board: Board, protocol: Protocol, source: Transcript, agenda: Agenda }
-function Workspace({ view }: { view: View }) {
+function Workspace({ view, ...props }: WorkspaceProps & { view: View }) {
   const Screen = screens[view]
   return <div className="workspace">
     <div className="sheet-bar"><ReplicaMark inverted size={24}/><b>Команда запуска</b><span>Пример</span></div>
     <div className="sheet-body">
-      <div className="meeting-label">{meeting} · 14 декабря</div>
-      <Screen />
+      <div className="meeting-label">{meeting} · 15 декабря</div>
+      <Screen {...props} />
     </div>
   </div>
 }
 
 export type ShowcaseHandle = { openAgenda: () => void }
 
-export const ProductShowcase = forwardRef<ShowcaseHandle>(function ProductShowcase(_, ref) {
+export const ProductShowcase = forwardRef<ShowcaseHandle, WorkspaceProps>(function ProductShowcase(props, ref) {
   const id = useId()
   const [active, setActive] = useState<View>('digest')
   const [collapsed, setCollapsed] = useState(false)
@@ -140,11 +153,11 @@ export const ProductShowcase = forwardRef<ShowcaseHandle>(function ProductShowca
 
   function control(view: typeof views[number], index: number) {
     const selected = view.id === active && !collapsed
-    return <ButtonBase key={'control-' + view.id} id={id + view.id} ref={node => {
+    const button = <ButtonBase key={'control-' + view.id} id={id + view.id} ref={node => {
       if (node) triggers.current.set(view.id, node)
       else triggers.current.delete(view.id)
     }}
-      className="view-button" aria-label={view.label} aria-controls={id + view.id + '-panel'}
+      className="view-button" aria-describedby={mobile ? undefined : id + view.id + '-detail'} aria-controls={id + view.id + '-panel'}
       role={mobile ? undefined : 'tab'} aria-selected={mobile ? undefined : selected}
       aria-expanded={mobile ? selected : undefined} tabIndex={mobile || selected ? 0 : -1}
       onClick={() => {
@@ -162,9 +175,13 @@ export const ProductShowcase = forwardRef<ShowcaseHandle>(function ProductShowca
         triggers.current.get(views[target].id)?.focus()
       }}>
       <Icon name={view.icon} size={22} />
-      <span>{view.label}{!mobile && <small>{view.detail}</small>}</span>
+      <span>{view.label}</span>
       <Icon name={mobile ? 'chevron' : 'arrow'} size={18}/>
     </ButtonBase>
+    return mobile ? button : <div key={view.id} className="tab-option" role="presentation">
+      {button}
+      <small id={id + view.id + '-detail'}>{view.detail}</small>
+    </div>
   }
 
   function panel(view: typeof views[number]) {
@@ -173,7 +190,7 @@ export const ProductShowcase = forwardRef<ShowcaseHandle>(function ProductShowca
       hidden={!visible} role={mobile ? 'region' : 'tabpanel'} tabIndex={mobile ? undefined : 0}>
       {visible && <>
         {mobile && <p className="view-detail">{view.detail}</p>}
-        <Workspace view={view.id} />
+        <Workspace view={view.id} {...props} />
       </>}
     </div>
   }
@@ -182,7 +199,7 @@ export const ProductShowcase = forwardRef<ShowcaseHandle>(function ProductShowca
     <div className="feature-title">
       <div className="kicker"><Icon name="wave" />Возможности</div>
       <h2 id="features-heading" tabIndex={-1}>Что осталось <em>после планёрки?</em></h2>
-      <p>Смета готова. А кто согласует бюджет? В сводке видны сроки и открытые вопросы. То, что требует обсуждения, можно добавить в следующую повестку.</p>
+      <p>Кто взял задачу, а кому пора напомнить? Проверьте поручение из примера в сводке команды или откройте протокол и сверьтесь с репликой.</p>
     </div>
     <div data-showcase>
       {mobile ? views.map((view, index) => <div key={view.id}>{control(view, index)}{panel(view)}</div>) :

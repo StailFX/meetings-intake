@@ -1,5 +1,5 @@
 import { Button, ButtonBase, ReplicaMark } from '@replica/ui'
-import { useRef, useState } from 'react'
+import { useReducer, useRef, useState } from 'react'
 import { Closing, Navigation, Soundscape, type Destination, type GuestActions } from './landing/Closing'
 import { Hero } from './landing/HeroStyles'
 import { Icon } from './landing/Icons'
@@ -7,12 +7,15 @@ import { MeetingDemo, type DemoHandle } from './landing/MeetingDemo'
 import { NextMeeting } from './landing/NextMeeting'
 import { ProductShowcase, type ShowcaseHandle } from './landing/ProductShowcase'
 import { Questions } from './landing/Questions'
+import { initialState, reducer } from './landing/demoState'
+import { workspaceFor } from './landing/workspaceExample'
 import { Page } from './LandingStyles'
 
 export function Landing({ onLogin, onRegister }: GuestActions) {
   const headline = useRef<HTMLHeadingElement>(null)
   const demo = useRef<DemoHandle>(null)
   const showcase = useRef<ShowcaseHandle>(null)
+  const [state, dispatch] = useReducer(reducer, initialState)
   const [action, setAction] = useState('Разобрать пример')
 
   function jump(target: Destination) {
@@ -38,7 +41,7 @@ export function Landing({ onLogin, onRegister }: GuestActions) {
           <section className="intro" aria-labelledby="headline">
             <div className="eyebrow"><Icon name="wave" size={22}/>Поручения из встреч</div>
             <h1 ref={headline} tabIndex={-1} id="headline">Встреча прошла.{' '}<em>Что дальше?</em></h1>
-            <p>Реплика с помощью ИИ находит в разговоре задачи, исполнителей и сроки. Вы сверяете их с цитатой и видите, кто принял поручение и что уже готово.</p>
+            <p>Реплика с помощью ИИ находит задачи, сроки и исполнителей. Сверьте их с цитатой и следите за выполнением.</p>
             <div className="actions">
               <Button className="register" onClick={onRegister} iconRight={<Icon name="arrow" />}>Создать команду</Button>
               <ButtonBase className="explore" onClick={() => demo.current?.explore()}>
@@ -46,10 +49,10 @@ export function Landing({ onLogin, onRegister }: GuestActions) {
               </ButtonBase>
             </div>
           </section>
-          <MeetingDemo ref={demo} onRegister={onRegister} onAction={setAction} />
+          <MeetingDemo ref={demo} state={state} dispatch={dispatch} onRegister={onRegister} onAction={setAction} />
         </div>
       </Hero>
-      <ProductShowcase ref={showcase} />
+      <ProductShowcase ref={showcase} example={workspaceFor(state)} onReturn={() => jump('example')} />
       <NextMeeting showAgenda={() => showcase.current?.openAgenda()} />
       <Questions />
     </main>
