@@ -115,6 +115,7 @@ export const Hero = styled.div`
     & button.explore { font-size: 14px; gap: 7px; }
     .explore span { width: 25px; height: 25px; }
   }
+  @media (max-width: 349px) { .paper[data-step] h3 { min-height: 2lh; } }
   @media (max-width: 409px) {
     & button.register { width: 100%; }
     & button.explore { width: 100%; }
