@@ -10,6 +10,7 @@ import { Questions } from './landing/Questions'
 import { Page } from './LandingStyles'
 
 export function Landing({ onLogin, onRegister }: GuestActions) {
+  const headline = useRef<HTMLHeadingElement>(null)
   const demo = useRef<DemoHandle>(null)
   const showcase = useRef<ShowcaseHandle>(null)
   const [action, setAction] = useState('Разобрать пример')
@@ -24,7 +25,7 @@ export function Landing({ onLogin, onRegister }: GuestActions) {
   }
 
   return <Page>
-    <ButtonBase className="skip" onClick={() => jump('features')}>К возможностям</ButtonBase>
+    <ButtonBase className="skip" onClick={() => headline.current?.focus()}>К содержанию</ButtonBase>
     <main>
       <Hero>
         <Soundscape />
@@ -36,7 +37,7 @@ export function Landing({ onLogin, onRegister }: GuestActions) {
         <div className="composition">
           <section className="intro" aria-labelledby="headline">
             <div className="eyebrow"><Icon name="wave" size={22}/>Поручения из встреч</div>
-            <h1 id="headline">Встреча прошла.{' '}<em>Что дальше?</em></h1>
+            <h1 ref={headline} tabIndex={-1} id="headline">Встреча прошла.{' '}<em>Что дальше?</em></h1>
             <p>Реплика с помощью ИИ находит в разговоре задачи, исполнителей и сроки. Вы сверяете их с цитатой и видите, кто принял поручение и что уже готово.</p>
             <div className="actions">
               <Button className="register" onClick={onRegister} iconRight={<Icon name="arrow" />}>Создать команду</Button>
