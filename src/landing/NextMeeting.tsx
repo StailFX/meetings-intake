@@ -8,7 +8,7 @@ export function NextMeeting({ showAgenda, minutes }: { showAgenda: () => void; m
       <div>
         <div className="kicker"><Icon name="calendar" />Следующая встреча</div>
         <h2 id="agenda-heading">Начните с того, <em>что не решили</em></h2>
-        <p>Не тратьте начало встречи на поиски в чате. Перенесите открытый вопрос из протокола в повестку и выделите время на обсуждение.</p>
+        <p>На планёрке обсудили бюджет, но так и не выбрали, кто его согласует. Перенесите вопрос в повестку и выделите время на решение.</p>
         <Button className="agenda-link" onClick={showAgenda} iconRight={<Icon name="arrow" size={18}/>}>Показать повестку</Button>
       </div>
       <ol className="timeline">

@@ -202,8 +202,8 @@ export const ProductShowcase = forwardRef<ShowcaseHandle, ShowcaseProps>(functio
   return <Showcase className="section-width" aria-labelledby="features-heading">
     <div className="feature-title">
       <div className="kicker"><Icon name="wave" />Возможности</div>
-      <h2 id="features-heading" tabIndex={-1}>Что осталось <em>после планёрки?</em></h2>
-      <p>Кто взял задачу, а кому пора напомнить? Проверьте поручение из примера в сводке команды или откройте протокол и сверьтесь с репликой.</p>
+      <h2 id="features-heading" tabIndex={-1}>Кому пора <em>напомнить?</em></h2>
+      <p>Вера уже проверяет страницу запуска. Илья ещё не подтвердил, что соберёт список гостей. В сводке это видно без лишних сообщений в чате.</p>
     </div>
     <div data-showcase>
       {mobile ? views.map((view, index) => <div key={view.id}>{control(view, index)}{panel(view)}</div>) :
