@@ -44,7 +44,7 @@ export function Landing({ onLogin, onRegister }: GuestActions) {
           <section className="intro" aria-labelledby="headline">
             <div className="eyebrow"><Icon name="wave" size={22}/>Поручения из встреч</div>
             <h1 ref={headline} tabIndex={-1} id="headline">Встреча прошла.{' '}<em>Что дальше?</em></h1>
-            <p>Реплика с помощью ИИ находит задачи, сроки и исполнителей. Сверьте их с цитатой и следите за выполнением.</p>
+            <p>Реплика превращает запись встречи в задачи со сроками и исполнителями. Не придётся искать в чате, кто что обещал.</p>
             <div className="actions">
               <Button className="register" onClick={onRegister} iconRight={<Icon name="arrow" />}>Создать команду</Button>
               <ButtonBase className="explore" onClick={() => demo.current?.explore()}>

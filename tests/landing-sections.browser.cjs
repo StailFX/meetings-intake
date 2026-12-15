@@ -31,7 +31,7 @@ async function exercise(browser) {
   const widthIsSafe = async width => assert.ok(await page.evaluate(() =>
     document.documentElement.scrollWidth <= innerWidth), 'overflow at ' + width)
   await page.goto(url)
-  const title = page.getByRole('heading', { name: 'Что осталось после планёрки?' })
+  const title = page.getByRole('heading', { name: 'Кому пора напомнить?' })
   await title.waitFor()
   await page.keyboard.press('Tab')
   await focusIs(button('К содержанию'))
