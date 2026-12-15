@@ -87,11 +87,8 @@ export const Stage = styled.section`
     border-radius: 28px; min-height: 48px; gap: 12px; padding: 8px 16px;
   }
   .paper button.primary-step { width: 100%; font-size: 15px; font-weight: 600; }
-  .paper button.previous { width: 48px; color: var(--pine); background: #edf2eb; }
+  .paper button.previous { order: -1; width: 48px; color: var(--pine); background: #edf2eb; }
   .done-links { margin: 8px 0 -12px; }
-  .visually-hidden {
-    position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
-  }
   .board { animation: ${arrive} 320ms; margin: 4px 0 6px; }
   .board strong { font-size: 15px; }
   .board ol {
