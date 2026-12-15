@@ -2,6 +2,28 @@ const assert = require('node:assert/strict')
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const url = 'http://127.0.0.1:18865/les'
 
+async function checkButtonStates(page) {
+  for (const selector of ['.actions .register', '.agenda-link', '.closing-actions .register', 'header .signin', 'footer .signin']) {
+    const button = page.locator(selector)
+    const signin = selector.endsWith('.signin')
+    await button.hover()
+    for (const state of ['hover', 'active']) {
+      if (state === 'active') await page.mouse.down()
+      const [color, background] = await button.evaluate(node => {
+        const style = getComputedStyle(node)
+        return [style.color, style.backgroundColor]
+      })
+      assert.equal(color, signin ? 'rgb(255, 255, 255)' : 'rgb(16, 63, 54)')
+      const palette = signin
+        ? { hover: 'rgba(255, 255, 255, 0.098)', active: 'rgba(255, 255, 255, 0.19)' }
+        : { hover: 'rgb(230, 255, 189)', active: 'rgb(196, 233, 140)' }
+      assert.equal(background, palette[state], selector + ' ' + state)
+    }
+    await page.mouse.move(2, 2)
+    await page.mouse.up()
+  }
+}
+
 async function exercise(browser, viewport) {
   const page = await browser.newPage({ viewport, reducedMotion: 'reduce' })
   page.setDefaultTimeout(4500)
@@ -22,6 +44,7 @@ async function exercise(browser, viewport) {
 
   await page.goto(url)
   await demo.waitFor()
+  if (!mobile) await checkButtonStates(page)
   const requests = []
   page.on('request', req => {
     if (/^https?:/.test(req.url())) requests.push(req.url())
