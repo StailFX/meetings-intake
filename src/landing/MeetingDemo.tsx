@@ -1,5 +1,5 @@
 import { ButtonBase, IconButton } from '@replica/ui'
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useReducer, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { Icon } from './Icons'
 import { Stage } from './DemoStyles'
 import { DemoTask } from './DemoTask'
@@ -7,7 +7,7 @@ import { VoicePlayer } from './VoicePlayer'
 import { scenarios } from './scenarios'
 import { initialState, reducer } from './demoState'
 
-export type DemoHandle = { explore: () => void }
+export type DemoHandle = { focusExample: () => void; explore: () => void }
 type Props = { onRegister: () => void; onAction: (action: string) => void }
 
 export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ onRegister, onAction }, ref) {
@@ -18,6 +18,8 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
   const [started, setStarted] = useState(false)
   const [source, setSource] = useState(false)
   const [generation, setGeneration] = useState(0)
+  const [direction, setDirection] = useState<'prev' | 'next'>()
+  const refocusPlayer = useRef(false)
   const timers = useRef<number[]>([])
   const stage = useRef<HTMLElement>(null)
   const choices = useRef<Array<HTMLButtonElement | null>>([])
@@ -54,12 +56,26 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
       ? 'Продолжить пример' : started ? 'Повторить разбор' : 'Разобрать пример')
   }, [onAction, step, source, started, scene, state.date])
 
+  useLayoutEffect(() => {
+    if (!refocusPlayer.current) return
+    refocusPlayer.current = false
+    const play = stage.current?.querySelector<HTMLButtonElement>('.play')
+    ;(play ?? choices.current[index])?.focus({ preventScroll: true })
+  }, [index])
+
+  function focusExample() {
+    stage.current?.focus({ preventScroll: true })
+    stage.current?.scrollIntoView({
+      block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }
+
   useImperativeHandle(ref, () => ({
+    focusExample,
     explore() {
       interrupt()
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-      stage.current?.focus({ preventScroll: true })
-      stage.current?.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' })
+      focusExample()
       if (step !== 'draft' || source || scene.date !== state.date) return
       setStarted(true)
       if (reduced) return
@@ -73,6 +89,7 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
   function change(target?: number) {
     if (target === index) return
     interrupt()
+    setDirection(target === undefined ? undefined : target < index ? 'prev' : 'next')
     setSource(false)
     setStarted(false)
     setGeneration(n => n + 1)
@@ -80,7 +97,14 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
   }
 
   return <Stage aria-label="Как из реплики получается поручение" tabIndex={-1}
-    ref={stage} data-highlight={highlight} data-explained={started}>
+    ref={stage} data-dir={direction} onKeyDown={event => {
+      if (!(event.target instanceof Element) || !event.target.closest('.play') ||
+          event.altKey || event.ctrlKey || event.metaKey) return
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      event.preventDefault()
+      refocusPlayer.current = true
+      change((index + (event.key === 'ArrowRight' ? 1 : -1) + scenarios.length) % scenarios.length)
+    }} data-highlight={highlight} data-explained={started}>
     <div className="panel">
       <div className="recording">
         <div className="row meeting">
