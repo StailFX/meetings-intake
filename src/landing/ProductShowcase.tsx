@@ -24,13 +24,28 @@ function CurrentTask({ example, onReturn }: WorkspaceProps) {
 function Digest({ example, onReturn }: WorkspaceProps) {
   return <>
     <div className="sheet-heading"><h3>Сводка команды</h3><span>15–18 декабря</span></div>
-    <div className="stats">
-      <div><strong>{example.upcoming}</strong><Icon name="calendar" /><span>Ближайшие сроки</span></div>
-      <div><strong>{example.awaiting}</strong><Icon name="clock" /><span>Без подтверждения</span></div>
-      <div><strong>1</strong><Icon name="question" /><span>Открытые вопросы</span></div>
-    </div>
     <CurrentTask example={example} onReturn={onReturn} />
-    <div className="open-topic"><Icon name="question" size={18}/><strong>{question}</strong><span>В повестке</span></div>
+    <div className="stats">
+      <div>
+        <Icon name="calendar" />
+        <div><strong>Ближайшие сроки</strong> <b>{example.upcoming}</b>
+          <p>{underway.owner} · {underway.task}</p>
+        </div>
+        <span>{underway.day}</span>
+      </div>
+      <div>
+        <Icon name="clock" />
+        <div><strong>Без подтверждения</strong> <b>{example.awaiting}</b>
+          <p>{waiting.owner} · {waiting.task}</p>
+        </div>
+        <span>{waiting.day}</span>
+      </div>
+      <div>
+        <Icon name="question" />
+        <div><strong>Открытые вопросы</strong> <b>1</b><p>{question}</p></div>
+        <span>В повестке</span>
+      </div>
+    </div>
   </>
 }
 
