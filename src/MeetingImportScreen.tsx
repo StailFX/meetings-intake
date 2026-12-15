@@ -818,8 +818,18 @@ function message(error: unknown) {
     : error instanceof Error ? error.message : 'Операцию завершить не удалось.'
 }
 
-function participantNames(input: string) {
-  return [...new Set(input.split(/[,\n]+/).map((name) => name.trim()).filter(Boolean))]
+export function participantNames(input: string) {
+  const seen = new Set<string>()
+  const names: string[] = []
+  for (const part of input.split(/[,\n]+/)) {
+    const trimmed = part.trim()
+    const key = trimmed.toLocaleLowerCase('ru')
+    if (trimmed && !seen.has(key)) {
+      seen.add(key)
+      names.push(trimmed)
+    }
+  }
+  return names
 }
 
 function today() {

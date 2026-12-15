@@ -329,3 +329,50 @@ test('protocolHref rejects if SSE stream closes without complete event and handl
   await expect(api.protocolHref(row, 'live', true, undefined, undefined, () => {})).rejects.toThrow('прервался')
   expect(global.fetch.mock.calls.map(([u]) => u)).toEqual(['/api/session', '/api/runs/stream', '/api/session', '/api/runs/stream'])
 })
+
+test('listTasks matches assignee filter case-insensitively', async () => {
+  const client = loadApiClient().createApiServices(() => 'Анна')
+  const taskUpper = { id: 't1', meetingId: 'm1', title: 'Смета', assignee: 'АННА', status: 'todo', revision: 1 }
+  const taskOther = { id: 't2', meetingId: 'm1', title: 'Договор', assignee: 'Олег', status: 'todo', revision: 1 }
+  global.fetch.mockResolvedValueOnce(Response.json({ tasks: [taskUpper, taskOther] }))
+
+  expect(await client.listTasks({ assignee: 'Анна' })).toEqual([taskUpper])
+})
+
+test('retries an idempotent request once on transient Firefox NetworkError and succeeds', async () => {
+  global.fetch
+    .mockRejectedValueOnce(new TypeError('NetworkError when attempting to fetch resource.'))
+    .mockResolvedValueOnce(Response.json(row))
+
+  expect(await api.sharedMeetings.save(input, 'net-retry')).toEqual(row)
+  expect(global.fetch).toHaveBeenCalledTimes(3)
+  expect(JSON.parse(global.fetch.mock.calls[1][1].body).requestId).toBe('net-retry')
+  expect(JSON.parse(global.fetch.mock.calls[2][1].body).requestId).toBe('net-retry')
+})
+
+test('translates Firefox NetworkError and TimeoutError into Russian user messages', async () => {
+  global.fetch
+    .mockRejectedValueOnce(new TypeError('NetworkError when attempting to fetch resource.'))
+    .mockRejectedValueOnce(new TypeError('NetworkError when attempting to fetch resource.'))
+  await expect(api.sharedMeetings.save(input, 'net-fail')).rejects.toThrow(
+    'Нет связи с сервером. Проверьте подключение и повторите.',
+  )
+
+  const timeoutError = new DOMException('The operation timed out.', 'TimeoutError')
+  global.fetch.mockRejectedValueOnce(timeoutError)
+  await expect(api.sharedMeetings.save(input, 'time-fail')).rejects.toThrow(
+    'Сервер не ответил вовремя. Повторите попытку.',
+  )
+})
+
+test('does not retry non-idempotent POST requests without requestId on NetworkError', async () => {
+  const client = loadApiClient()
+  global.fetch
+    .mockReset()
+    .mockResolvedValueOnce(Response.json({ mode: 'team', authenticated: false }))
+    .mockRejectedValueOnce(new TypeError('NetworkError when attempting to fetch resource.'))
+  await expect(client.signIn('/auth/login', { email: 'a@example.org', password: 'secret' })).rejects.toThrow(
+    'Нет связи с сервером. Проверьте подключение и повторите.',
+  )
+  expect(global.fetch).toHaveBeenCalledTimes(2)
+})

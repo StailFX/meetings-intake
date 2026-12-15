@@ -365,3 +365,8 @@ test('Shell respects BroJS feature flags and Redux store state for disabled sect
     global.sessionStorage = prevSessionStorage
   }
 })
+
+test('participantNames deduplicates names case-insensitively', () => {
+  const mod = loadTsx('MeetingImportScreen.tsx', { './apiClient': apiStub })
+  expect(mod.participantNames('Анна, АННА,  анна , Олег')).toEqual(['Анна', 'Олег'])
+})

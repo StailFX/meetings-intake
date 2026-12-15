@@ -115,3 +115,13 @@ test('createWorkspaceStore isolates independent store instances and reads stored
     global.sessionStorage = prevStorage
   }
 })
+
+test('setRoles deduplicates participant names case-insensitively and aligns stored actor case', () => {
+  const storeMod = loadModule('store/index.ts')
+  const store = storeMod.createWorkspaceStore({ actor: 'АННА' })
+
+  store.dispatch(storeMod.setRoles(['Редактор', 'Анна', 'АННА', 'анна', 'Олег']))
+
+  expect(storeMod.selectRoles(store.getState())).toEqual(['Редактор', 'Анна', 'Олег'])
+  expect(storeMod.selectActor(store.getState())).toBe('Анна')
+})
