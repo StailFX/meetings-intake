@@ -97,7 +97,7 @@ const Center = styled.main`
   padding: clamp(32px, 12vh, 132px) 16px 32px;
   h1 { font-size: 30px; letter-spacing: -0.045em; line-height: 1.12; }
   strong { display: flex; gap: 12px; align-items: center; font-size: 22px; letter-spacing: -0.04em; }
-  @media (max-width: 600px) {
+  @media (max-width: 600px), (max-height: 480px) {
     padding: 20px 14px;
     @media (max-height: 600px) { padding-top: 10px; }
     h1 { font-size: clamp(24px, 7vw, 30px); }
@@ -171,6 +171,14 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
 }) {
   const [fields, setFields] = useState<Record<string, string>>({})
   const [register, setRegister] = useState(initialRegister)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const previousForm = useRef(register)
+  useEffect(() => {
+    if (previousForm.current === register) return
+    previousForm.current = register
+    heading.current?.focus({ preventScroll: true })
+    heading.current?.closest('main')?.scrollIntoView({ block: 'start', behavior: 'instant' })
+  }, [register])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const title = invite ? 'Принять приглашение' : register ? 'Регистрация команды' : 'Вход'
@@ -210,7 +218,7 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
   if (session === 'loading') {
     return <SessionProgress role="status" aria-busy="true" aria-label="Проверяем вход" />
   }
-  return <Center><Panel>
+  return <Center lang="ru"><Panel>
     <strong>
       <ReplicaMark size={36} />
       Реплика
@@ -219,7 +227,7 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
         <p role="alert">Не удалось проверить сессию.</p>
         <Button onClick={retry}>Повторить</Button>
       </> : <>
-        <h1>{title}</h1>
+        <h1 ref={heading} tabIndex={-1}>{title}</h1>
         {invite && <p>Если у вас уже есть аккаунт, введите свой email и пароль. Для нового аккаунта укажите также имя.</p>}
         <form noValidate onSubmit={submit} onInput={event => {
           const input = event.target
