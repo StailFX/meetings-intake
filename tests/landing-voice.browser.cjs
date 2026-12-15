@@ -22,6 +22,7 @@ async function metadata(browser) {
     await page.locator('header').getByRole('button', { name: 'Войти' }).click()
     await page.locator('input[name=email]').waitFor()
     assert.equal(await page.locator('html').getAttribute('lang'), 'en')
+    assert.equal(await page.locator('h1').evaluate(n => n.closest('[lang]').lang), 'ru', 'Russian access form inside English host')
     if (hostDescription) assert.equal(await description.getAttribute('content'), hostDescription)
     else assert.equal(await description.count(), 0)
     await page.unroute(url)
