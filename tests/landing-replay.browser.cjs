@@ -22,6 +22,21 @@ async function checkPosition(browser) {
   await repeat.click()
   await pause.waitFor()
   assert.equal(await page.evaluate(() => window.scrollY), 0, 'keep a fully visible demo in place')
+  await page.setViewportSize({ width: 667, height: 320 })
+  const click = name => page.getByRole('button', { name, exact: true }).click()
+  const visible = locator => locator.evaluate(n => {
+    const rect = n.getBoundingClientRect()
+    return rect.top >= 0 && rect.bottom <= innerHeight
+  })
+  await click('Опубликовать в примере')
+  await click('Продолжить пример')
+  assert.ok(await visible(page.getByRole('status')), 'show status on return')
+  assert.ok(await visible(page.getByRole('button', { name: 'Принять поручение' })))
+  for (const label of ['Принять поручение', 'Начать', 'Завершить', 'К цитате', 'К результату']) await click(label)
+  assert.equal(await page.locator('[data-source]').count(), 0)
+  assert.equal(await page.getByRole('status').innerText(), 'Готово')
+  assert.ok(await visible(page.getByRole('status')))
+  assert.ok(await visible(page.locator('.paper .primary-step')))
   await page.close()
 }
 
@@ -56,9 +71,17 @@ async function exercise(browser, reduced) {
   }
 
   await idle()
+  const clock = demo.locator('.duration')
+  assert.equal(await clock.innerText(), '0:03')
   await play(first)
   if (!reduced) {
+    await button('Пауза').click()
+    await button('Прослушать реплику').waitFor()
+    assert.ok(await audio.evaluate(a => a.paused && a.currentTime > 0 && a.currentTime < 1))
+    assert.equal(await clock.innerText(), '0:00', 'early pause keeps elapsed time')
+    await button('Прослушать реплику').click()
     await page.waitForFunction(() => document.querySelector('audio').ended)
+    assert.equal(await clock.innerText(), '0:03')
     await play(repeat)
     await page.waitForSelector('[data-highlight="action"]')
     await play(repeat)
