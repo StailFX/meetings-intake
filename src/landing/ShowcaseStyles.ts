@@ -1,10 +1,22 @@
 import styled from '@emotion/styled'
 import { keyframes } from '@emotion/react'
-import { motion } from '@replica/ui'
 
 const reveal = keyframes`
-  from { opacity: .82; transform: translateY(4px); }
+  from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
+`
+
+const dissolve = keyframes`
+  to { opacity: 0; }
+`
+
+const unfold = keyframes`
+  from { grid-template-rows: 0fr; opacity: 0; }
+  to { grid-template-rows: 1fr; opacity: 1; }
+`
+
+const fold = keyframes`
+  to { grid-template-rows: 0fr; opacity: 0; }
 `
 
 const allocate = keyframes`
@@ -24,44 +36,53 @@ export const Showcase = styled.section`
     display: grid; grid-template-columns: minmax(270px, 30%) minmax(0, 1fr);
     gap: clamp(26px, 5vw, 84px); align-items: center;
   }
-  [role=tablist] { display: grid; gap: 4px; }
+  [role=tablist] { display: grid; position: relative; grid-auto-rows: 1fr; gap: 4px; }
+  .tab-marker {
+    position: absolute; grid-area: 1 / 1 / 2 / 2; inset: 0; border-radius: 16px; background: #e2efd9;
+    pointer-events: none; transition: transform 620ms var(--settle);
+  }
   .tab-option {
     --pad: 20px; --gap: 16px; border-radius: 16px; position: relative; padding: 18px var(--pad);
-    transition: background 160ms;
+    transition: background 360ms var(--settle);
   }
-  .tab-option:has([aria-selected=true]) { background: #e2efd9; }
-  .tab-option:hover { background: #eaf0e5; }
+  .tab-option:has([aria-selected=false]):hover { background: #eaf0e5; }
   .tab-option:has(:focus-visible) { outline: 2px solid var(--pine); outline-offset: 3px; }
   .tab-option .view-button:focus-visible { outline: none; }
   .tab-option button::after { content: ''; position: absolute; inset: 0; border-radius: 16px; }
   .view-button {
     display: grid; align-items: start; text-align: left; width: 100%;
     grid-template-columns: auto 1fr auto; gap: var(--gap, 14px); position: static;
-    font-size: 19px; line-height: 1.25; font-weight: 650; letter-spacing: -.025em;
+    font-size: 19px; line-height: 24px; font-weight: 650; letter-spacing: -.025em;
   }
   .tab-option small {
     margin-inline: calc(22px + var(--gap)) 8px;
     display: block; font-size: 15px; color: var(--muted); font-weight: 400;
-    line-height: 1.42; margin-top: 6px; letter-spacing: normal;
+    line-height: 21px; margin-top: 6px; letter-spacing: normal;
   }
   .view-button svg { color: var(--pine); margin-top: 1px; }
-  .view-button[aria-selected=false] svg:last-child { visibility: hidden; }
+  .view-button svg:last-child { transition: transform 520ms var(--settle), opacity 380ms; }
+  .view-button[aria-selected=false] svg:last-child { opacity: 0; transform: translateX(-6px); }
   [role=tabpanel] {
+    grid-area: 1 / 2;
     min-width: 0; border-radius: 28px; padding: clamp(22px, 4vw, 62px);
     background:
       radial-gradient(ellipse at 87% 2%, #e8f8c7, transparent 56%),
       linear-gradient(132deg, #c2dcc9, #8cb4a5);
   }
+  [role=tabpanel][data-leaving] { z-index: 1; pointer-events: none; animation: ${dissolve} 310ms ease-in-out both; }
+  [role=tabpanel]:not([data-leaving]) .sheet-body > :not(.meeting-label) {
+    animation: ${reveal} 630ms var(--settle) 230ms backwards;
+  }
+  [role=tabpanel]:not([data-leaving]) .sheet-body > .sheet-heading ~ * { animation-delay: 300ms; }
   .workspace {
     overflow: hidden; border-radius: 16px; background: #f5f7f1;
-    animation: ${reveal} 240ms ${motion.easing};
     box-shadow: 0 1px 3px #0e34231a, 0 22px 48px -16px #0a2b2538;
     font-size: 15px; line-height: 1.38;
   }
   .sheet-bar, .sheet-heading, .owner, .lane, .task-meta, .task-top { display: flex; align-items: center; }
   .sheet-bar { background: var(--pine); color: white; padding: 15px 24px; gap: 10px; }
   .sheet-bar span { color: #d3e2dc; font-size: 14px; margin-left: auto; }
-  .sheet-body { padding: clamp(20px, 2.3vw, 34px); min-height: 492px; }
+  .sheet-body { padding: clamp(20px, 2.3vw, 34px); min-height: 512px; }
   .meeting-label, .sheet-heading span, .workspace small { color: var(--muted); font-size: 14px; }
   .sheet-heading { gap: 8px; justify-content: space-between; flex-wrap: wrap; margin: 6px 0 24px; }
   .sheet-heading h3 { font-size: clamp(23px, 2.1vw, 31px); letter-spacing: -.04em; line-height: 1.2; }
@@ -115,7 +136,7 @@ export const Showcase = styled.section`
   }
   .workspace .stats button.view-link { margin: 0; }
   .view-link:hover { text-decoration: underline; text-underline-offset: 4px; }
-  .view-link svg { transition: transform 160ms; }
+  .view-link svg { transition: transform 320ms var(--settle); }
   .stats .view-link:hover svg { transform: translateX(3px); }
   .time-budget {
     display: grid; grid-template-columns: minmax(88px, 27%) 1fr auto; align-items: center; gap: 18px;
@@ -125,8 +146,8 @@ export const Showcase = styled.section`
       linear-gradient(115deg, var(--pine), #092f29);
   }
   .time-dial { width: 100%; max-width: 154px; color: var(--lime); fill: none; }
-  .time-used { transition: stroke-dashoffset 360ms ${motion.easing}; animation: ${allocate} 420ms ${motion.easing}; }
-  .minute-marker { transform-origin: center; transition: transform 360ms ${motion.easing}; animation: ${markTime} 420ms ${motion.easing}; }
+  .time-used { transition: stroke-dashoffset 640ms var(--settle); animation: ${allocate} 900ms var(--settle) 310ms backwards; }
+  .minute-marker { transform-origin: center; transition: transform 640ms var(--settle); animation: ${markTime} 900ms var(--settle) 310ms backwards; }
   .time-budget small { color: #d3e2dc; font-size: 15px; }
   .time-budget strong {
     display: block; margin-bottom: 10px; font-size: clamp(24px, 2.3vw, 34px);
@@ -136,7 +157,7 @@ export const Showcase = styled.section`
   .adjust-time { display: flex; gap: 8px; }
   .adjust-time button {
     display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
-    background: var(--lime); color: var(--pine); transition: background 160ms, transform 160ms;
+    background: var(--lime); color: var(--pine); transition: background 280ms, transform 220ms;
   }
   .adjust-time button:first-of-type { background: #ffffff19; color: white; }
   .adjust-time button[aria-disabled=true] { cursor: default; opacity: .48; }
@@ -167,6 +188,11 @@ export const Showcase = styled.section`
     .view-button { align-items: center; padding: 20px 0; gap: 14px; border-radius: 0; scroll-margin-top: 10px; }
     .view-button[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
     .view-button:hover { background: transparent; }
+    [role=region]:not([hidden]) {
+      display: grid; grid-template-rows: 1fr; animation: ${unfold} 680ms var(--settle);
+    }
+    [role=region][data-leaving] { animation: ${fold} 520ms cubic-bezier(.4, 0, .25, 1) both; }
+    .screen { min-height: 0; overflow: clip; overflow-clip-margin: 4px; }
     .view-detail { color: var(--muted); font-size: 16px; margin-bottom: 18px; }
     .workspace { margin-bottom: 24px; box-shadow: 0 0 0 1px #103f3620, 0 10px 24px -14px #103f3633; }
     .sheet-body { min-height: 0; }
