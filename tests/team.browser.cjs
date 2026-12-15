@@ -52,6 +52,7 @@ async function exercise(browser) {
     await page.getByRole('button', { name: label, exact: true }).click()
   }
 
+  const guestHome = page.getByRole('heading', { name: 'Встреча прошла. Что дальше?' })
   await page.goto(base + '/les#/team')
   await page.getByRole('status').first().waitFor()
   assert.equal(await page.getByText('Открываем рабочее пространство…').count(), 0)
@@ -60,6 +61,8 @@ async function exercise(browser) {
   await page.getByRole('button', { name: 'Войти', exact: true }).click()
   await page.getByRole('alert').filter({ hasText: 'Введите email и пароль.' }).waitFor()
   assert.equal(calls.some(([p]) => p === '/auth/login'), false)
+  assert.equal(await guestHome.count(), 0)
+  assert.equal(page.url(), base + '/les#/team')
   await submit('Войти')
   await page.getByText('Анна', { exact: true }).waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
@@ -141,6 +144,9 @@ async function exercise(browser) {
   role = 'member'
   await page.setViewportSize({ width: 390, height: 830 })
   await page.goto(base + '/les#/invite/' + token)
+  await page.locator('input[name=email]').waitFor()
+  assert.equal(await guestHome.count(), 0)
+  assert.equal(page.url(), base + '/les#/invite/' + token)
   await submit('Принять приглашение')
   await page.getByText('Реплики встреч', { exact: true }).waitFor()
   assert.equal(page.url(), base + '/les#/meetings')

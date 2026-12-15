@@ -30,8 +30,8 @@ const Panel = styled.section`
     padding-top: 20px;
     grid-template-columns: minmax(0, 1fr) 188px 104px;
   }
-  article > div:first-child { display: grid; gap: 2px; min-width: 0; }
-  article > div:first-child span { font-size: 13px; color: ${theme.muted}; }
+  article > div:first-of-type { display: grid; gap: 2px; min-width: 0; }
+  article > div:first-of-type span { font-size: 13px; color: ${theme.muted}; }
   article > p { color: ${theme.muted}; font-size: 14px; grid-column: 2 / -1; }
   article > button {
     color: ${theme.red};
@@ -48,7 +48,7 @@ const Panel = styled.section`
     gap: 16px;
     && input { font-size: 16px; }
     article { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding-top: 16px; }
-    article > div:first-child, article > p { grid-column: 1 / -1; }
+    article > div:first-of-type, article > p { grid-column: 1 / -1; }
     article > button { padding-inline: 12px; }
   }
 `
