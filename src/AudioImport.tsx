@@ -20,6 +20,12 @@ type Props = {
   onSaving: (busy: boolean) => void
 }
 
+function matchParticipant(name: string | undefined, participants: readonly string[]): string | undefined {
+  const key = name?.trim().toLocaleLowerCase('ru')
+  if (!key) return undefined
+  return participants.find(participant => participant.trim().toLocaleLowerCase('ru') === key)
+}
+
 export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: Props) {
   const [file, setFile] = useState<File>()
   const [job, setJob] = useState<api.Job>()
@@ -235,7 +241,12 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
     catch { return setError('Укажите часовой пояс, например Europe/Moscow.') }
     const changes = segments.filter(s => Object.hasOwn(edits, s.id) && edits[s.id].trim() !== s.text.trim())
     if (changes.some(s => !edits[s.id].trim())) return setError('Заполните пустые реплики.')
-    const speakerMap = Object.fromEntries(Object.entries(speakers).filter(([, name]) => meeting.participants.includes(name)))
+    const speakerMap = Object.fromEntries(
+      Object.entries(speakers).flatMap(([id, name]) => {
+        const canonical = matchParticipant(name, meeting.participants)
+        return canonical ? [[id, canonical]] : []
+      }),
+    )
     const textMap = Object.fromEntries(changes.map(s => [s.id, edits[s.id].trim()]))
     onSaving(true)
     try {
@@ -325,7 +336,7 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
             <small>{timecode(startMs)}–{timecode(endMs)}</small>
           </div>
           <Select label={<><span>Говорящий</span><span className="ri-sr-only"> {offset + i + 1}</span></>} options={options}
-            value={meeting.participants.includes(speakers[id]) ? speakers[id] : ''}
+            value={matchParticipant(speakers[id], meeting.participants) ?? ''}
             onChange={name => setSpeakers(prev => ({ ...prev, [id]: name }))} />
           <TextArea ref={i === 0 ? firstLine : undefined} minRows={2} hideLabel maxLength={20000} label={'Текст реплики ' + (offset + i + 1)}
             value={Object.hasOwn(edits, id) ? edits[id] : text}

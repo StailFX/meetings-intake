@@ -23,15 +23,41 @@ export function readStoredActor(): string {
   return 'Анна'
 }
 
+function normalizeRoleName(value: string): string {
+  return value.trim().toLocaleLowerCase('ru')
+}
+
+function dedupeRoles(values: readonly string[]): string[] {
+  const seen = new Set<string>()
+  const normalized: string[] = []
+  for (const role of values) {
+    const trimmed = role.trim()
+    const key = normalizeRoleName(trimmed)
+    if (trimmed && !seen.has(key)) {
+      seen.add(key)
+      normalized.push(trimmed)
+    }
+  }
+  return normalized.length ? normalized : [...DEFAULT_ROLES]
+}
+
+function canonicalActor(actor: string, roles: readonly string[]): string {
+  const key = normalizeRoleName(actor)
+  if (!key) return actor
+  return roles.find((role) => normalizeRoleName(role) === key) ?? actor
+}
+
 export function createInitialWorkspaceState(overrides: Partial<WorkspaceState> = {}): WorkspaceState {
   const defaultFlags =
     typeof getEffectiveFeatureFlags === 'function'
       ? getEffectiveFeatureFlags()
       : { ...DEFAULT_FEATURE_FLAGS }
+  const roles = overrides.roles ? dedupeRoles(overrides.roles) : [...DEFAULT_ROLES]
+  const rawActor = overrides.actor ?? readStoredActor()
 
   return {
-    actor: overrides.actor ?? readStoredActor(),
-    roles: overrides.roles ? [...overrides.roles] : [...DEFAULT_ROLES],
+    actor: canonicalActor(rawActor, roles),
+    roles,
     toast: overrides.toast ?? '',
     seeding: overrides.seeding ?? false,
     flags: overrides.flags ? { ...defaultFlags, ...overrides.flags } : defaultFlags,
@@ -51,19 +77,11 @@ export const workspaceSlice = createSlice({
   initialState,
   reducers: {
     setActor(state, action: PayloadAction<string>) {
-      state.actor = action.payload
+      state.actor = canonicalActor(action.payload, state.roles)
     },
     setRoles(state, action: PayloadAction<string[]>) {
-      const seen = new Set<string>()
-      const normalized: string[] = []
-      for (const role of action.payload) {
-        const trimmed = role.trim()
-        if (trimmed && !seen.has(trimmed)) {
-          seen.add(trimmed)
-          normalized.push(trimmed)
-        }
-      }
-      state.roles = normalized.length ? normalized : [...DEFAULT_ROLES]
+      state.roles = dedupeRoles(action.payload)
+      state.actor = canonicalActor(state.actor, state.roles)
     },
     setToast(state, action: PayloadAction<string>) {
       state.toast = action.payload

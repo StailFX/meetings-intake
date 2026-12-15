@@ -250,6 +250,43 @@ export function clearSession() {
   writeSessionToken(null)
 }
 
+function samePersonName(a: string | null | undefined, b: string | null | undefined): boolean {
+  const left = typeof a === 'string' ? a.trim().toLocaleLowerCase('ru') : ''
+  const right = typeof b === 'string' ? b.trim().toLocaleLowerCase('ru') : ''
+  return Boolean(left) && left === right
+}
+
+function isIdempotentRequest(body?: object, method?: string): boolean {
+  if (!body && (!method || method === 'GET')) return true
+  if ((!method || method === 'POST') && body && typeof (body as { requestId?: unknown }).requestId === 'string') {
+    return (body as { requestId: string }).requestId.trim().length > 0
+  }
+  return false
+}
+
+async function fetchOrTranslate(url: string, init: RequestInit, retryOnce = false): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetch(url, init)
+    } catch (error) {
+      if (error instanceof TypeError) {
+        if (retryOnce && attempt === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 250))
+          continue
+        }
+        throw new Error('Нет связи с сервером. Проверьте подключение и повторите.', { cause: error })
+      }
+      if (
+        (error instanceof Error || (typeof DOMException !== 'undefined' && error instanceof DOMException)) &&
+        error.name === 'TimeoutError'
+      ) {
+        throw new Error('Сервер не ответил вовремя. Повторите попытку.', { cause: error })
+      }
+      throw error
+    }
+  }
+}
+
 export function ensureSession(apiBaseUrl?: string): Promise<void> {
   const base = normalizeApiBase(apiBaseUrl)
   if (sessionPromise && sessionBase !== base) {
@@ -267,7 +304,7 @@ export function ensureSession(apiBaseUrl?: string): Promise<void> {
     if (token) {
       init.headers = { 'X-Replica-Session': token }
     }
-    sessionPromise = fetch(`${base}/session`, init)
+    sessionPromise = fetchOrTranslate(`${base}/session`, init, true)
       .then(async (res) => {
         const data = (await res.json().catch(() => null)) as { sessionToken?: unknown; mode?: string; authenticated?: boolean } | null
         if (!res.ok) throw new Error('Не удалось открыть сессию.')
@@ -315,7 +352,7 @@ export async function apiFetch(
     if (Object.keys(headers).length) {
       init.headers = headers
     }
-    return fetch(base + path, init)
+    return fetchOrTranslate(base + path, init, isIdempotentRequest(body, options?.method))
   }
 
   let response = await perform()
@@ -385,7 +422,7 @@ export function createApiServices(getActor: () => string, apiBaseUrl?: string) {
       return data.tasks.filter(
         (task) =>
           (!filters?.meetingId || task.meetingId === filters.meetingId) &&
-          (!filters?.assignee || task.assignee === filters.assignee),
+          (!filters?.assignee || samePersonName(task.assignee, filters.assignee)),
       )
     },
     async getTask(taskId: string): Promise<TaskItem | null> {
