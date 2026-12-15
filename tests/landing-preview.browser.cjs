@@ -30,8 +30,12 @@ async function exercise(browser) {
   assert.equal(await page.locator('h1').count(), 1)
   await button('Разобрать пример').click()
   await page.waitForSelector('[data-highlight="name"]')
+  assert.ok(await page.locator('audio').evaluate(audio => !audio.paused && audio.currentTime > 0),
+    'Разобрать пример should play the recording')
+  await button('Пауза').click()
+  const pausedAt = await page.locator('audio').evaluate(audio => audio.currentTime)
   await button('Прослушать реплику').click()
-  await page.waitForFunction(() => document.querySelector('audio')?.currentTime > 0)
+  await page.waitForFunction(time => document.querySelector('audio')?.currentTime > time, pausedAt)
   await button('Пауза').click()
   assert.ok(await page.locator('audio').evaluate(audio => audio.paused))
   await button('Прослушать реплику').click()
