@@ -14,6 +14,9 @@ async function exercise(browser) {
   page.setDefaultTimeout(4500)
   const errors = []
   page.on('pageerror', err => errors.push(err.message))
+  page.on('console', message => {
+    if (message.type() === 'error' && !message.location().url.endsWith('/api/auth/me')) errors.push(message.text())
+  })
   page.on('request', req => {
     const target = new URL(req.url())
     if (target.protocol === 'data:') return
@@ -30,6 +33,10 @@ async function exercise(browser) {
   await page.goto(url)
   const title = page.getByRole('heading', { name: 'Что осталось после планёрки?' })
   await title.waitFor()
+  await page.keyboard.press('Tab')
+  await focusIs(button('К содержанию'))
+  await page.keyboard.press('Enter')
+  await focusIs(page.locator('h1'))
   await button('Афиша').click()
   await button('Возможности', page.locator('header')).click()
   await focusIs(title)

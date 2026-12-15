@@ -17,7 +17,7 @@ export const Page = styled.div`
   & button { font-family: inherit; }
   & svg { flex: none; }
   & :focus-visible { outline: 2px solid var(--pine); outline-offset: 4px; }
-  & header :focus-visible, & footer :focus-visible { outline-color: var(--lime); }
+  & h1:focus-visible, & header :focus-visible, & footer :focus-visible { outline-color: var(--lime); }
   & h2[tabindex] { scroll-margin-block: clamp(48px, 7vw, 112px); }
   .skip { position: absolute; z-index: 3; left: 16px; top: 12px; transform: translateY(-180%); padding: 12px; border-radius: 12px; background: var(--lime); }
   .skip:focus { transform: none; }
@@ -89,7 +89,10 @@ export const Page = styled.div`
     pointer-events: none;
   }
   .closing h2 { color: white; max-width: 24ch; margin: auto; }
-  .closing h2 em { display: block; color: var(--lime); }
+  .closing h2 em {
+    display: block; color: var(--lime); text-decoration: underline;
+    text-decoration-thickness: .035em; text-decoration-color: #d8f6a26b; text-underline-offset: .13em;
+  }
   .closing .section-width p { color: #d3e2dc; max-width: 50ch; margin: 22px auto 0; text-wrap: balance; }
   .closing-actions { display: flex; align-items: center; justify-content: center; gap: 32px; margin-top: 34px; }
   .closing-actions button { min-height: 48px; display: inline-flex; gap: 10px; align-items: center; font-weight: 550; }
