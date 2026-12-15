@@ -1,7 +1,11 @@
 import styled from '@emotion/styled'
+import { keyframes } from '@emotion/react'
 import { tokens } from '@replica/ui'
 
-export const Hero = styled.main`
+const next = keyframes`from { opacity: .6; transform: translateX(8px) }`
+const previous = keyframes`from { opacity: .6; transform: translateX(-8px) }`
+
+export const Hero = styled.div`
   --lime: ${tokens.color.lime};
   --pine: ${tokens.color.pine};
   --ink: ${tokens.color.ink};
@@ -40,6 +44,9 @@ export const Hero = styled.main`
     gap: clamp(40px, 5vw, 82px); margin-block: auto;
     padding: clamp(40px, 7vh, 100px) 0 clamp(80px, 13vh, 160px);
   }
+  & [data-dir=next] :is(.recording blockquote, .paper[data-step]) { animation-name: ${next}; }
+  & [data-dir=prev] :is(.recording blockquote, .paper[data-step]) { animation-name: ${previous}; }
+  & header nav { margin-left: auto; margin-right: 36px; }
   .intro { min-width: 0; }
   .eyebrow {
     display: flex; align-items: center; gap: 11px; color: var(--lime);
@@ -84,6 +91,7 @@ export const Hero = styled.main`
     & button.explore { font-size: 15px; gap: 8px; }
   }
   @media (max-width: 959px) {
+    & header nav { display: none; }
     --gutter: 5vw;
     .composition { grid-template-columns: 100%; max-width: 620px; gap: 42px; padding-block: 55px 85px; }
     & h1 { font-size: clamp(42px, 8.9vw, 70px); margin-block: 20px; }
