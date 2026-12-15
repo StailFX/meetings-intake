@@ -123,7 +123,11 @@ export const ProductShowcase = forwardRef<ShowcaseHandle, ShowcaseProps>(functio
     const media = window.matchMedia('(max-width: 899px)')
     const update = () => {
       for (const [view, element] of triggers.current) {
-        if (element === document.activeElement) focusAfterRender.current = view
+        const panel = document.getElementById(element.getAttribute('aria-controls')!)
+        if (element === document.activeElement || panel?.contains(document.activeElement)) {
+          focusAfterRender.current = view
+          break
+        }
       }
       setLeaving(undefined)
       setMobile(media.matches)
@@ -236,7 +240,7 @@ export const ProductShowcase = forwardRef<ShowcaseHandle, ShowcaseProps>(functio
     <div className="feature-title">
       <div className="kicker"><Icon name="wave" />Возможности</div>
       <h2 id="features-heading" tabIndex={-1}>Кому пора <em>напомнить?</em></h2>
-      <p>Вера уже проверяет страницу запуска. Илья ещё не подтвердил, что соберёт список гостей. В сводке это видно без лишних сообщений в чате.</p>
+      <p>Вере нужно проверить страницу запуска к 17 декабря. Илья ещё не подтвердил, что соберёт список гостей. Оба поручения видны в сводке.</p>
     </div>
     <div data-showcase>
       {mobile ? views.map((view, index) => <div key={view.id}>{control(view, index)}{panel(view)}</div>) :
