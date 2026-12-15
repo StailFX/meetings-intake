@@ -1,5 +1,5 @@
 import { ButtonBase } from '@replica/ui'
-import { useEffect, useRef, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { Icon } from './Icons'
 import estimate from '../voice/estimate.mp3?inline'
 import poster from '../voice/poster.mp3?inline'
@@ -33,7 +33,9 @@ type Props = {
   onCue: (part?: string) => void
 }
 
-export function VoicePlayer({ track, onStart, onCue }: Props) {
+export type VoicePlayerHandle = { replay: () => void; pause: () => void }
+
+export const VoicePlayer = forwardRef<VoicePlayerHandle, Props>(function VoicePlayer({ track, onStart, onCue }, handle) {
   const ref = useRef<HTMLAudioElement>(null)
   const wave = useRef<SVGSVGElement>(null)
   const [playing, setPlaying] = useState(false)
@@ -87,15 +89,28 @@ export function VoicePlayer({ track, onStart, onCue }: Props) {
     }
   }, [playing, track, onCue])
 
-  async function toggle() {
+  useImperativeHandle(handle, () => ({
+    replay: () => void play(true),
+    pause: () => ref.current?.pause(),
+  }))
+
+  function toggle() {
+    if (ref.current?.paused) return void play(false)
+    onCue()
+    ref.current?.pause()
+  }
+
+  async function play(restart: boolean) {
     const audio = ref.current!
-    if (!audio.paused) {
-      onCue()
-      return audio.pause()
-    }
     onStart()
+    window.clearTimeout(timer.current)
     const id = ++attempt.current
     if (status === 'failed') audio.load()
+    if (restart) {
+      audio.currentTime = 0
+      setSeconds(0)
+      wave.current?.style.removeProperty('--played')
+    }
     setStatus('ready')
     timer.current = window.setTimeout(() => setStatus('loading'), 400)
     try {
@@ -112,7 +127,8 @@ export function VoicePlayer({ track, onStart, onCue }: Props) {
     <audio ref={ref} src={tracks[track]} preload="none"
       onPlaying={() => setPlaying(true)}
       onTimeUpdate={event => setSeconds(Math.floor(event.currentTarget.currentTime))}
-      onPause={() => {
+      onPause={event => {
+        if (!event.currentTarget.paused) return
         attempt.current++
         window.clearTimeout(timer.current)
         setStatus('ready')
@@ -131,4 +147,4 @@ export function VoicePlayer({ track, onStart, onCue }: Props) {
         <span className="duration">{status === 'loading' ? 'Загрузка…' : '0:0' + (playing || seconds ? seconds : Math.floor(durations[track]))}</span>
       </>}
   </div>
-}
+})
