@@ -1,7 +1,7 @@
 import { ButtonBase, ReplicaMark } from '@replica/ui'
 import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { meeting, question, underway, views, waiting, type Example, type View } from './workspaceExample'
-import { Agenda } from './AgendaExample'
+import { Agenda, type AgendaSettings } from './AgendaExample'
 import { Showcase } from './ShowcaseStyles'
 import { Icon } from './Icons'
 
@@ -9,10 +9,11 @@ function Owner({ name }: { name: string }) {
   return <span className="owner"><b aria-hidden="true">{name[0]}</b>{name}</span>
 }
 
-type ShowcaseProps = { example: Example; onReturn: () => void }
+type TaskProps = { example: Example; onReturn: () => void }
+type ShowcaseProps = TaskProps & AgendaSettings
 type WorkspaceProps = ShowcaseProps & { open: (view: View) => void }
 
-function CurrentTask({ example, onReturn }: ShowcaseProps) {
+function CurrentTask({ example, onReturn }: TaskProps) {
   return <div className="current-task">
     <div className="task-top">
       <span className="tag" data-phase={example.step}>{example.status}</span>

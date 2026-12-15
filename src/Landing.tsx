@@ -16,6 +16,7 @@ export function Landing({ onLogin, onRegister }: GuestActions) {
   const demo = useRef<DemoHandle>(null)
   const showcase = useRef<ShowcaseHandle>(null)
   const [state, dispatch] = useReducer(reducer, initialState)
+  const [minutes, setMinutes] = useState(5)
   const [action, setAction] = useState('Разобрать пример')
 
   function jump(target: Destination) {
@@ -53,8 +54,9 @@ export function Landing({ onLogin, onRegister }: GuestActions) {
             onAction={setAction} onSummary={() => showcase.current?.openSummary()} />
         </div>
       </Hero>
-      <ProductShowcase ref={showcase} example={workspaceFor(state)} onReturn={() => jump('example')} />
-      <NextMeeting showAgenda={() => showcase.current?.openAgenda()} />
+      <ProductShowcase ref={showcase} example={workspaceFor(state)} onReturn={() => jump('example')}
+        minutes={minutes} onMinutesChange={setMinutes} />
+      <NextMeeting minutes={minutes} showAgenda={() => showcase.current?.openAgenda()} />
       <Questions />
     </main>
     <Closing onLogin={onLogin} onRegister={onRegister} jump={jump} />
