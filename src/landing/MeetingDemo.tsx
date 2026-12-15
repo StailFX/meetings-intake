@@ -3,7 +3,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffec
 import { Icon } from './Icons'
 import { Stage } from './DemoStyles'
 import { DemoTask } from './DemoTask'
-import { VoicePlayer } from './VoicePlayer'
+import { VoicePlayer, type VoicePlayerHandle } from './VoicePlayer'
 import { scenarios } from './scenarios'
 import type { initialState, reducer } from './demoState'
 
@@ -27,6 +27,7 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
   const [direction, setDirection] = useState<'prev' | 'next'>()
   const refocusPlayer = useRef(false)
   const timers = useRef<number[]>([])
+  const player = useRef<VoicePlayerHandle>(null)
   const stage = useRef<HTMLElement>(null)
   const choices = useRef<Array<HTMLButtonElement | null>>([])
 
@@ -38,7 +39,7 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
   }, [])
   const interrupt = useCallback(() => {
     cancel()
-    stage.current?.querySelector('audio')?.pause()
+    player.current?.pause()
   }, [cancel])
 
   useEffect(() => {
@@ -80,15 +81,15 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
   useImperativeHandle(ref, () => ({
     focusExample,
     explore() {
-      interrupt()
-      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
       focusExample()
       if (step !== 'draft' || source || scene.date !== state.date) return
       setStarted(true)
-      if (reduced) return
+      if (scene.audio) return player.current?.replay()
+      cancel()
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
       const order = scene.parts.filter(part => part.kind !== 'plain').map(part => part.kind)
       if (!scene.date) order.splice(1, 0, 'date')
-      timers.current = [320, 960, 1680, 2800].map((time, i) =>
+      timers.current = [440, 1500, 2560, 4080].map((time, i) =>
         window.setTimeout(() => setHighlight(order[i]), time))
     },
   }))
@@ -120,7 +121,7 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
           <IconButton title="Сначала" aria-label="Сначала" onClick={() => change()}><Icon name="reset" size={18}/></IconButton>
         </div>
         {scene.audio
-          ? <VoicePlayer key={generation} track={scene.audio} onStart={cancel} onCue={setSpoken} />
+          ? <VoicePlayer ref={player} key={generation} track={scene.audio} onStart={cancel} onCue={setSpoken} />
           : <div className="audio text-only"><Icon name="quote" />Текстовый пример без записи</div>}
         <blockquote key={scene.label} aria-live="polite">«{scene.parts.map((part, i) =>
           <span key={i} data-part={part.kind}>{part.text}</span>)}»</blockquote>
