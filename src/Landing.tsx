@@ -49,7 +49,8 @@ export function Landing({ onLogin, onRegister }: GuestActions) {
               </ButtonBase>
             </div>
           </section>
-          <MeetingDemo ref={demo} state={state} dispatch={dispatch} onRegister={onRegister} onAction={setAction} />
+          <MeetingDemo ref={demo} state={state} dispatch={dispatch} onRegister={onRegister}
+            onAction={setAction} onSummary={() => showcase.current?.openSummary()} />
         </div>
       </Hero>
       <ProductShowcase ref={showcase} example={workspaceFor(state)} onReturn={() => jump('example')} />

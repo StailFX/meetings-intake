@@ -11,20 +11,21 @@ type Props = {
   dispatch: (action: Parameters<typeof reducer>[1]) => void
   interrupt: () => void
   onRegister: () => void
+  onSummary: () => void
   onChoose: () => void
   source: boolean
   setSource: (open: boolean) => void
 }
 
 function hintFor(step: Step, genitive: string, date: string | null, changed: boolean) {
-  if (step === 'done') return 'Поручение выполнено. Исходная реплика осталась под рукой.'
+  if (step === 'done') return 'Готово. Результат уже виден в сводке команды.'
   if (step === 'todo') return 'Поручение принято. Теперь можно начать работу.'
   if (step !== 'draft') return 'Теперь вы действуете от лица ' + genitive + '.'
   if (!date) return 'Укажите срок перед публикацией.'
   return changed ? 'Срок изменён. Сверьте его с цитатой.' : 'Вы ведущий. Попробуйте изменить срок.'
 }
 
-export function DemoTask({ state, dispatch, interrupt, onRegister, onChoose, source, setSource }: Props) {
+export function DemoTask({ state, dispatch, interrupt, onRegister, onSummary, onChoose, source, setSource }: Props) {
   const { step, date, index } = state
   const scene = scenarios[index]
   const draft = step === 'draft'
@@ -76,9 +77,14 @@ export function DemoTask({ state, dispatch, interrupt, onRegister, onChoose, sou
 
   return <div className="paper" data-step={step}>
     {!draft && <div className="board">
-      <strong>Доска поручений</strong>
+      <div className="row board-title">
+        <strong>Доска поручений</strong>
+        {done ? <ButtonBase onClick={() => { interrupt(); onSummary() }}>
+          Открыть сводку<Icon name="arrow" size={16}/>
+        </ButtonBase> : <span>{board.indexOf(step) + 1} из {board.length}</span>}
+      </div>
       <ol aria-label="Этапы поручения">
-        {board.map(item => <li key={item} aria-label={item === 'pending' ? 'Ожидают ответа' : undefined} aria-current={step === item ? 'step' : undefined}>
+        {board.map((item, i) => <li key={item} data-past={i < board.indexOf(step)} aria-label={item === 'pending' ? 'Ожидают ответа' : undefined} aria-current={step === item ? 'step' : undefined}>
           {item === 'pending' ? 'Ответ' : steps[item][0]}
         </li>)}
       </ol>

@@ -12,10 +12,11 @@ type Props = {
   state: typeof initialState
   dispatch: (action: Parameters<typeof reducer>[1]) => void
   onRegister: () => void
+  onSummary: () => void
   onAction: (action: string) => void
 }
 
-export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ onRegister, onAction, state, dispatch }, ref) {
+export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ onRegister, onSummary, onAction, state, dispatch }, ref) {
   const { index, step } = state
   const scene = scenarios[index]
   const [highlight, setHighlight] = useState<string>()
@@ -125,7 +126,7 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
           <span key={i} data-part={part.kind}>{part.text}</span>)}»</blockquote>
       </div>
       <DemoTask key={generation} state={state} dispatch={dispatch} interrupt={interrupt}
-        source={source} setSource={setSource} onRegister={onRegister}
+        source={source} setSource={setSource} onRegister={onRegister} onSummary={onSummary}
         onChoose={() => choices.current[index]?.focus()} />
       <div className="scenarios" role="group" aria-label="Выбор примера">
         {scenarios.map((item, i) => <ButtonBase key={item.label} aria-pressed={i === index}
