@@ -1,24 +1,10 @@
 import { Button, ButtonBase, DatePicker } from '@replica/ui'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from './Icons'
-import type { initialState, reducer, Step } from './demoState'
+import { formatDate, steps, type initialState, type reducer, type Step } from './demoState'
 import { scenarios } from './scenarios'
 
 const board = ['pending', 'todo', 'in_progress', 'done'] as const
-
-const steps = {
-  draft: ['Черновик', 'Опубликовать в примере'],
-  pending: ['Ожидает принятия', 'Принять поручение'],
-  todo: ['К работе', 'Начать'],
-  in_progress: ['В работе', 'Завершить'],
-  done: ['Готово', 'Вернуть в работу'],
-}
-
-function formatDate(value: string) {
-  return new Date(value).toLocaleDateString('ru-RU', {
-    day: 'numeric', month: 'long', year: value.startsWith('2026') ? undefined : 'numeric', timeZone: 'UTC',
-  })
-}
 
 type Props = {
   state: typeof initialState
