@@ -8,13 +8,11 @@ const reveal = keyframes`
 `
 
 const allocate = keyframes`
-  from { stroke-dasharray: 0 100; }
-  to { stroke-dasharray: 25 75; }
+  from { stroke-dashoffset: 100; }
 `
 
 const markTime = keyframes`
   from { transform: rotate(-90deg); }
-  to { transform: rotate(0deg); }
 `
 
 export const Showcase = styled.section`
@@ -120,23 +118,40 @@ export const Showcase = styled.section`
   .view-link svg { transition: transform 160ms; }
   .stats .view-link:hover svg { transform: translateX(3px); }
   .time-budget {
-    display: flex; align-items: center; gap: clamp(24px, 3vw, 46px);
-    padding: 22px clamp(22px, 3.2vw, 50px); border-radius: 16px; color: white;
+    display: grid; grid-template-columns: minmax(88px, 27%) 1fr auto; align-items: center; gap: 18px;
+    padding: 22px clamp(20px, 2vw, 32px); border-radius: 16px; color: white;
     background:
       radial-gradient(ellipse at 18% 0%, #2c6750, transparent 65%),
       linear-gradient(115deg, var(--pine), #092f29);
   }
-  .time-dial { width: 32%; max-width: 154px; flex: none; color: var(--lime); fill: none; }
-  .time-used { animation: ${allocate} 720ms ${motion.easing}; }
-  .minute-marker { transform-origin: center; animation: ${markTime} 720ms ${motion.easing}; }
+  .time-dial { width: 100%; max-width: 154px; color: var(--lime); fill: none; }
+  .time-used { transition: stroke-dashoffset 360ms ${motion.easing}; animation: ${allocate} 420ms ${motion.easing}; }
+  .minute-marker { transform-origin: center; transition: transform 360ms ${motion.easing}; animation: ${markTime} 420ms ${motion.easing}; }
   .time-budget small { color: #d3e2dc; font-size: 15px; }
   .time-budget strong {
     display: block; margin-bottom: 10px; font-size: clamp(24px, 2.3vw, 34px);
     letter-spacing: -.04em; font-weight: 600; line-height: 1.15;
   }
   .time-budget span { color: var(--lime); }
+  .adjust-time { display: flex; gap: 8px; }
+  .adjust-time button {
+    display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+    background: var(--lime); color: var(--pine); transition: background 160ms, transform 160ms;
+  }
+  .adjust-time button:first-of-type { background: #ffffff19; color: white; }
+  .adjust-time button[aria-disabled=true] { cursor: default; opacity: .48; }
+  .adjust-time button:focus-visible { outline-color: white; }
+  .adjust-time button[aria-disabled=false]:active { transform: scale(.94); }
+  @media (hover: hover) {
+    .adjust-time button[aria-disabled=false]:hover { background: white; color: var(--pine); }
+  }
   .agenda-topic { margin-top: 14px; padding: 18px 22px; }
   .agenda-topic small { margin-bottom: 5px; }
+  @media (min-width: 900px) and (max-width: 1150px), (min-width: 591px) and (max-width: 689px) {
+    .adjust-time { flex-direction: column-reverse; }
+    .time-budget { gap: 12px; }
+    .time-budget strong { font-size: 22px; }
+  }
   @media (max-width: 1100px) {
     .tab-option { padding-block: 15px; --pad: 15px; --gap: 10px; }
     .stats > div { gap: 8px; }
@@ -170,8 +185,9 @@ export const Showcase = styled.section`
     .ticket strong { flex-basis: 100%; }
     .task-meta { gap: 8px 12px; }
     .draft { grid-template-columns: 1fr; padding: 14px; gap: 14px; }
-    .time-budget { padding: 20px 14px; gap: 14px; }
-    .time-dial { width: 35%; }
+    .time-budget { grid-template-columns: 35% 1fr; padding: 16px 14px; gap: 10px 14px; }
+    .time-dial { grid-row: 1 / 3; }
+    .adjust-time { grid-column: 2; }
     .time-budget strong { font-size: clamp(18px, 5.3vw, 24px); margin-bottom: 6px; }
     .time-budget small { font-size: 13px; margin-bottom: 5px; }
     .time-budget span { font-size: 14px; }

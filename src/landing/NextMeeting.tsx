@@ -2,7 +2,7 @@ import { Button } from '@replica/ui'
 import { Icon } from './Icons'
 import { meeting, question } from './workspaceExample'
 
-export function NextMeeting({ showAgenda }: { showAgenda: () => void }) {
+export function NextMeeting({ showAgenda, minutes }: { showAgenda: () => void; minutes: number }) {
   return <section className="next-meeting" aria-labelledby="agenda-heading">
     <div className="section-width split">
       <div>
@@ -22,7 +22,7 @@ export function NextMeeting({ showAgenda }: { showAgenda: () => void }) {
         </li>
         <li>
           <span className="milestone"><Icon name="calendar" size={26}/></span>
-          <div><time dateTime="2026-12-18">18 декабря</time><strong>5 минут в повестке</strong></div>
+          <div><time dateTime="2026-12-18">18 декабря</time><strong>{minutes} минут в повестке</strong></div>
         </li>
       </ol>
     </div>
