@@ -129,11 +129,11 @@ export const Stage = styled.section`
   @media (max-width: 560px) {
     border-radius: 22px;
     .panel { padding: 0 10px 9px; }
-    .recording { padding: 9px 9px 18px; }
+    .recording { padding: 6px 9px 16px; }
     .meeting h2 { font-size: 14px; }
     .meeting time { font-size: 12px; }
     button.play { width: 44px; height: 44px; }
-    .audio { gap: 12px; margin: 8px 0 12px; min-height: 44px; }
+    .audio { gap: 12px; margin: 6px 0 10px; min-height: 44px; }
     .audio .wave { height: 40px; }
     blockquote { font-size: clamp(19px, 5.65vw, 25px); }
     .paper { padding: 8px 14px 16px; border-radius: 14px; }

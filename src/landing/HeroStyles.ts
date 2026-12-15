@@ -105,18 +105,25 @@ export const Hero = styled.div`
     .branding { font-size: 22px; gap: 9px; }
     .branding svg { width: 32px; height: 32px; }
     & button.signin { font-size: 14px; padding-inline: 16px; gap: 9px; }
-    .composition { gap: 24px; padding-block: 30px 44px; }
+    .composition { gap: 22px; padding-block: 22px 40px; }
     .eyebrow { font-size: 11px; gap: 8px; }
     .eyebrow svg { width: 18px; height: 18px; }
     & h1 { font-size: clamp(34px, 10.4vw, 54px); margin: 14px 0 16px; }
     .intro p { font-size: 16px; line-height: 1.45; }
-    .actions { gap: 10px 14px; margin-top: 22px; }
+    .actions { gap: 8px 14px; margin-top: 18px; }
     & button.register { min-height: 50px; font-size: 15px; padding-inline: 17px; gap: 10px; }
     & button.explore { font-size: 14px; gap: 7px; }
     .explore span { width: 25px; height: 25px; }
   }
   @media (max-width: 349px) { .paper[data-step] h3 { min-height: 2lh; } }
-  @media (max-width: 409px) {
+  @media (min-width: 375px) and (max-width: 429px) {
+    .actions { justify-content: space-between; gap: 10px; flex-wrap: nowrap; }
+    & button.register { padding-inline: 14px; gap: 0; }
+    & button.register svg { display: none; }
+    & button.explore { gap: 6px; white-space: normal; line-height: 1.25; }
+    .explore span { flex: none; }
+  }
+  @media (max-width: 374px) {
     & button.register { width: 100%; }
     & button.explore { width: 100%; }
     .actions { gap: 3px; }
