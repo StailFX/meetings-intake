@@ -12,6 +12,11 @@ const allocate = keyframes`
   to { stroke-dasharray: 25 75; }
 `
 
+const markTime = keyframes`
+  from { transform: rotate(-90deg); }
+  to { transform: rotate(0deg); }
+`
+
 export const Showcase = styled.section`
   padding-block: var(--section-space);
   .feature-title { text-align: center; margin-bottom: clamp(42px, 5vw, 72px); }
@@ -115,19 +120,23 @@ export const Showcase = styled.section`
   .view-link svg { transition: transform 160ms; }
   .stats .view-link:hover svg { transform: translateX(3px); }
   .time-budget {
-    display: flex; align-items: center; gap: clamp(16px, 2vw, 36px);
-    padding: 24px; border-radius: 16px; background: var(--pine); color: white;
+    display: flex; align-items: center; gap: clamp(24px, 3vw, 46px);
+    padding: 22px clamp(22px, 3.2vw, 50px); border-radius: 16px; color: white;
+    background:
+      radial-gradient(ellipse at 18% 0%, #2c6750, transparent 65%),
+      linear-gradient(115deg, var(--pine), #092f29);
   }
-  .time-budget svg {
-    width: 26%; max-width: 116px; color: var(--lime); fill: none; stroke-width: 9;
-    stroke-linecap: round; stroke-linejoin: round;
+  .time-dial { width: 32%; max-width: 154px; flex: none; color: var(--lime); fill: none; }
+  .time-used { animation: ${allocate} 720ms ${motion.easing}; }
+  .minute-marker { transform-origin: center; animation: ${markTime} 720ms ${motion.easing}; }
+  .time-budget small { color: #d3e2dc; font-size: 15px; }
+  .time-budget strong {
+    display: block; margin-bottom: 10px; font-size: clamp(24px, 2.3vw, 34px);
+    letter-spacing: -.04em; font-weight: 600; line-height: 1.15;
   }
-  .time-used { animation: ${allocate} 560ms ${motion.easing}; }
-  .time-budget small { color: #d3e2dc; }
-  .time-budget strong { display: block; margin-bottom: 5px; font-size: clamp(22px, 2vw, 30px); letter-spacing: -.04em; }
   .time-budget span { color: var(--lime); }
-  .agenda-topic { margin-top: 14px; padding: 20px; display: grid; align-items: center; grid-template-columns: 1fr auto; gap: 0 12px; }
-  .agenda-topic small { grid-column: 1/-1; }
+  .agenda-topic { margin-top: 14px; padding: 18px 22px; }
+  .agenda-topic small { margin-bottom: 5px; }
   @media (max-width: 1100px) {
     .tab-option { padding-block: 15px; --pad: 15px; --gap: 10px; }
     .stats > div { gap: 8px; }
@@ -161,12 +170,13 @@ export const Showcase = styled.section`
     .ticket strong { flex-basis: 100%; }
     .task-meta { gap: 8px 12px; }
     .draft { grid-template-columns: 1fr; padding: 14px; gap: 14px; }
-    .time-budget { padding: 16px; gap: 14px; }
-    .time-budget strong { font-size: 20px; }
-    .time-budget small { font-size: 13px; }
+    .time-budget { padding: 20px 14px; gap: 14px; }
+    .time-dial { width: 35%; }
+    .time-budget strong { font-size: clamp(18px, 5.3vw, 24px); margin-bottom: 6px; }
+    .time-budget small { font-size: 13px; margin-bottom: 5px; }
     .time-budget span { font-size: 14px; }
-    .agenda-topic { display: block; padding: 16px; }
-    .agenda-topic strong { display: block; margin-bottom: 12px; }
+    .agenda-topic { padding: 16px; }
+    .agenda-topic strong { font-size: 17px; }
     .workspace .stats button.view-link { grid-column: 2; justify-self: start; }
   }
 `
