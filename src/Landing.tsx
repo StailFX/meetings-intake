@@ -10,10 +10,12 @@ import { Questions } from './landing/Questions'
 import { initialState, reducer } from './landing/demoState'
 import { workspaceFor } from './landing/workspaceExample'
 import { useGuestMetadata } from './landing/useGuestMetadata'
+import { scrollToContent, useLandingMotion } from './landing/useLandingMotion'
 import { Page } from './LandingStyles'
 
 export function Landing({ onLogin, onRegister }: GuestActions) {
   useGuestMetadata()
+  const page = useLandingMotion()
   const headline = useRef<HTMLHeadingElement>(null)
   const demo = useRef<DemoHandle>(null)
   const showcase = useRef<ShowcaseHandle>(null)
@@ -25,13 +27,14 @@ export function Landing({ onLogin, onRegister }: GuestActions) {
     if (target === 'example') return demo.current?.focusExample()
     const heading = document.getElementById(target + '-heading')
     heading?.focus({ preventScroll: true })
-    heading?.scrollIntoView({
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-    })
+    scrollToContent(heading, 'start')
   }
 
-  return <Page>
-    <ButtonBase className="skip" onClick={() => headline.current?.focus()}>К содержанию</ButtonBase>
+  return <Page ref={page}>
+    <ButtonBase className="skip" onClick={() => {
+      headline.current?.focus({ preventScroll: true })
+      scrollToContent(headline.current)
+    }}>К содержанию</ButtonBase>
     <main>
       <Hero>
         <Soundscape />

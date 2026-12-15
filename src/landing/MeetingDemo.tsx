@@ -1,5 +1,6 @@
 import { ButtonBase, IconButton } from '@replica/ui'
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import { scrollToContent } from './useLandingMotion'
 import { Icon } from './Icons'
 import { Stage } from './DemoStyles'
 import { DemoTask } from './DemoTask'
@@ -73,9 +74,7 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
 
   function focusExample() {
     stage.current?.focus({ preventScroll: true })
-    stage.current?.scrollIntoView({
-      block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-    })
+    scrollToContent(stage.current, 'center')
   }
 
   useImperativeHandle(ref, () => ({

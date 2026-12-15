@@ -3,6 +3,7 @@ import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, use
 import { meeting, question, underway, views, waiting, type Example, type View } from './workspaceExample'
 import { Agenda, type AgendaSettings } from './AgendaExample'
 import { Showcase } from './ShowcaseStyles'
+import { scrollToContent } from './useLandingMotion'
 import { Icon } from './Icons'
 
 function Owner({ name }: { name: string }) {
@@ -134,7 +135,7 @@ export const ProductShowcase = forwardRef<ShowcaseHandle, ShowcaseProps>(functio
     if (!focusAfterRender.current) return
     const trigger = triggers.current.get(focusAfterRender.current)
     trigger?.focus({ preventScroll: true })
-    trigger?.scrollIntoView({ block: 'nearest' })
+    scrollToContent(trigger)
     focusAfterRender.current = null
   }, [mobile, active, collapsed])
 
@@ -143,11 +144,10 @@ export const ProductShowcase = forwardRef<ShowcaseHandle, ShowcaseProps>(functio
     setCollapsed(false)
     const trigger = triggers.current.get(view)
     trigger?.focus({ preventScroll: true })
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
     requestAnimationFrame(() => {
       if (document.activeElement !== trigger) return
       const destination = mobile ? trigger : trigger?.closest('[data-showcase]')
-      destination?.scrollIntoView({ block: mobile ? 'start' : 'center', behavior: reduced ? 'instant' : 'smooth' })
+      scrollToContent(destination, mobile ? 'start' : 'center')
     })
   }
   useImperativeHandle(ref, () => ({
@@ -176,7 +176,9 @@ export const ProductShowcase = forwardRef<ShowcaseHandle, ShowcaseProps>(functio
         const target = destination[event.key as keyof typeof destination]
         if (typeof target !== 'number') return
         event.preventDefault()
-        triggers.current.get(views[target].id)?.focus()
+        const next = triggers.current.get(views[target].id)
+        next?.focus({ preventScroll: true })
+        scrollToContent(next)
       }}>
       <Icon name={view.icon} size={22} />
       <span>{view.label}</span>
