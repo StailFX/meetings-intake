@@ -78,7 +78,7 @@ export function DemoTask({ state, dispatch, interrupt, onRegister, onSummary, on
   return <div className="paper" data-step={step}>
     {!draft && <div className="board">
       <div className="row board-title">
-        <strong>Доска поручений</strong>
+        <strong>Доска<span> поручений</span></strong>
         {done ? <ButtonBase onClick={() => { interrupt(); onSummary() }}>
           Открыть сводку<Icon name="arrow" size={16}/>
         </ButtonBase> : <span>{board.indexOf(step) + 1} из {board.length}</span>}
