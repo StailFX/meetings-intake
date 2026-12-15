@@ -300,3 +300,56 @@ test('MeetingImportScreen handles single-chunk labels and clears ProgressBar on 
     global.location = prevLocation
   }
 })
+
+test('MeetingDetail localizes Europe/Moscow timezone and MeetingForm syncs initialSource change', async () => {
+  const prevWindow = global.window
+  const prevLocation = global.location
+  const loc = { pathname: '/meetings/m1', search: '', hash: '', origin: 'https://replica.readmepls.ru', hostname: 'replica.readmepls.ru' }
+  global.window = { location: loc }
+  global.location = loc
+  try {
+    const runtimeDetail = createHookRuntime()
+    const meetingApiStub = {
+      sharedMeetings: { get: async () => sampleMeeting, list: async () => [], save: async () => sampleMeeting },
+      localMeetings: { get: async () => sampleMeeting, list: async () => [], save: async () => sampleMeeting },
+      protocolLimit: () => undefined,
+      protocolHref: jest.fn(),
+    }
+    const { default: MeetingImportScreen } = loadTsx('MeetingImportScreen.tsx', {
+      react: runtimeDetail.reactStub,
+      './meetingApi': meetingApiStub,
+      './apiClient': { notifyEntity: () => {}, subscribeEntity: () => () => {} },
+    })
+
+    const detailView = runtimeDetail.mount(() =>
+      React.createElement(MeetingImportScreen, { meetingId: 'm1', shared: true, embedded: true, aiParse: true }),
+    )
+    await detailView.flush()
+    const detailText = textContent(detailView.tree)
+    expect(detailText).toContain('Москва')
+    expect(detailText).not.toContain('Europe/Moscow')
+
+    const runtimeIndex = createHookRuntime()
+    const { default: MeetingIndexScreen } = loadTsx('MeetingImportScreen.tsx', {
+      react: runtimeIndex.reactStub,
+      './meetingApi': meetingApiStub,
+      './apiClient': { notifyEntity: () => {}, subscribeEntity: () => () => {} },
+    })
+    let currentSource = undefined
+    const indexView = runtimeIndex.mount(() =>
+      React.createElement(MeetingIndexScreen, { shared: true, embedded: true, initialSource: currentSource }),
+    )
+    await indexView.flush()
+    const tabsBefore = findAll(indexView.tree, (n) => n.type === replicaUi.Tabs)[0]
+    expect(tabsBefore.props.value).toBe('text')
+
+    currentSource = 'audio'
+    indexView.rerender()
+    await indexView.flush()
+    const tabsAfter = findAll(indexView.tree, (n) => n.type === replicaUi.Tabs)[0]
+    expect(tabsAfter.props.value).toBe('audio')
+  } finally {
+    global.window = prevWindow
+    global.location = prevLocation
+  }
+})
