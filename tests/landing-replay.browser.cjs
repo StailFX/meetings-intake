@@ -1,0 +1,72 @@
+const assert = require('node:assert/strict')
+const engines = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const engine = process.env.BROWSER || 'chromium'
+
+async function exercise(browser, reduced) {
+  const page = await browser.newPage({
+    viewport: reduced ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    reducedMotion: reduced ? 'reduce' : 'no-preference',
+  })
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.setDefaultTimeout(6500)
+  await page.goto('http://127.0.0.1:18865/les')
+  const demo = page.getByRole('region', { name: 'Как из реплики получается поручение' })
+  const button = name => page.getByRole('button', { name, exact: true })
+  const audio = demo.locator('audio')
+  const first = 'Разобрать пример'
+  const repeat = 'Повторить разбор'
+  const idle = async () => assert.ok(await audio.evaluate(a => a.paused && a.currentTime === 0))
+  const play = async name => {
+    await button(name).click()
+    await button('Пауза').waitFor()
+    await page.waitForFunction(() => {
+      const a = document.querySelector('audio')
+      return !a.paused && a.currentTime > 0 && a.currentTime < 0.8
+    })
+    if (reduced) {
+      await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.65)
+      assert.equal(await demo.getAttribute('data-highlight'), null)
+    } else {
+      await page.waitForSelector('[data-highlight="name"]')
+    }
+  }
+
+  await idle()
+  await play(first)
+  if (!reduced) {
+    await page.waitForFunction(() => document.querySelector('audio').ended)
+    await play(repeat)
+    await page.waitForSelector('[data-highlight="action"]')
+    await play(repeat)
+    await page.waitForSelector('[data-highlight="action"]')
+    await button('Пауза').click()
+    assert.ok(await audio.evaluate(a => a.paused && a.currentTime > 1))
+  }
+  await play(repeat)
+
+  for (const label of ['Афиша', 'Анонс']) {
+    const previous = await audio.elementHandle()
+    await button(label).click()
+    assert.ok(await previous.evaluate(a => a.paused))
+    await idle()
+    await play(first)
+  }
+  await button('Без срока').click()
+  for (const label of [first, repeat]) {
+    await button(label).click()
+    assert.equal(await audio.count(), 0)
+    if (!reduced) await page.waitForSelector('[data-highlight="date"]')
+    else assert.equal(await demo.getAttribute('data-highlight'), null)
+  }
+  assert.deepEqual(errors, [])
+  await page.close()
+}
+
+engines[engine].launch(engine === 'chromium' ? { channel: 'chrome' } : {}).then(async browser => {
+  try {
+    await exercise(browser, false)
+    await exercise(browser, true)
+    console.log('Hero playback, restart after end, during playback and from pause, silent example and reduced motion passed in', engine)
+  } finally { await browser.close() }
+}).catch(error => { console.error(error); process.exitCode = 1 })
