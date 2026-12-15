@@ -64,3 +64,31 @@ test('reset restores the selected scenario and only changing scenarios discards 
   }
   expect(reducer(published, { type: 'reset' })).toEqual(poster)
 })
+
+const { workspaceFor } = loadTsx('landing/workspaceExample.ts')
+
+test('the team view follows the selected example and edits without rewriting the transcript', () => {
+  for (const [index, scene] of scenarios.entries()) {
+    const draft = reducer(initialState, { type: 'select', index })
+    const original = workspaceFor(draft)
+    expect(original).toMatchObject({ task: scene.task, owner: scene.name, quote: scene.quote, status: scene.date ? 'Черновик' : 'Требует уточнения' })
+    if (!scene.date) expect(original.day).toBe('Без срока')
+    const edited = workspaceFor(setDate(draft, '2027-01-03'))
+    expect(edited.day).toMatch(/3 января 2027/)
+    expect(edited.quote).toBe(scene.quote)
+    expect(workspaceFor(draft)).toEqual(original)
+  }
+})
+
+test('the summary reacts to acceptance, completion, reopening and reset', () => {
+  let state = initialState
+  for (const [status, awaiting, upcoming] of [
+    ['Черновик', 1, 1], ['Ожидает принятия', 2, 1], ['К работе', 1, 2],
+    ['В работе', 1, 2], ['Готово', 1, 1], ['В работе', 1, 2],
+  ]) {
+    expect(workspaceFor(state)).toMatchObject({ status, awaiting, upcoming })
+    state = advance(state)
+  }
+  expect(workspaceFor(reducer(state, { type: 'reset' }))).toEqual(workspaceFor(initialState))
+  expect(workspaceFor(advance(advance(setDate(initialState, '2027-02-20')))).upcoming).toBe(1)
+})

@@ -1,4 +1,6 @@
-// A separate meeting, independent of the editable demo in the hero.
+import { formatDate, steps, type initialState } from './demoState'
+import { scenarios } from './scenarios'
+
 export const views = [
   { id: 'digest', label: 'Сводка', icon: 'digest', detail: 'Проверьте сроки и узнайте, кто ещё не принял поручение.' },
   { id: 'board', label: 'Доска', icon: 'board', detail: 'Следите за задачей от принятия до завершения.' },
@@ -9,9 +11,22 @@ export const views = [
 
 export type View = typeof views[number]['id']
 
-export const estimate = { task: 'Подготовить смету на запуск', owner: 'Анна', day: '16 декабря' }
-export const poster = { task: 'Отправить макет афиши', owner: 'Олег', day: '17 декабря' }
-export const announcement = { task: 'Опубликовать анонс', owner: 'Лена', day: '18 декабря' }
+export const meeting = 'Планёрка о запуске'
 export const question = 'Кто согласует бюджет?'
-export const quote = 'Олег, пришли макет афиши в четверг.'
-export const meeting = 'Подготовка запуска'
+export const waiting = { task: 'Собрать список гостей', owner: 'Илья', day: '18 декабря' }
+export const underway = { task: 'Проверить страницу запуска', owner: 'Вера', day: '17 декабря' }
+
+export function workspaceFor({ index, date, step }: typeof initialState) {
+  const { task, name, quote } = scenarios[index]
+  // The other two assignments stay fixed. Only accepted work due by the next meeting is upcoming.
+  const due = (step === 'todo' || step === 'in_progress') && date && date <= '2026-12-18'
+  return {
+    task, quote, owner: name, step,
+    day: date ? formatDate(date) : 'Без срока',
+    status: date ? steps[step][0] : 'Требует уточнения',
+    upcoming: due ? 2 : 1,
+    awaiting: step === 'pending' ? 2 : 1,
+  }
+}
+
+export type Example = ReturnType<typeof workspaceFor>
