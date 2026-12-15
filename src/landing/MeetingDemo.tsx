@@ -19,6 +19,7 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
   const { index, step } = state
   const scene = scenarios[index]
   const [highlight, setHighlight] = useState<string>()
+  const [spoken, setSpoken] = useState<string>()
   const [started, setStarted] = useState(false)
   const [source, setSource] = useState(false)
   const [generation, setGeneration] = useState(0)
@@ -32,6 +33,7 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
     timers.current.forEach(id => window.clearTimeout(id))
     timers.current = []
     setHighlight(undefined)
+    setSpoken(undefined)
   }, [])
   const interrupt = useCallback(() => {
     cancel()
@@ -108,7 +110,7 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
       event.preventDefault()
       refocusPlayer.current = true
       change((index + (event.key === 'ArrowRight' ? 1 : -1) + scenarios.length) % scenarios.length)
-    }} data-highlight={highlight} data-explained={started}>
+    }} data-highlight={highlight ?? spoken} data-explained={started}>
     <div className="panel">
       <div className="recording">
         <div className="row meeting">
@@ -117,7 +119,7 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
           <IconButton title="Сначала" aria-label="Сначала" onClick={() => change()}><Icon name="reset" size={18}/></IconButton>
         </div>
         {scene.audio
-          ? <VoicePlayer key={generation} track={scene.audio} onStart={cancel} />
+          ? <VoicePlayer key={generation} track={scene.audio} onStart={cancel} onCue={setSpoken} />
           : <div className="audio text-only"><Icon name="quote" />Текстовый пример без записи</div>}
         <blockquote key={scene.label} aria-live="polite">«{scene.parts.map((part, i) =>
           <span key={i} data-part={part.kind}>{part.text}</span>)}»</blockquote>
