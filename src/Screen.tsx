@@ -95,23 +95,23 @@ function ScreenContent() {
       })
       return
     }
-    if (curtain.phase !== 'visible') return
     if (typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setCurtain(prev => ({ ...prev, phase: 'hidden' }))
+      setCurtain(prev => (prev.phase === 'hidden' ? prev : { ...prev, phase: 'hidden' }))
       return
     }
-    let timer: number | undefined
     const raf = window.requestAnimationFrame(() => {
       setCurtain(prev => (prev.phase === 'visible' ? { ...prev, phase: 'leaving' } : prev))
-      timer = window.setTimeout(() => {
-        setCurtain(prev => (prev.phase === 'leaving' ? { ...prev, phase: 'hidden' } : prev))
-      }, 320)
     })
-    return () => {
-      window.cancelAnimationFrame(raf)
-      if (timer !== undefined) window.clearTimeout(timer)
-    }
-  }, [isLoading, computedTone, needsWorkspace, curtain.phase])
+    return () => window.cancelAnimationFrame(raf)
+  }, [isLoading, computedTone, needsWorkspace])
+
+  useEffect(() => {
+    if (curtain.phase !== 'leaving') return
+    const timer = window.setTimeout(() => {
+      setCurtain(prev => (prev.phase === 'leaving' ? { ...prev, phase: 'hidden' } : prev))
+    }, 320)
+    return () => window.clearTimeout(timer)
+  }, [curtain.phase])
 
   const hashMode = useHashRouting()
   const guestEmail = useMemo(() => ({ current: '' }), [session])
