@@ -74,7 +74,7 @@ const importGlobalStyles = css`
 
   .replica-import h1 {
     margin: 0;
-    font-size: clamp(30px, 4vw, 44px);
+    font-size: var(--replica-page-title, clamp(26px, 2.5vw, 32px));
     line-height: 1.12;
     letter-spacing: -0.045em;
     font-weight: 700;
@@ -859,7 +859,10 @@ function MeetingList({ meetings, navigate }: { meetings: MeetingSummary[] | null
       </div>
     )
   }
-  if (!meetings.length) return <p className="ri-muted">Пока нет сохранённых встреч.</p>
+  if (!meetings.length) return <div>
+    <p>Пока нет сохранённых встреч.</p>
+    <p className="ri-muted">Добавьте расшифровку и название. После сохранения встреча появится здесь.</p>
+  </div>
   return <ul className="ri-list">{meetings.map((meeting) => {
     const path = `/meetings/${encodeURIComponent(meeting.id)}`
     return (
@@ -1274,12 +1277,13 @@ function MeetingIndex({ access, navigate, initialSource, draft }: { draft?: Meet
   }
   const [meetings, setMeetings] = useState<MeetingSummary[] | null>(null)
   const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let stale = false
     access.list().then((items) => { if (!stale) setMeetings(items) })
       .catch((issue) => { if (!stale) setError(message(issue)) })
     return () => { stale = true }
-  }, [access])
+  }, [access, attempt])
   return <>
     <header className="ri-pagehead">
       <p className="ri-eyebrow">Реплика / Встречи</p>
@@ -1299,7 +1303,13 @@ function MeetingIndex({ access, navigate, initialSource, draft }: { draft?: Meet
             <h2>Сохранённые встречи</h2>
             {meetings && meetings.length > 0 && <span className="ri-count">{meetings.length}</span>}
           </div>
-          {error ? <p role="alert">{error}</p> : <MeetingList meetings={meetings} navigate={navigate} />}
+          {error ? <div className="ri-stack">
+            <p role="alert">{error}</p>
+            <Button type="button" variant="secondary" onClick={() => {
+              setError('')
+              setAttempt(n => n + 1)
+            }}>Повторить</Button>
+          </div> : <MeetingList meetings={meetings} navigate={navigate} />}
         </ImportCard>
       </aside>
     </div>
