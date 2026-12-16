@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react
 import type { ApiServices, SourceListItem, SourcePayload } from './apiClient'
 import { routeHref } from './releaseRuntime'
 import { formatTime, uniqueQuoteRange, verifyEvidence, type QuoteRange } from './sourceEvidence'
-import { resolveTheme, shimmerKeyframes, waveBreatheKeyframes } from './theme'
+import { resolveTheme, shimmerKeyframes, viewEnterKeyframes, waveBreatheKeyframes } from './theme'
 
 const RU_MONTHS = [
   'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
@@ -83,7 +83,13 @@ export const SourcesSurface = styled.section`
   .rs-meeting-card .rs-muted { font-size: 13px; }
   .rs-box-head { flex-wrap: wrap; }
   .rs-meeting-top, .rs-meeting-card, .rs-source-aside { overflow-wrap: anywhere; }
-  .rs-meeting-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 20px; }
+  .rs-meeting-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+    gap: 20px;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: ${viewEnterKeyframes} 200ms ${({ theme }) => resolveTheme(theme).motion.ease};
+    }
+  }
   .rs-linked-group { padding-top: 16px; margin-top: 16px; }
   .rs-linked-list li { padding: 0; gap: 0; }
   .rs-linked-list li:hover { transform: none; }

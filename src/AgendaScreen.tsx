@@ -29,6 +29,7 @@ import {
   replicaTheme,
   resolveTheme,
   shimmerKeyframes,
+  viewEnterKeyframes,
   waveBreatheKeyframes,
 } from './theme'
 
@@ -704,6 +705,12 @@ const agendaGlobalStyles = css`
 export const AgendaSurface = styled.div`
   min-width: 0;
   color: ${({ theme }) => resolveTheme(theme).ink};
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ra-list {
+      animation: ${viewEnterKeyframes} 200ms ${({ theme }) => resolveTheme(theme).motion.ease};
+    }
+  }
 `
 
 const AgendaHero = styled.div`

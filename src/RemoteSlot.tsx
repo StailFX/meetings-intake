@@ -27,7 +27,7 @@ const RemoteWrap = styled.div`
 
 export const LoadingCard = styled.div`
   @media (prefers-reduced-motion: no-preference) {
-    animation: ${viewEnterKeyframes} 160ms ease-out 90ms both;
+    animation: ${viewEnterKeyframes} 200ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both;
   }
   min-width: 0;
   padding-block: 16px;

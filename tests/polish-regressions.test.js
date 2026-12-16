@@ -99,7 +99,7 @@ describe('Shell navigation, skip link, motion tokens and RemoteSlot skeleton', (
           React.createElement(LoadingCard, null, React.createElement(SkeletonBar, { $width: '40%' })),
         ),
       )
-      expect(html).toContain('160ms ease-out 90ms both')
+      expect(html).toContain('200ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both')
     })
     const remoteSrc = fs.readFileSync(path.join(__dirname, '../src/RemoteSlot.tsx'), 'utf8')
     expect(remoteSrc).toContain('minmax(min(100%, 220px), 1fr)')

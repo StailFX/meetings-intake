@@ -76,7 +76,10 @@ export function resolveLoadingTone(): LoadingTone {
   return 'light'
 }
 
-const ProgressBackdrop = styled.div<{ $dark: boolean }>`
+const ProgressBackdrop = styled.div<{ $dark: boolean; $overlay?: boolean; $leaving?: boolean }>`
+  position: ${({ $overlay }) => ($overlay ? 'fixed' : 'relative')};
+  inset: ${({ $overlay }) => ($overlay ? '0' : 'auto')};
+  z-index: ${({ $overlay }) => ($overlay ? '9999' : 'auto')};
   min-height: 100vh;
   min-height: 100svh;
   display: grid;
@@ -90,13 +93,28 @@ const ProgressBackdrop = styled.div<{ $dark: boolean }>`
       ? 'radial-gradient(ellipse at 86% 28%, #1d5a48 0%, transparent 48%), radial-gradient(ellipse at 12% 105%, #185044 0%, transparent 47%), linear-gradient(118deg, #082b25 20%, #092e27 68%, #08231f)'
       : '#f4f6f0'};
   color: ${({ $dark }) => ($dark ? '#ffffff' : '#172e29')};
+  opacity: ${({ $leaving }) => ($leaving ? 0 : 1)};
+  pointer-events: ${({ $leaving }) => ($leaving ? 'none' : 'auto')};
+  transition: opacity 300ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 `
 
-const ProgressCard = styled.div`
+const ProgressCard = styled.div<{ $leaving?: boolean }>`
   display: grid;
   justify-items: center;
   gap: 18px;
   text-align: center;
+  opacity: ${({ $leaving }) => ($leaving ? 0 : 1)};
+  transform: ${({ $leaving }) => ($leaving ? 'scale(0.985)' : 'none')};
+  transition: opacity 220ms ease-out, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+    transform: none;
+  }
 `
 
 const ProgressBrand = styled.div<{ $dark: boolean }>`
@@ -150,17 +168,28 @@ const ProgressCaption = styled.p<{ $dark: boolean }>`
 export function SessionProgress({
   tone,
   caption,
+  overlay = false,
+  leaving = false,
   ...rest
 }: HTMLAttributes<HTMLDivElement> & {
   tone?: LoadingTone
   caption?: string
+  overlay?: boolean
+  leaving?: boolean
 }) {
   const resolvedTone = tone ?? resolveLoadingTone()
   const isDark = resolvedTone === 'dark'
   const label = caption ?? (isDark ? 'Открываем Реплику…' : 'Загружаем рабочее пространство…')
   return (
-    <ProgressBackdrop data-tone={resolvedTone} $dark={isDark} {...rest}>
-      <ProgressCard className="rs-session-progress-card">
+    <ProgressBackdrop
+      data-tone={resolvedTone}
+      data-leaving={leaving ? '' : undefined}
+      $dark={isDark}
+      $overlay={overlay}
+      $leaving={leaving}
+      {...rest}
+    >
+      <ProgressCard className="rs-session-progress-card" $leaving={leaving}>
         <ProgressBrand $dark={isDark}>
           <ReplicaMark size={44} inverted={isDark} />
           <span>Реплика</span>
@@ -210,7 +239,10 @@ const Center = styled.main`
     && button { min-height: 44px; }
   }
   @media (prefers-reduced-motion: no-preference) {
-    > section { animation: ${reveal} 180ms ease-out; }
+    .access-story,
+    > section {
+      animation: ${reveal} 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
   }
   > section {
     width: min(100%, 432px);

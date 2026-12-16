@@ -62,6 +62,7 @@ type Props = {
   resetKey?: string
   title?: string
   onHome?: () => void
+  onError?: () => void
 }
 
 type State = { error: Error | null; attempt: number; resetKey?: string }
@@ -84,6 +85,7 @@ export class ShellErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('[replica] section crashed', error, info.componentStack)
+    this.props.onError?.()
   }
 
   private retry = () => {
