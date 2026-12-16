@@ -4,6 +4,7 @@ import { tokens } from '@replica/ui'
 
 const next = keyframes`from { opacity: .72; transform: translateX(8px) }`
 const previous = keyframes`from { opacity: .72; transform: translateX(-8px) }`
+const heroReveal = keyframes`from { opacity: 0; } to { opacity: 1; }`
 
 const drift = keyframes`
   to { transform: translateY(-12%) scaleY(1.16); }
@@ -34,6 +35,10 @@ export const Hero = styled.div`
     pointer-events: none; z-index: -1;
   }
   @media (prefers-reduced-motion: no-preference) {
+    & > header,
+    & > .composition {
+      animation: ${heroReveal} 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
     @supports (animation-timeline: scroll()) and (animation-range: 0 100vh) {
       .soundscape {
         transform-origin: center bottom;

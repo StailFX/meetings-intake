@@ -34,7 +34,13 @@ function WorkspaceLoader({ sessionControl }: { sessionControl: SessionControl })
   return (
     <Suspense
       fallback={
-        <SessionProgress role="status" aria-busy="true" aria-label="Загружаем рабочее пространство" />
+        <SessionProgress
+          tone="light"
+          caption="Загружаем рабочее пространство…"
+          role="status"
+          aria-busy="true"
+          aria-label="Загружаем рабочее пространство"
+        />
       }
     >
       <WorkspaceShell sessionControl={sessionControl} />
@@ -118,12 +124,14 @@ function ScreenContent() {
   if (session === 'login' && home) {
     return <>{guestStyles}<Landing onLogin={() => navigate('/login')} onRegister={() => navigate('/register')} /></>
   }
+  const loadingTone = (home || accessRoute || Boolean(invite)) && !readSessionToken() ? 'dark' : 'light'
   return (
     <>
       {guestStyles}
       <Access
         key={invite ?? currentUrl.pathname}
         session={session}
+        loadingTone={loadingTone}
         invite={invite}
         retry={retry}
         guestEmail={accessRoute ? guestEmail : undefined}

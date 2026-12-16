@@ -1,9 +1,10 @@
 import { keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
 import { Button, PasswordField, ReplicaMark, TextField } from '@replica/ui'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { expireTeamSession, getIdentity, signIn, subscribeUnauthorized, type Identity } from './apiClient'
+import { useEffect, useRef, useState, type FormEvent, type HTMLAttributes } from 'react'
+import { expireTeamSession, getIdentity, readSessionToken, signIn, subscribeUnauthorized, type Identity } from './apiClient'
 import { sandbox } from './releaseRuntime'
+import { shellRoute } from './shellRouting'
 import { replicaTheme as theme } from './theme'
 
 export const Panel = styled.section`
@@ -49,24 +50,129 @@ export const Panel = styled.section`
 `
 
 const reveal = keyframes`from { opacity: 0; }`
-const travel = keyframes`to { transform: translateX(212.5%); }`
+const progressSlide = keyframes`
+  from { transform: translateX(0); }
+  to { transform: translateX(100px); }
+`
 
-export const SessionProgress = styled.div`
-  min-height: 100svh;
-  background: #f4f6f0;
-  &::before {
-    content: '';
-    display: block;
-    height: 2px;
-    width: 32%;
-    background: #103f36;
-    opacity: .6;
-    animation: ${reveal} 120ms ease 180ms backwards, ${travel} 1.3s ease-in-out 180ms infinite alternate;
+export type LoadingTone = 'dark' | 'light'
+
+export function resolveLoadingTone(): LoadingTone {
+  if (sandbox) return 'light'
+  try {
+    if (readSessionToken()) return 'light'
+  } catch {
+    /* ignore storage errors */
   }
-  @media (prefers-reduced-motion: reduce) {
-    &::before { animation: none; }
+  try {
+    const raw = typeof window !== 'undefined' ? shellRoute() : '/'
+    const path = raw.split('?')[0].replace(/\/+$/, '') || '/'
+    if (path === '/' || path === '/login' || path === '/register' || /^\/invite\/[^/]+$/.test(path)) {
+      return 'dark'
+    }
+  } catch {
+    return 'dark'
+  }
+  return 'light'
+}
+
+const ProgressBackdrop = styled.div<{ $dark: boolean }>`
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  box-sizing: border-box;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  background: ${({ $dark }) =>
+    $dark
+      ? 'radial-gradient(ellipse at 86% 28%, #1d5a48 0%, transparent 48%), radial-gradient(ellipse at 12% 105%, #185044 0%, transparent 47%), linear-gradient(118deg, #082b25 20%, #092e27 68%, #08231f)'
+      : '#f4f6f0'};
+  color: ${({ $dark }) => ($dark ? '#ffffff' : '#172e29')};
+`
+
+const ProgressCard = styled.div`
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  text-align: center;
+`
+
+const ProgressBrand = styled.div<{ $dark: boolean }>`
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 24px;
+  font-weight: 720;
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+
+  svg {
+    box-shadow: ${({ $dark }) =>
+      $dark
+        ? '0 8px 24px -8px rgba(216, 246, 162, 0.4)'
+        : '0 8px 24px -8px rgba(16, 63, 54, 0.28)'};
   }
 `
+
+const ProgressTrack = styled.div<{ $dark: boolean }>`
+  width: 148px;
+  height: 3px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: ${({ $dark }) => ($dark ? 'rgba(216, 246, 162, 0.18)' : 'rgba(16, 63, 54, 0.12)')};
+`
+
+const ProgressBar = styled.div<{ $dark: boolean }>`
+  width: 48px;
+  height: 100%;
+  border-radius: 999px;
+  background: ${({ $dark }) => ($dark ? '#d8f6a2' : '#103f36')};
+  animation: ${progressSlide} 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    transform: none;
+    width: 100%;
+    opacity: 0.72;
+  }
+`
+
+const ProgressCaption = styled.p<{ $dark: boolean }>`
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: ${({ $dark }) => ($dark ? 'rgba(211, 226, 220, 0.82)' : '#526961')};
+`
+
+export function SessionProgress({
+  tone,
+  caption,
+  ...rest
+}: HTMLAttributes<HTMLDivElement> & {
+  tone?: LoadingTone
+  caption?: string
+}) {
+  const resolvedTone = tone ?? resolveLoadingTone()
+  const isDark = resolvedTone === 'dark'
+  const label = caption ?? (isDark ? 'Открываем Реплику…' : 'Загружаем рабочее пространство…')
+  return (
+    <ProgressBackdrop data-tone={resolvedTone} $dark={isDark} {...rest}>
+      <ProgressCard className="rs-session-progress-card">
+        <ProgressBrand $dark={isDark}>
+          <ReplicaMark size={44} inverted={isDark} />
+          <span>Реплика</span>
+        </ProgressBrand>
+        <ProgressTrack aria-hidden="true" $dark={isDark}>
+          <ProgressBar className="rs-session-progress-indicator" $dark={isDark} />
+        </ProgressTrack>
+        <ProgressCaption $dark={isDark}>{label}</ProgressCaption>
+      </ProgressCard>
+    </ProgressBackdrop>
+  )
+}
 
 const Center = styled.main`
   min-height: 100vh;
@@ -170,10 +276,11 @@ export function useSession(enabled: boolean, apiBaseUrl: string): SessionControl
   return { session, account, setSession, retry: () => setAttempt(n => n + 1) }
 }
 
-export function Access({ session, retry, invite, onSuccess, initialRegister = false, guestEmail, navigateGuest }: {
+export function Access({ session, retry, invite, onSuccess, initialRegister = false, guestEmail, navigateGuest, loadingTone }: {
   session: Session; retry: () => void; invite?: string; onSuccess: (account: Identity) => void
   guestEmail?: { current: string }
   initialRegister?: boolean; navigateGuest?: (route: '/' | '/login' | '/register') => void
+  loadingTone?: LoadingTone
 }) {
   const [fields, setFields] = useState<Record<string, string>>({})
   const [register, setRegister] = useState(initialRegister)
@@ -222,7 +329,7 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
   }
 
   if (session === 'loading') {
-    return <SessionProgress role="status" aria-busy="true" aria-label="Проверяем вход" />
+    return <SessionProgress tone={loadingTone} role="status" aria-busy="true" aria-label="Проверяем вход" />
   }
   return <Center lang="ru">
     <div className="access-story" aria-hidden="true">

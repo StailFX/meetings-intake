@@ -1,17 +1,17 @@
 import { Button, ButtonBase, tokens, ReplicaMark, ReplicaGlobalStyles, Select } from '@replica/ui'
-import { flushSync } from 'react-dom'
-import { Global, css } from '@emotion/react'
+import { Global, css, keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Provider, ReactReduxContext } from 'react-redux'
 import MeetingImportScreen, { type MeetingDraft } from './MeetingImportScreen'
 import { ConfirmationContext, useConfirmAction } from './ConfirmAction'
 import { AudioGuard } from './AudioImport'
+import type { Agenda } from './agendaModel'
 import AgendaScreen from './AgendaScreen'
 import { Access, Team, UserMenu, useSession, type SessionControl } from './Team'
 import { Landing } from './Landing'
-import { apiJson, expireTeamSession, createApiServices } from './apiClient'
-import { RemoteSlot } from './RemoteSlot'
+import { apiJson, expireTeamSession, createApiServices, type SourceListItem } from './apiClient'
+import { RemoteSlot, createRemoteWarmCache } from './RemoteSlot'
 import { SourcesScreen } from './SourcesScreen'
 import { ShellErrorBoundary } from './ShellErrorBoundary'
 import { createSandboxServices } from './sandboxServices'
@@ -46,7 +46,6 @@ import {
   resolveTheme,
   shimmerKeyframes,
   toastInKeyframes,
-  viewEnterKeyframes,
   waveBreatheKeyframes,
 } from './theme'
 
@@ -160,6 +159,7 @@ const shellGlobalStyles = css`
 
   .rs-nav-list {
     position: relative;
+    isolation: isolate;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -169,6 +169,7 @@ const shellGlobalStyles = css`
     position: absolute;
     top: 0;
     left: 0;
+    z-index: 0;
     border-radius: 11px;
     background: var(--rs-lime-nav);
     box-shadow: 0 4px 16px -4px rgba(216, 246, 162, 0.35);
@@ -177,26 +178,14 @@ const shellGlobalStyles = css`
 
   @media (prefers-reduced-motion: no-preference) {
     .rs-nav-marker[data-moving] {
-      transition: transform ${replicaTheme.motion.enter} ${replicaTheme.motion.switchEase},
-        width ${replicaTheme.motion.enter} ${replicaTheme.motion.switchEase};
-    }
-
-    /* Only the content changes. Keep navigation live and never stretch tall pages. */
-    html[data-replica-switch] { view-transition-name: none; }
-    html[data-replica-switch] .rs-stage { view-transition-name: replica-section; }
-    html[data-replica-switch]::view-transition { pointer-events: none; }
-    ::view-transition-group(replica-section) { animation: none; }
-    ::view-transition-new(replica-section) { animation: none; }
-    ::view-transition-old(replica-section) {
-      animation-duration: ${replicaTheme.motion.enter};
-      animation-timing-function: ${replicaTheme.motion.switchEase};
-      object-fit: none;
-      object-position: left top;
+      transition: transform 160ms ${replicaTheme.motion.ease},
+        width 160ms ${replicaTheme.motion.ease};
     }
   }
 
   .rs-nav-item {
     position: relative;
+    z-index: 1;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -228,6 +217,10 @@ const shellGlobalStyles = css`
     background: transparent;
     color: #0f342c;
     transform: none;
+    transition:
+      background-color ${replicaTheme.motion.fast} ease,
+      color 110ms ease 40ms,
+      transform 80ms var(--rs-ease);
   }
 
   .rs-nav-item svg {
@@ -853,11 +846,22 @@ const MainContent = styled.main`
   }
 `
 
+const stageEnterKeyframes = keyframes`
+  from {
+    opacity: 0.72;
+  }
+  to {
+    opacity: 1;
+  }
+`
+
 export const StageContainer = styled.div`
+  min-height: 240px;
+
   @media (prefers-reduced-motion: no-preference) {
     &:not(:has(.rs-remote-wrap)),
     .rs-remote-wrap > div:not([hidden], .rs-loading) {
-      animation: ${viewEnterKeyframes} ${({ theme }) => resolveTheme(theme).motion.enter} ${({ theme }) => resolveTheme(theme).motion.switchEase};
+      animation: ${stageEnterKeyframes} 120ms ${({ theme }) => resolveTheme(theme).motion.ease};
     }
   }
 `
@@ -1106,8 +1110,20 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
   const { session, account, setSession, retry } = sessionControl
   const actor = account?.user.name ?? legacyActor
   const writable = !account || account.role === 'owner' || account.role === 'lead'
-  // Only keep the unsaved transcript while this identity owns the shell.
-  const meetingDraft = useMemo<MeetingDraft>(() => ({}), [session, actor, apiBaseUrl])
+  const sessionScopeKey = JSON.stringify([
+    account?.team.id ?? null,
+    account?.user.id ?? null,
+    account?.role ?? null,
+    actor,
+    Boolean(sandbox),
+    apiBaseUrl,
+  ])
+  // Only keep unsaved draft and warm caches while this exact identity owns the shell.
+  const meetingDraft = useMemo<MeetingDraft>(() => ({}), [session, sessionScopeKey])
+  const agendaCache = useMemo<{ agendas?: Agenda[] }>(() => ({}), [session, sessionScopeKey])
+  const sourcesCache = useMemo<{ meetings?: SourceListItem[] }>(() => ({}), [session, sessionScopeKey])
+  const remoteWarmCache = useMemo(() => createRemoteWarmCache(), [session, sessionScopeKey])
+  useEffect(() => () => remoteWarmCache.dispose(), [remoteWarmCache])
   const guestEmail = useMemo(() => ({ current: '' }), [session])
   const actorRef = useRef(actor)
   actorRef.current = actor
@@ -1332,45 +1348,12 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
     return () => observer.disconnect()
   }, [parsed.section, session, visibleNavItems])
 
-  const switching = useRef<ViewTransition | null>(null)
-  useLayoutEffect(() => () => {
-    switching.current?.skipTransition()
-    switching.current = null
-    document.documentElement.removeAttribute('data-replica-switch')
-  }, [session])
-
   function onNavClick(event: MouseEvent<HTMLAnchorElement>, href: string) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
       return
     }
     event.preventDefault()
-    switching.current?.skipTransition()
-    switching.current = null
-    const root = document.documentElement
-    if (audioActive.current || !document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-        parseRoute(href.split('?')[0]).section === parsed.section) {
-      root.removeAttribute('data-replica-switch')
-      navigate(href)
-      return
-    }
-
-    const from = window.location.href
-    root.setAttribute('data-replica-switch', '')
-    const transition = document.startViewTransition(() => {
-      // A newer click, Back or a session change can precede the snapshot.
-      if (switching.current === transition && window.location.href === from) {
-        flushSync(() => navigate(href))
-      }
-    })
-    switching.current = transition
-    // A superseded snapshot rejects ready even though finished still resolves.
-    void transition.ready.catch(() => undefined)
-    const finish = () => {
-      if (switching.current !== transition) return
-      switching.current = null
-      root.removeAttribute('data-replica-switch')
-    }
-    void transition.finished.then(finish, finish)
+    navigate(href)
   }
 
   const brandHome = '/meetings'
@@ -1389,9 +1372,10 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
 
   const forwardedFlags = useMemo(() => ({ ...flags, auth: Boolean(account) }), [flags, account])
   const onUnauthorized = useCallback(() => {
+    remoteWarmCache.dispose()
     expireTeamSession()
     setSession('login')
-  }, [setSession])
+  }, [remoteWarmCache, setSession])
   const hostAuth = account ? {
     auth: { user: account.user, team: { id: account.team.id }, role: account.role, permissions: account.permissions },
     onUnauthorized,
@@ -1579,6 +1563,8 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                   url={moduleUrls.protocol}
                   title="Протокол встречи"
                   mountKey={`protocol:${parsed.route}`}
+                  warmCache={remoteWarmCache}
+                  cacheSlot="protocol"
                   context={{
                     ...hostAuth,
                     basePath: hashMode ? routeHref('') : '/',
@@ -1599,6 +1585,8 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                   url={moduleUrls.board}
                   title="Доска поручений"
                   mountKey={`board:${parsed.route}:${actor}`}
+                  warmCache={remoteWarmCache}
+                  cacheSlot="board"
                   context={{
                     ...hostAuth,
                     basePath: hashMode ? routeHref('') : '/',
@@ -1631,6 +1619,8 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                   url={moduleUrls.followup}
                   title="Сводка"
                   mountKey="followup"
+                  warmCache={remoteWarmCache}
+                  cacheSlot="followup"
                   context={{
                     ...hostAuth,
                     basePath: hashMode ? routeHref('') : '/',
@@ -1665,6 +1655,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                     aiParseEnabled: flags.aiParse,
                     navigate,
                     services,
+                    cache: agendaCache,
                   }}
                 />
               )}
@@ -1680,6 +1671,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                   search={currentUrl.search}
                   services={services}
                   navigate={navigate}
+                  cache={sourcesCache}
                 />
               )}
             </ShellErrorBoundary>
