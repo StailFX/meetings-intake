@@ -59,7 +59,7 @@ export const SourcesSurface = styled.section`
 
   h1 {
     margin: 0;
-    font-size: clamp(30px, 4vw, 44px);
+    font-size: var(--replica-page-title, clamp(26px, 2.5vw, 32px));
     line-height: 1.12;
     letter-spacing: -0.045em;
   }
@@ -100,6 +100,12 @@ export const SourcesSurface = styled.section`
   }
   .rs-related .rs-muted { grid-column: 1; font-size: 13px; }
   .rs-related svg { grid-area: 1 / 2 / 3 / 3; }
+  /* On direct links the quote needs exact offsets before the first scroll. */
+  .rs-segments[data-long] > li {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 120px;
+    @media (max-width: 600px) { contain-intrinsic-block-size: auto 190px; }
+  }
   .rs-segment-head strong { overflow-wrap: anywhere; }
   .rs-segment-head .rs-seg-focus {
     min-height: 36px;
@@ -302,14 +308,15 @@ export function SourcesScreen({
   const activeRef = useRef<HTMLElement>(null)
 
   const generation = useRef(0)
+  const positioned = useRef<string>()
   const evidence = payload && meetingId ? verifyEvidence(payload, meetingId, segmentId, search) : {}
   const source = payload && !evidence.error ? payload : null
-  const load = useCallback(async () => {
+  const load = useCallback(async (background = false) => {
     const current = ++generation.current
     setError('')
     try {
       if (meetingId) {
-        setSource(null)
+        if (!background) setSource(null)
         const payload = await services.getSource(meetingId, segmentId ?? null)
         if (generation.current === current) setSource(payload)
       } else {
@@ -318,19 +325,24 @@ export function SourcesScreen({
         if (generation.current === current) setMeetings(list)
       }
     } catch (err) {
-      if (generation.current === current) setError(err instanceof Error ? err.message : 'Не удалось загрузить исходные реплики.')
+      if (generation.current !== current) return
+      setSource(null)
+      setMeetings(null)
+      positioned.current = undefined
+      setError(err instanceof Error ? err.message : 'Не удалось загрузить исходные реплики.')
     }
   }, [meetingId, segmentId, services])
 
   useEffect(() => {
     void load()
-    const unsub = services.subscribe('run', () => void load())
+    const unsub = services.subscribe('run', () => void load(true))
     return () => { generation.current++; unsub() }
   }, [load, services])
 
   useEffect(() => {
     const active = activeRef.current
-    if (!segmentId || !source || !active) return
+    if (!segmentId || !source || !active || positioned.current === segmentId) return
+    positioned.current = segmentId
     const header = active.closest('.rs-shell')?.querySelector(
       window.matchMedia('(max-width: 900px)').matches ? '.rs-side' : '.rs-top',
     )
@@ -506,7 +518,7 @@ export function SourcesScreen({
                 <h2>Транскрипт</h2>
                 <span className="rs-count rs-num">{pluralizeRu(source.segments.length, 'реплика', 'реплики', 'реплик')}</span>
               </div>
-              <ol className="rs-segments">
+              <ol className="rs-segments" data-long={!segmentId && source.segments.length > 100 ? "" : undefined}>
                 {source.segments.map((seg, idx) => {
                   const isSelected = seg.id === source.segmentId
                   const linkedRange = isSelected && !evidence.range
