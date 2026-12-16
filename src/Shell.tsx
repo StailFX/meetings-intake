@@ -178,8 +178,8 @@ const shellGlobalStyles = css`
 
   @media (prefers-reduced-motion: no-preference) {
     .rs-nav-marker[data-moving] {
-      transition: transform 160ms ${replicaTheme.motion.ease},
-        width 160ms ${replicaTheme.motion.ease};
+      transition: transform 240ms ${replicaTheme.motion.ease},
+        width 240ms ${replicaTheme.motion.ease};
     }
   }
 
@@ -219,7 +219,7 @@ const shellGlobalStyles = css`
     transform: none;
     transition:
       background-color ${replicaTheme.motion.fast} ease,
-      color 110ms ease 40ms,
+      color 140ms ease 55ms,
       transform 80ms var(--rs-ease);
   }
 
@@ -238,6 +238,14 @@ const shellGlobalStyles = css`
     font-size: 12px;
     display: grid;
     gap: 10px;
+    transition: opacity 220ms ${replicaTheme.motion.ease}, visibility 0s linear 0s;
+  }
+
+  .rs-side-foot[data-hidden="true"] {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 160ms ease-out, visibility 0s linear 160ms;
   }
 
   .rs-crumb {
@@ -848,21 +856,44 @@ const MainContent = styled.main`
 
 const stageEnterKeyframes = keyframes`
   from {
-    opacity: 0.72;
+    opacity: 0.18;
   }
   to {
     opacity: 1;
   }
 `
 
-export const StageContainer = styled.div`
+const crumbEnterKeyframes = keyframes`
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 1;
+  }
+`
+
+const CrumbTitle = styled.strong`
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ${crumbEnterKeyframes} 200ms ${({ theme }) => resolveTheme(theme).motion.ease};
+  }
+`
+
+export const StageContainer = styled.div<{ $leaving?: boolean }>`
   min-height: 240px;
+  opacity: ${({ $leaving }) => ($leaving ? 0.2 : 1)};
+  pointer-events: ${({ $leaving }) => ($leaving ? 'none' : 'auto')};
+  transition: opacity 75ms ease-out;
 
   @media (prefers-reduced-motion: no-preference) {
     &:not(:has(.rs-remote-wrap)),
     .rs-remote-wrap > div:not([hidden], .rs-loading) {
-      animation: ${stageEnterKeyframes} 120ms ${({ theme }) => resolveTheme(theme).motion.ease};
+      animation: ${stageEnterKeyframes} 240ms ${({ theme }) => resolveTheme(theme).motion.ease};
     }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    opacity: 1;
+    transition: none;
   }
 `
 
@@ -1183,7 +1214,6 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
         pushShellRoute(path)
       }
       setLocationPath(path)
-      window.scrollTo({ top: 0, behavior: 'auto' })
     }
     if (needsConfirmation(url.pathname)) confirmNavigation(proceed)
     else proceed()
@@ -1293,6 +1323,38 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
   const parsed = requested.section === 'team' && account?.role !== 'owner'
     ? parseRoute('/meetings') : requested
   const invite = /^\/invite\/([^/]+)\/?$/.exec(currentUrl.pathname)?.[1]
+
+  const [displayedPath, setDisplayedPath] = useState(locationPath)
+  const [stageLeaving, setStageLeaving] = useState(false)
+  const displayedUrl = new URL(displayedPath, location.origin)
+  const displayedHome = displayedUrl.pathname === '/'
+  const displayedAccess = displayedUrl.pathname === '/login' || displayedUrl.pathname === '/register'
+  const displayedRequested = parseRoute(account && (displayedHome || displayedAccess) ? '/meetings' : displayedUrl.pathname)
+  const displayedParsed = displayedRequested.section === 'team' && account?.role !== 'owner'
+    ? parseRoute('/meetings') : displayedRequested
+
+  useEffect(() => {
+    if (locationPath === displayedPath) {
+      setStageLeaving(false)
+      return
+    }
+    const reduced = typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const sameSection = parsed.section === displayedParsed.section
+    if (reduced || sameSection || session === 'login') {
+      setStageLeaving(false)
+      setDisplayedPath(locationPath)
+      if (!sameSection) window.scrollTo({ top: 0, behavior: 'auto' })
+      return
+    }
+    setStageLeaving(true)
+    const timer = window.setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: 'auto' })
+      setDisplayedPath(locationPath)
+      setStageLeaving(false)
+    }, 75)
+    return () => window.clearTimeout(timer)
+  }, [locationPath, displayedPath, parsed.section, displayedParsed.section, session])
+
   const activeNavRef = useRef<HTMLAnchorElement>(null)
   const markerRef = useRef<HTMLSpanElement>(null)
 
@@ -1485,9 +1547,17 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
             })}
           </nav>
 
-          {!sandbox && writable && parsed.section !== 'meetings' && parsed.section !== 'protocol' && (
-            <div className="rs-side-foot">
-              <AudioLink href={routeHref(audioPath)} onClick={(event) => onNavClick(event, audioPath)}>
+          {!sandbox && writable && (
+            <div
+              className="rs-side-foot"
+              data-hidden={parsed.section === 'meetings' || parsed.section === 'protocol' ? 'true' : undefined}
+              aria-hidden={parsed.section === 'meetings' || parsed.section === 'protocol' ? true : undefined}
+            >
+              <AudioLink
+                href={routeHref(audioPath)}
+                tabIndex={parsed.section === 'meetings' || parsed.section === 'protocol' ? -1 : undefined}
+                onClick={(event) => onNavClick(event, audioPath)}
+              >
                 Загрузить аудио
               </AudioLink>
             </div>
@@ -1500,7 +1570,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
           <div className="rs-crumb">
             <span className="rs-crumb-root" title={account?.team.name}>{account?.team.name ?? 'Команда'}</span>
             <span className="rs-crumb-sep" aria-hidden="true">/</span>
-            <strong>{!writable && parsed.section === 'meetings' ? 'Встречи' : SUBTITLES[parsed.section]}</strong>
+            <CrumbTitle key={parsed.section}>{!writable && parsed.section === 'meetings' ? 'Встречи' : SUBTITLES[parsed.section]}</CrumbTitle>
           </div>
           <div className="rs-top-controls">
             {account ? <UserMenu account={account} logout={logout} /> : <>
@@ -1523,14 +1593,14 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
               <a className="rs-link-btn" href={SERVER_WORKSPACE} target="_blank" rel="noreferrer">Перейти в общее пространство</a>
             </SandboxBanner>
           )}
-          <StageContainer key={parsed.section} className="rs-stage">
+          <StageContainer key={displayedParsed.section} $leaving={stageLeaving} className="rs-stage">
             <ShellErrorBoundary
-              resetKey={currentUrl.pathname + currentUrl.search}
-              title={SECTION_TITLES[parsed.section]}
-              onHome={parsed.route === '/meetings' ? undefined : () => navigate('/meetings')}
+              resetKey={displayedUrl.pathname + displayedUrl.search}
+              title={SECTION_TITLES[displayedParsed.section]}
+              onHome={displayedParsed.route === '/meetings' ? undefined : () => navigate('/meetings')}
             >
-              {parsed.section === 'team' && account?.role === 'owner' && <Team account={account} />}
-              {parsed.section === 'meetings' && writable && (
+              {displayedParsed.section === 'team' && account?.role === 'owner' && <Team account={account} />}
+              {displayedParsed.section === 'meetings' && writable && (
                 <ConfirmationContext.Provider value={request}>
                   <AudioGuard.Provider value={audioActive}>
                     <MeetingImportScreen
@@ -1539,15 +1609,15 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                       aiParse={flags.aiParse}
                       embedded
                       shared={!sandbox}
-                      initialSource={!sandbox && currentUrl.searchParams.get('source') === 'audio' ? 'audio' : undefined}
-                      meetingId={parsed.meetingId}
+                      initialSource={!sandbox && displayedUrl.searchParams.get('source') === 'audio' ? 'audio' : undefined}
+                      meetingId={displayedParsed.meetingId}
                       navigate={navigate}
                     />
                   </AudioGuard.Provider>
                 </ConfirmationContext.Provider>
               )}
 
-              {parsed.section === 'protocol' && sandbox && (
+              {displayedParsed.section === 'protocol' && sandbox && (
                 <section className="rs-card rs-sandbox-protocol">
                   <h1>Протокол встречи</h1>
                   <p className="rs-muted">Автоматический разбор протокола доступен в общем пространстве команды.</p>
@@ -1558,17 +1628,17 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                 </section>
               )}
 
-              {parsed.section === 'protocol' && !sandbox && (
+              {displayedParsed.section === 'protocol' && !sandbox && (
                 <RemoteSlot
                   url={moduleUrls.protocol}
                   title="Протокол встречи"
-                  mountKey={`protocol:${parsed.route}`}
+                  mountKey={`protocol:${displayedParsed.route}`}
                   warmCache={remoteWarmCache}
                   cacheSlot="protocol"
                   context={{
                     ...hostAuth,
                     basePath: hashMode ? routeHref('') : '/',
-                    route: parsed.route,
+                    route: displayedParsed.route,
                     apiBaseUrl,
                     sandbox: Boolean(sandbox),
                     embedded: true,
@@ -1580,17 +1650,17 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                 />
               )}
 
-              {parsed.section === 'board' && (
+              {displayedParsed.section === 'board' && (
                 <RemoteSlot
                   url={moduleUrls.board}
                   title="Доска поручений"
-                  mountKey={`board:${parsed.route}:${actor}`}
+                  mountKey={`board:${displayedParsed.route}:${actor}`}
                   warmCache={remoteWarmCache}
                   cacheSlot="board"
                   context={{
                     ...hostAuth,
                     basePath: hashMode ? routeHref('') : '/',
-                    route: parsed.route,
+                    route: displayedParsed.route,
                     actor,
                     apiBaseUrl,
                     sandbox: Boolean(sandbox),
@@ -1602,7 +1672,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                 />
               )}
 
-              {parsed.section === 'followup' && !flags.followup && (
+              {displayedParsed.section === 'followup' && !flags.followup && (
                 <DisabledSectionCard className="rs-card rs-disabled-section" aria-label="Раздел отключён">
                   <h1>Раздел «Сводка» недоступен</h1>
                   <p className="rs-muted">Сводка отключена для этой команды.</p>
@@ -1614,7 +1684,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                 </DisabledSectionCard>
               )}
 
-              {parsed.section === 'followup' && flags.followup && (
+              {displayedParsed.section === 'followup' && flags.followup && (
                 <RemoteSlot
                   url={moduleUrls.followup}
                   title="Сводка"
@@ -1634,7 +1704,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                 />
               )}
 
-              {parsed.section === 'agenda' && (!flags.agenda || !writable) && (
+              {displayedParsed.section === 'agenda' && (!flags.agenda || !writable) && (
                 <DisabledSectionCard className="rs-card rs-disabled-section" aria-label="Раздел отключён">
                   <h1>Раздел «Повестка» недоступен</h1>
                   <p className="rs-muted">{!writable ? 'Повестки доступны владельцу и ведущему команды.' : 'Повестки отключены для этой команды.'}</p>
@@ -1646,11 +1716,11 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                 </DisabledSectionCard>
               )}
 
-              {parsed.section === 'agenda' && writable && flags.agenda && (
+              {displayedParsed.section === 'agenda' && writable && flags.agenda && (
                 <AgendaScreen
-                  id={parsed.id}
+                  id={displayedParsed.id}
                   host={{
-                    questionId: parsed.id === 'new' ? currentUrl.searchParams.get('questionId') : null,
+                    questionId: displayedParsed.id === 'new' ? displayedUrl.searchParams.get('questionId') : null,
                     embedded: true,
                     aiParseEnabled: flags.aiParse,
                     navigate,
@@ -1660,15 +1730,15 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                 />
               )}
 
-              {(parsed.section === 'sources' || (parsed.section === 'meetings' && !writable)) && (
+              {(displayedParsed.section === 'sources' || (displayedParsed.section === 'meetings' && !writable)) && (
                 <SourcesScreen
-                  key={currentUrl.pathname}
-                  listPath={parsed.section === 'meetings' ? '/meetings' : '/sources'}
+                  key={displayedUrl.pathname}
+                  listPath={displayedParsed.section === 'meetings' ? '/meetings' : '/sources'}
                   writable={writable}
                   followupEnabled={flags.followup}
-                  meetingId={parsed.meetingId}
-                  segmentId={parsed.section === 'sources' ? parsed.segmentId : undefined}
-                  search={currentUrl.search}
+                  meetingId={displayedParsed.meetingId}
+                  segmentId={displayedParsed.section === 'sources' ? displayedParsed.segmentId : undefined}
+                  search={displayedUrl.search}
                   services={services}
                   navigate={navigate}
                   cache={sourcesCache}

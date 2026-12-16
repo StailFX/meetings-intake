@@ -37,7 +37,7 @@ export const Hero = styled.div`
   @media (prefers-reduced-motion: no-preference) {
     & > header,
     & > .composition {
-      animation: ${heroReveal} 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      animation: ${heroReveal} 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
     @supports (animation-timeline: scroll()) and (animation-range: 0 100vh) {
       .soundscape {

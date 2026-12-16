@@ -1,7 +1,8 @@
 import { Global, css } from '@emotion/react'
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ReplicaGlobalStyles } from '@replica/ui'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { readSessionToken } from './apiClient'
-import { Access, SessionProgress, useSession, type SessionControl } from './GuestAccess'
+import { Access, SessionProgress, type LoadingTone, useSession, type SessionControl } from './GuestAccess'
 import { Landing } from './Landing'
 import { getEffectiveApiBaseUrl, getEffectiveFeatureFlags, routeHref, useHashRouting } from './releaseRuntime'
 import { ShellErrorBoundary } from './ShellErrorBoundary'
@@ -29,21 +30,25 @@ function getWorkspaceShell() {
   return workspaceShell
 }
 
-function WorkspaceLoader({ sessionControl }: { sessionControl: SessionControl }) {
+function ShellReadyPing({ onReady }: { onReady: () => void }) {
+  useLayoutEffect(() => {
+    onReady()
+  }, [onReady])
+  return null
+}
+
+function WorkspaceLoader({
+  sessionControl,
+  onReady,
+}: {
+  sessionControl: SessionControl
+  onReady: () => void
+}) {
   const WorkspaceShell = getWorkspaceShell()
   return (
-    <Suspense
-      fallback={
-        <SessionProgress
-          tone="light"
-          caption="Загружаем рабочее пространство…"
-          role="status"
-          aria-busy="true"
-          aria-label="Загружаем рабочее пространство"
-        />
-      }
-    >
+    <Suspense fallback={null}>
       <WorkspaceShell sessionControl={sessionControl} />
+      <ShellReadyPing onReady={onReady} />
     </Suspense>
   )
 }
@@ -62,6 +67,51 @@ function ScreenContent() {
   const accessRoute = currentUrl.pathname === '/login' || currentUrl.pathname === '/register'
   const invite = /^\/invite\/([^/]+)\/?$/.exec(currentUrl.pathname)?.[1]
   const needsWorkspace = session === 'legacy' || (Boolean(account) && !invite)
+  const [shellReady, setShellReady] = useState(false)
+  const markShellReady = useCallback(() => setShellReady(true), [])
+
+  useEffect(() => {
+    if (!needsWorkspace) setShellReady(false)
+  }, [needsWorkspace])
+
+  const isLoading = session === 'loading' || (needsWorkspace && !shellReady)
+  const computedTone: LoadingTone = needsWorkspace
+    ? 'light'
+    : (home || accessRoute || Boolean(invite)) && !readSessionToken()
+      ? 'dark'
+      : 'light'
+  const [curtain, setCurtain] = useState<{ phase: 'visible' | 'leaving' | 'hidden'; tone: LoadingTone; caption?: string }>(() => ({
+    phase: isLoading ? 'visible' : 'hidden',
+    tone: computedTone,
+    caption: needsWorkspace ? 'Загружаем рабочее пространство…' : undefined,
+  }))
+
+  useEffect(() => {
+    if (isLoading) {
+      setCurtain({
+        phase: 'visible',
+        tone: computedTone,
+        caption: needsWorkspace ? 'Загружаем рабочее пространство…' : undefined,
+      })
+      return
+    }
+    if (curtain.phase !== 'visible') return
+    if (typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setCurtain(prev => ({ ...prev, phase: 'hidden' }))
+      return
+    }
+    let timer: number | undefined
+    const raf = window.requestAnimationFrame(() => {
+      setCurtain(prev => (prev.phase === 'visible' ? { ...prev, phase: 'leaving' } : prev))
+      timer = window.setTimeout(() => {
+        setCurtain(prev => (prev.phase === 'leaving' ? { ...prev, phase: 'hidden' } : prev))
+      }, 320)
+    })
+    return () => {
+      window.cancelAnimationFrame(raf)
+      if (timer !== undefined) window.clearTimeout(timer)
+    }
+  }, [isLoading, computedTone, needsWorkspace, curtain.phase])
 
   const hashMode = useHashRouting()
   const guestEmail = useMemo(() => ({ current: '' }), [session])
@@ -109,29 +159,57 @@ function ScreenContent() {
     window.scrollTo({ top: 0, behavior: 'auto' })
   }, [hashMode])
 
+  const curtainOverlay = curtain.phase !== 'hidden' ? (
+    <SessionProgress
+      overlay
+      leaving={curtain.phase === 'leaving'}
+      tone={curtain.tone}
+      caption={curtain.caption}
+      role={curtain.phase === 'visible' ? 'status' : undefined}
+      aria-busy={curtain.phase === 'visible' ? 'true' : undefined}
+      aria-hidden={curtain.phase === 'leaving' ? true : undefined}
+      aria-label={curtain.phase === 'visible' ? (needsWorkspace ? 'Загружаем рабочее пространство' : 'Проверяем вход') : undefined}
+    />
+  ) : null
+
   if (needsWorkspace) {
     return (
       <>
+        <ReplicaGlobalStyles />
         <Global styles={guestBodyStyle} />
-        <ShellErrorBoundary resetKey={livePath} title="Рабочее пространство">
-          <WorkspaceLoader sessionControl={sessionControl} />
+        <ShellErrorBoundary resetKey={livePath} title="Рабочее пространство" onError={markShellReady}>
+          <WorkspaceLoader sessionControl={sessionControl} onReady={markShellReady} />
         </ShellErrorBoundary>
+        {curtainOverlay}
       </>
     )
   }
 
   const guestStyles = <Global styles={guestBodyStyle} />
-  if (session === 'login' && home) {
-    return <>{guestStyles}<Landing onLogin={() => navigate('/login')} onRegister={() => navigate('/register')} /></>
+  if (session === 'loading') {
+    return (
+      <>
+        {guestStyles}
+        {curtainOverlay}
+      </>
+    )
   }
-  const loadingTone = (home || accessRoute || Boolean(invite)) && !readSessionToken() ? 'dark' : 'light'
+  if (session === 'login' && home) {
+    return (
+      <>
+        {guestStyles}
+        <Landing onLogin={() => navigate('/login')} onRegister={() => navigate('/register')} />
+        {curtainOverlay}
+      </>
+    )
+  }
   return (
     <>
       {guestStyles}
       <Access
         key={invite ?? currentUrl.pathname}
         session={session}
-        loadingTone={loadingTone}
+        loadingTone={computedTone}
         invite={invite}
         retry={retry}
         guestEmail={accessRoute ? guestEmail : undefined}
@@ -145,6 +223,7 @@ function ScreenContent() {
           setSession(next)
         }}
       />
+      {curtainOverlay}
     </>
   )
 }

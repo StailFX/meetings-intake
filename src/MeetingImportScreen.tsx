@@ -718,6 +718,12 @@ export const ImportSurface = styled.section`
   width: 100%;
   min-width: 0;
   color: ${({ theme }) => resolveTheme(theme).ink};
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ri-list {
+      animation: ${viewEnterKeyframes} 200ms ${({ theme }) => resolveTheme(theme).motion.ease};
+    }
+  }
 `
 
 export const ImportMainSurface = styled.main`
