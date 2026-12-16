@@ -58,7 +58,7 @@ const TeamLayout = styled.section`
   gap: 20px;
   grid-template-columns: minmax(0, 1fr);
   header p { margin: 0 0 8px; }
-  h1 { margin: 0; font-size: clamp(30px, 4vw, 44px); line-height: 1.12; letter-spacing: -0.045em; overflow-wrap: anywhere; }
+  h1 { margin: 0; font-size: var(--replica-page-title, clamp(26px, 2.5vw, 32px)); line-height: 1.12; letter-spacing: -0.045em; overflow-wrap: anywhere; }
   form { grid-template-columns: minmax(0, 1fr) 188px auto; align-items: end; }
   @media (max-width: 680px) {
     gap: 16px;
@@ -93,8 +93,25 @@ const Center = styled.main`
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   place-items: start center;
-  background: radial-gradient(ellipse at 50% 0, #e6efe0, transparent 62%), ${theme.paper};
-  padding: clamp(32px, 12vh, 132px) 16px 32px;
+  background: radial-gradient(ellipse at 72% 20%, #195548 0, transparent 52%),
+    linear-gradient(145deg, #092b25, #103f36);
+  color: #fff;
+  @media (min-width: 960px) {
+    grid-template-columns: minmax(0, 460px) minmax(0, 432px);
+    justify-content: center;
+    align-items: center;
+    gap: clamp(40px, 7vw, 112px);
+    padding: 48px;
+  }
+  .access-story {
+    display: none;
+    @media (min-width: 960px) { display: block; }
+    font: 650 clamp(42px, 4vw, 60px)/1.08 Inter, system-ui, sans-serif;
+    letter-spacing: -.05em;
+    em { display: block; font: italic 1.06em/1.12 Georgia, serif; color: #d8f6a2; }
+    svg { width: 100%; margin-top: 40px; }
+  }
+  @media (max-width: 959px) { padding: clamp(24px, 7vh, 80px) 16px 32px; }
   h1 { font-size: 30px; letter-spacing: -0.045em; line-height: 1.12; }
   strong { display: flex; gap: 12px; align-items: center; font-size: 22px; letter-spacing: -0.04em; }
   @media (max-width: 600px), (max-height: 480px) {
@@ -218,7 +235,17 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
   if (session === 'loading') {
     return <SessionProgress role="status" aria-busy="true" aria-label="Проверяем вход" />
   }
-  return <Center lang="ru"><Panel>
+  return <Center lang="ru">
+    <div className="access-story" aria-hidden="true">
+      От слов<em>к поручениям</em>
+      <svg viewBox="0 0 460 108" fill="none">
+        {Array.from({ length: 16 }, (_, i) => (
+          <path key={i} d={`M0 54 C110 ${54-i*8} 152 ${54+i*9} 230 54 S368 ${54-i*4} 460 54`}
+            stroke="#d8f6a2" strokeOpacity={0.22 + i * 0.026} />
+        ))}
+      </svg>
+    </div>
+    <Panel>
     <strong>
       <ReplicaMark size={36} />
       Реплика
@@ -228,6 +255,7 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
         <Button onClick={retry}>Повторить</Button>
       </> : <>
         <h1 ref={heading} tabIndex={-1}>{title}</h1>
+        {register && !invite && <p>Создайте пространство для встреч и поручений. Пригласить коллег можно позже.</p>}
         {invite && <p>Если у вас уже есть аккаунт, введите свой email и пароль. Для нового аккаунта укажите также имя.</p>}
         <form noValidate onSubmit={submit} onInput={event => {
           const input = event.target

@@ -63,7 +63,7 @@ const agendaGlobalStyles = css`
   }
   .replica-agenda a { color: inherit; }
   .replica-agenda h1, .replica-agenda h2 { margin: 0; line-height: 1.12; }
-  .replica-agenda h1 { font-size: clamp(30px, 4vw, 44px); letter-spacing: -0.045em; font-weight: 700; }
+  .replica-agenda h1 { font-size: var(--replica-page-title, clamp(26px, 2.5vw, 32px)); letter-spacing: -0.045em; font-weight: 700; }
   .replica-agenda h2 { font-size: 20px; line-height: 1.25; letter-spacing: -0.03em; }
   .replica-agenda p { margin: 8px 0; }
   .replica-agenda .ra-num { font-variant-numeric: tabular-nums; }
@@ -469,6 +469,11 @@ const agendaGlobalStyles = css`
     border-radius: 14px;
     background: #fbfcf9;
     transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .replica-agenda .ra-topic:focus-within {
+    border-color: #749d86;
+    background: #f8fbf6;
   }
 
   .replica-agenda .ra-topic:hover {
@@ -902,7 +907,10 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
             <span className="ra-sr-only">Загружаем повестки…</span>
           </div>
         )}
-        {!error && agendas?.length === 0 && <p>Пока нет сохранённых повесток.</p>}
+        {!error && agendas?.length === 0 && <div>
+          <strong>Пока нет сохранённых повесток.</strong>
+          <p>Создайте первую повестку, добавьте темы и укажите время для каждой.</p>
+        </div>}
         {agendas && agendas.length > 0 && (
           <ul className="ra-list">
             {agendas.map((agenda) => (
@@ -1024,6 +1032,7 @@ function suggestFromLocalSources(command: AgendaSuggestCommand, available: Agend
 }
 
 type TopicEditorProps = {
+  autoFocus: boolean
   item: AgendaItem
   index: number
   count: number
@@ -1035,7 +1044,7 @@ type TopicEditorProps = {
   remove: () => void
 }
 
-function TopicEditor({ item, index, count, reason, meetingNames, sourceHref, update, move, remove }: TopicEditorProps) {
+function TopicEditor({ autoFocus, item, index, count, reason, meetingNames, sourceHref, update, move, remove }: TopicEditorProps) {
   const title = item.title.trim() || `Тема ${index + 1}`
   return (
     <AgendaTopicItem className="ra-topic">
@@ -1044,6 +1053,7 @@ function TopicEditor({ item, index, count, reason, meetingNames, sourceHref, upd
       </span>
       <div className="ra-topic-fields">
         <TextField
+          autoFocus={autoFocus}
           label="Тема" required
           value={item.title}
           onValueChange={(title) => update({ title })}
@@ -1130,6 +1140,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
   const [picker, setPicker] = useState(false)
   const [preview, setPreview] = useState(false)
   const [copyStatus, setCopyStatus] = useState('')
+  const [manualTopic, setManualTopic] = useState<string>()
   const previewRef = useRef<HTMLTextAreaElement>(null)
   const total = totalMinutes(agenda.items)
   const budget = isPositiveMinutes(agenda.budgetMinutes) ? Number(agenda.budgetMinutes) : 0
@@ -1211,6 +1222,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
       minutes: '5',
       ref: source?.ref ?? null,
     }
+    if (!source) setManualTopic(item.id)
     const ref = item.ref
     updateItems((items) =>
       ref && items.some((other) => other.ref && sourceKey(other.ref) === sourceKey(ref))
@@ -1435,6 +1447,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
               {agenda.items.map((item, index) => (
                 <TopicEditor
                   key={item.id}
+                  autoFocus={manualTopic === item.id}
                   item={item}
                   index={index}
                   count={agenda.items.length}
