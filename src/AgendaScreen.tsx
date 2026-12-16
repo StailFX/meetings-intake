@@ -708,7 +708,7 @@ export const AgendaSurface = styled.div`
 
   @media (prefers-reduced-motion: no-preference) {
     .ra-list {
-      animation: ${viewEnterKeyframes} 200ms ${({ theme }) => resolveTheme(theme).motion.ease};
+      animation: ${viewEnterKeyframes} 360ms cubic-bezier(0.22, 0.61, 0.26, 1);
     }
   }
 `

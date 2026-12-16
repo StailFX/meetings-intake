@@ -109,7 +109,7 @@ function ScreenContent() {
     if (curtain.phase !== 'leaving') return
     const timer = window.setTimeout(() => {
       setCurtain(prev => (prev.phase === 'leaving' ? { ...prev, phase: 'hidden' } : prev))
-    }, 320)
+    }, 540)
     return () => window.clearTimeout(timer)
   }, [curtain.phase])
 

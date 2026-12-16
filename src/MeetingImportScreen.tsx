@@ -721,7 +721,7 @@ export const ImportSurface = styled.section`
 
   @media (prefers-reduced-motion: no-preference) {
     .ri-list {
-      animation: ${viewEnterKeyframes} 200ms ${({ theme }) => resolveTheme(theme).motion.ease};
+      animation: ${viewEnterKeyframes} 360ms cubic-bezier(0.22, 0.61, 0.26, 1);
     }
   }
 `

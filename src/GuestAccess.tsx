@@ -49,7 +49,16 @@ export const Panel = styled.section`
   }
 `
 
-const reveal = keyframes`from { opacity: 0; }`
+const accessEnter = keyframes`
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+`
 const progressSlide = keyframes`
   from { transform: translateX(0); }
   to { transform: translateX(100px); }
@@ -95,7 +104,7 @@ const ProgressBackdrop = styled.div<{ $dark: boolean; $overlay?: boolean; $leavi
   color: ${({ $dark }) => ($dark ? '#ffffff' : '#172e29')};
   opacity: ${({ $leaving }) => ($leaving ? 0 : 1)};
   pointer-events: ${({ $leaving }) => ($leaving ? 'none' : 'auto')};
-  transition: opacity 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 520ms cubic-bezier(0.22, 0.61, 0.26, 1);
 
   @media (prefers-reduced-motion: reduce) {
     transition: none;
@@ -108,8 +117,8 @@ const ProgressCard = styled.div<{ $leaving?: boolean }>`
   gap: 18px;
   text-align: center;
   opacity: ${({ $leaving }) => ($leaving ? 0 : 1)};
-  transform: ${({ $leaving }) => ($leaving ? 'scale(0.985)' : 'none')};
-  transition: opacity 220ms ease-out, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform: ${({ $leaving }) => ($leaving ? 'scale(0.97)' : 'none')};
+  transition: opacity 360ms ease-out, transform 420ms cubic-bezier(0.22, 0.61, 0.26, 1);
 
   @media (prefers-reduced-motion: reduce) {
     transition: none;
@@ -239,9 +248,11 @@ const Center = styled.main`
     && button { min-height: 44px; }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .access-story,
+    .access-story {
+      animation: ${accessEnter} 520ms cubic-bezier(0.22, 0.61, 0.26, 1) backwards;
+    }
     > section {
-      animation: ${reveal} 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      animation: ${accessEnter} 540ms cubic-bezier(0.22, 0.61, 0.26, 1) 70ms backwards;
     }
   }
   > section {

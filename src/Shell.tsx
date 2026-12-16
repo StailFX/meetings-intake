@@ -178,8 +178,8 @@ const shellGlobalStyles = css`
 
   @media (prefers-reduced-motion: no-preference) {
     .rs-nav-marker[data-moving] {
-      transition: transform 240ms ${replicaTheme.motion.ease},
-        width 240ms ${replicaTheme.motion.ease};
+      transition: transform 420ms cubic-bezier(0.22, 0.61, 0.26, 1),
+        width 420ms cubic-bezier(0.22, 0.61, 0.26, 1);
     }
   }
 
@@ -219,7 +219,7 @@ const shellGlobalStyles = css`
     transform: none;
     transition:
       background-color ${replicaTheme.motion.fast} ease,
-      color 140ms ease 55ms,
+      color 240ms ease 110ms,
       transform 80ms var(--rs-ease);
   }
 
@@ -238,14 +238,14 @@ const shellGlobalStyles = css`
     font-size: 12px;
     display: grid;
     gap: 10px;
-    transition: opacity 220ms ${replicaTheme.motion.ease}, visibility 0s linear 0s;
+    transition: opacity 360ms cubic-bezier(0.22, 0.61, 0.26, 1), visibility 0s linear 0s;
   }
 
   .rs-side-foot[data-hidden="true"] {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: opacity 160ms ease-out, visibility 0s linear 160ms;
+    transition: opacity 220ms ease-out, visibility 0s linear 220ms;
   }
 
   .rs-crumb {
@@ -854,40 +854,61 @@ const MainContent = styled.main`
   }
 `
 
+const SETTLE_EASE = 'cubic-bezier(0.22, 0.61, 0.26, 1)'
+
 const stageEnterKeyframes = keyframes`
   from {
-    opacity: 0.18;
+    opacity: 0;
   }
   to {
     opacity: 1;
+  }
+`
+
+const headRiseKeyframes = keyframes`
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 `
 
 const crumbEnterKeyframes = keyframes`
   from {
-    opacity: 0.25;
+    opacity: 0;
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
+    transform: translateY(0);
   }
 `
 
 const CrumbTitle = styled.strong`
+  display: inline-block;
   @media (prefers-reduced-motion: no-preference) {
-    animation: ${crumbEnterKeyframes} 200ms ${({ theme }) => resolveTheme(theme).motion.ease};
+    animation: ${crumbEnterKeyframes} 360ms ${SETTLE_EASE} backwards;
   }
 `
 
 export const StageContainer = styled.div<{ $leaving?: boolean }>`
   min-height: 240px;
-  opacity: ${({ $leaving }) => ($leaving ? 0.2 : 1)};
+  opacity: ${({ $leaving }) => ($leaving ? 0 : 1)};
   pointer-events: ${({ $leaving }) => ($leaving ? 'none' : 'auto')};
-  transition: opacity 75ms ease-out;
+  transition: opacity 160ms cubic-bezier(0.4, 0, 0.2, 1);
 
   @media (prefers-reduced-motion: no-preference) {
     &:not(:has(.rs-remote-wrap)),
     .rs-remote-wrap > div:not([hidden], .rs-loading) {
-      animation: ${stageEnterKeyframes} 240ms ${({ theme }) => resolveTheme(theme).motion.ease};
+      animation: ${stageEnterKeyframes} 440ms ${SETTLE_EASE} backwards;
+    }
+
+    &:not([data-leaving]) :is(.ri-pagehead, .rs-pagehead, .ra-heading),
+    &:not([data-leaving]) .rs-remote-wrap > div:not([hidden], .rs-loading) header:has(h1) {
+      animation: ${headRiseKeyframes} 460ms ${SETTLE_EASE} backwards;
     }
   }
 
@@ -1351,7 +1372,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
       window.scrollTo({ top: 0, behavior: 'auto' })
       setDisplayedPath(locationPath)
       setStageLeaving(false)
-    }, 75)
+    }, 165)
     return () => window.clearTimeout(timer)
   }, [locationPath, displayedPath, parsed.section, displayedParsed.section, session])
 
@@ -1593,7 +1614,12 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
               <a className="rs-link-btn" href={SERVER_WORKSPACE} target="_blank" rel="noreferrer">Перейти в общее пространство</a>
             </SandboxBanner>
           )}
-          <StageContainer key={displayedParsed.section} $leaving={stageLeaving} className="rs-stage">
+          <StageContainer
+            key={displayedParsed.section}
+            $leaving={stageLeaving}
+            data-leaving={stageLeaving ? '' : undefined}
+            className="rs-stage"
+          >
             <ShellErrorBoundary
               resetKey={displayedUrl.pathname + displayedUrl.search}
               title={SECTION_TITLES[displayedParsed.section]}

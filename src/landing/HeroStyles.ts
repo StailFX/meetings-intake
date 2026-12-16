@@ -5,6 +5,7 @@ import { tokens } from '@replica/ui'
 const next = keyframes`from { opacity: .72; transform: translateX(8px) }`
 const previous = keyframes`from { opacity: .72; transform: translateX(-8px) }`
 const heroReveal = keyframes`from { opacity: 0; } to { opacity: 1; }`
+const heroRise = keyframes`from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); }`
 
 const drift = keyframes`
   to { transform: translateY(-12%) scaleY(1.16); }
@@ -35,9 +36,14 @@ export const Hero = styled.div`
     pointer-events: none; z-index: -1;
   }
   @media (prefers-reduced-motion: no-preference) {
-    & > header,
-    & > .composition {
-      animation: ${heroReveal} 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    & > header {
+      animation: ${heroReveal} 480ms cubic-bezier(0.22, 0.61, 0.26, 1) backwards;
+    }
+    & > .composition > .intro {
+      animation: ${heroRise} 620ms cubic-bezier(0.22, 0.61, 0.26, 1) 60ms backwards;
+    }
+    & > .composition > :not(.intro) {
+      animation: ${heroRise} 660ms cubic-bezier(0.22, 0.61, 0.26, 1) 130ms backwards;
     }
     @supports (animation-timeline: scroll()) and (animation-range: 0 100vh) {
       .soundscape {

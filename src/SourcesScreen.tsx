@@ -87,7 +87,7 @@ export const SourcesSurface = styled.section`
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
     gap: 20px;
     @media (prefers-reduced-motion: no-preference) {
-      animation: ${viewEnterKeyframes} 200ms ${({ theme }) => resolveTheme(theme).motion.ease};
+      animation: ${viewEnterKeyframes} 360ms cubic-bezier(0.22, 0.61, 0.26, 1);
     }
   }
   .rs-linked-group { padding-top: 16px; margin-top: 16px; }
