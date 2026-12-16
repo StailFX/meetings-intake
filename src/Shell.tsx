@@ -8,7 +8,7 @@ import { ConfirmationContext, useConfirmAction } from './ConfirmAction'
 import { AudioGuard } from './AudioImport'
 import type { Agenda } from './agendaModel'
 import AgendaScreen from './AgendaScreen'
-import { Access, Team, UserMenu, useSession, type SessionControl } from './Team'
+import { Access, Team, UserMenu, prewarmTeamMembers, useSession, type SessionControl, type TeamCache } from './Team'
 import { Landing } from './Landing'
 import { apiJson, expireTeamSession, createApiServices, type SourceListItem } from './apiClient'
 import { RemoteSlot, createRemoteWarmCache, prewarmRemoteSlot } from './RemoteSlot'
@@ -1178,6 +1178,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
   const meetingDraft = useMemo<MeetingDraft>(() => ({}), [session, sessionScopeKey])
   const agendaCache = useMemo<{ agendas?: Agenda[] }>(() => ({}), [session, sessionScopeKey])
   const sourcesCache = useMemo<{ meetings?: SourceListItem[] }>(() => ({}), [session, sessionScopeKey])
+  const teamCache = useMemo<TeamCache>(() => ({}), [session, sessionScopeKey])
   const remoteWarmCache = useMemo(() => createRemoteWarmCache(), [session, sessionScopeKey])
   useEffect(() => () => remoteWarmCache.dispose(), [remoteWarmCache])
   const guestEmail = useMemo(() => ({ current: '' }), [session])
@@ -1476,6 +1477,8 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
     const nextRemote = buildRemoteConfigRef.current(parsed)
     if (nextRemote) {
       prewarmRemoteSlot(remoteWarmCache, nextRemote)
+    } else if (parsed.section === 'team' && account?.role === 'owner' && !teamCache.members) {
+      void prewarmTeamMembers(teamCache)
     }
     setStageLeaving(true)
     const timer = window.setTimeout(() => {
@@ -1491,7 +1494,9 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
     parsed.route,
     displayedParsed.section,
     session,
+    account?.role,
     remoteWarmCache,
+    teamCache,
   ])
 
   const activeNavRef = useRef<HTMLAnchorElement>(null)
@@ -1722,7 +1727,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
               title={SECTION_TITLES[displayedParsed.section]}
               onHome={displayedParsed.route === '/meetings' ? undefined : () => navigate('/meetings')}
             >
-              {displayedParsed.section === 'team' && account?.role === 'owner' && <Team account={account} />}
+              {displayedParsed.section === 'team' && account?.role === 'owner' && <Team account={account} cache={teamCache} />}
               {displayedParsed.section === 'meetings' && writable && (
                 <ConfirmationContext.Provider value={request}>
                   <AudioGuard.Provider value={audioActive}>

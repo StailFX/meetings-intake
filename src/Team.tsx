@@ -1,9 +1,10 @@
 import styled from '@emotion/styled'
 import { Button, ButtonBase, ConfirmDialog, Select, TextField } from '@replica/ui'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { apiJson, type Identity, type Role, type User } from './apiClient'
 import { Access, Panel, emailPattern, message, useSession, type Session, type SessionControl } from './GuestAccess'
 import { routeHref } from './releaseRuntime'
+import { replicaTheme as theme, shimmerKeyframes, viewEnterKeyframes } from './theme'
 
 export { Access, useSession, type Session, type SessionControl }
 
@@ -62,32 +63,158 @@ export function UserMenu({ account, logout, mobile }: { account: Identity; logou
   </Profile>
 }
 
-type Member = User & { role: Role }
+export type Member = User & { role: Role }
 type Members = { members: Member[] }
 
-export function Team({ account }: { account: Identity }) {
+export type TeamCache = {
+  members?: Member[]
+  loadedAt?: number
+  pending?: Promise<Member[]>
+}
+
+export function prewarmTeamMembers(cache: TeamCache): Promise<Member[]> {
+  if (cache.pending) return cache.pending
+  const promise = apiJson<Members>('/team/members')
+    .then(data => {
+      cache.members = data.members
+      cache.loadedAt = Date.now()
+      return data.members
+    })
+    .finally(() => {
+      if (cache.pending === promise) cache.pending = undefined
+    })
+  cache.pending = promise
+  void promise.catch(() => {})
+  return promise
+}
+
+const MembersBody = styled.div<{ $animate?: boolean }>`
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ${({ $animate }) =>
+      $animate ? `${viewEnterKeyframes} 360ms cubic-bezier(0.22, 0.61, 0.26, 1) backwards` : 'none'};
+  }
+  @media (max-width: 680px) {
+    gap: 16px;
+  }
+`
+
+const MembersSkeleton = styled.div`
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  @media (max-width: 680px) {
+    gap: 16px;
+  }
+`
+
+const MemberSkeletonRow = styled.div`
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  align-items: center;
+  border-top: 1px solid ${theme.border};
+  padding-top: 20px;
+  grid-template-columns: minmax(0, 1fr) 188px 104px;
+  > div {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  @media (max-width: 680px) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+    padding-top: 16px;
+    > div { grid-column: 1 / -1; }
+  }
+`
+
+const TeamSkeletonBar = styled.span<{ $w: string; $h: string; $r?: string }>`
+  display: block;
+  width: ${({ $w }) => $w};
+  height: ${({ $h }) => $h};
+  border-radius: ${({ $r }) => $r ?? '8px'};
+  background: linear-gradient(90deg, #e8efe4 25%, #f4f7f1 50%, #e8efe4 75%);
+  background-size: 200% 100%;
+  animation: ${shimmerKeyframes} 1.45s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none !important;
+  }
+`
+
+const MembersErrorBox = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid ${theme.border};
+  padding-top: 20px;
+`
+
+export function Team({ account, cache }: { account: Identity; cache?: TeamCache }) {
+  const hadInitialMembers = useRef(Boolean(cache?.members)).current
   const [pendingRemoval, setPendingRemoval] = useState<Member | null>(null)
-  const [members, setMembers] = useState<Member[] | null>(null)
+  const [members, setMembers] = useState<Member[] | null>(() => cache?.members ?? null)
+  const [loadError, setLoadError] = useState('')
   const [role, setRole] = useState<Role>('member')
   const [url, setUrl] = useState('')
   const [copied, setCopied] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const alive = useRef(true)
+
+  useEffect(() => {
+    alive.current = true
+    return () => { alive.current = false }
+  }, [])
+
+  const load = useCallback((usePrewarmed = false) => {
+    setLoadError('')
+    if (usePrewarmed && cache?.members && !cache.pending && cache.loadedAt && Date.now() - cache.loadedAt < 2000) {
+      return
+    }
+    const promise = usePrewarmed && cache?.pending
+      ? cache.pending
+      : apiJson<Members>('/team/members').then(data => {
+          if (cache) {
+            cache.members = data.members
+            cache.loadedAt = Date.now()
+          }
+          return data.members
+        })
+    void promise
+      .then(list => {
+        if (!alive.current) return
+        setMembers(list)
+        setLoadError('')
+      })
+      .catch(err => {
+        if (!alive.current) return
+        setLoadError(message(err))
+      })
+  }, [cache])
+
+  useEffect(() => {
+    load(true)
+  }, [load])
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
     setError('')
     try { await action() } catch (err) { setError(message(err)) } finally { setBusy(false) }
   }
-  function load() {
-    void run(async () => setMembers((await apiJson<Members>('/team/members')).members))
-  }
-  useEffect(load, [])
 
   function update(member: Member, next?: Role) {
     void run(async () => {
       const result = await apiJson<Members>(`/team/members/${encodeURIComponent(member.id)}`,
         next ? { role: next } : undefined, { method: next ? 'PATCH' : 'DELETE' })
+      if (cache) {
+        cache.members = result.members
+        cache.loadedAt = Date.now()
+      }
       setMembers(result.members)
     })
   }
@@ -112,15 +239,12 @@ export function Team({ account }: { account: Identity }) {
     } catch { setCopied('Выделите ссылку и скопируйте вручную.') }
   }
 
-  if (!members) return <Panel>
-    {error ? <><p role="alert">{error}</p><Button onClick={load}>Повторить</Button></>
-      : <p role="status" aria-busy="true">Загружаем участников…</p>}
-  </Panel>
-
   return <TeamLayout>
-    <header>
-      <p className="rs-eyebrow">Реплика / Команда</p>
-      <h1>{account.team.name}</h1>
+    <header className="rs-pagehead">
+      <div>
+        <p className="rs-eyebrow">Реплика / Команда</p>
+        <h1>{account.team.name}</h1>
+      </div>
     </header>
     <Panel>
       <h2>Пригласить участника</h2>
@@ -138,14 +262,37 @@ export function Team({ account }: { account: Identity }) {
     </Panel>
     <Panel>
       <h2>Участники</h2>
-      {members.map(member => <article key={member.id}>
-        <div><strong>{member.name}</strong><span>{member.email}</span></div>
-        {member.id === account.user.id ? <p>{labels[member.role]} · Вы</p> : <>
-          <Select aria-label={`Роль: ${member.name}`} disabled={busy} options={options}
-            value={member.role} onChange={next => update(member, next)} />
-          <Button variant="danger" disabled={busy} onClick={() => setPendingRemoval(member)}>Удалить</Button>
-        </>}
-      </article>)}
+      {members ? (
+        <MembersBody $animate={!hadInitialMembers}>
+          {members.map(member => <article key={member.id}>
+            <div><strong>{member.name}</strong><span>{member.email}</span></div>
+            {member.id === account.user.id ? <p>{labels[member.role]} · Вы</p> : <>
+              <Select aria-label={`Роль: ${member.name}`} disabled={busy} options={options}
+                value={member.role} onChange={next => update(member, next)} />
+              <Button variant="danger" disabled={busy} onClick={() => setPendingRemoval(member)}>Удалить</Button>
+            </>}
+          </article>)}
+        </MembersBody>
+      ) : loadError ? (
+        <MembersErrorBox>
+          <p role="alert">{loadError}</p>
+          <Button type="button" variant="secondary" onClick={() => load(false)}>Повторить</Button>
+        </MembersErrorBox>
+      ) : (
+        <MembersSkeleton role="status" aria-busy="true">
+          <span className="rs-sr-only">Загружаем участников…</span>
+          {[0, 1].map(i => (
+            <MemberSkeletonRow key={i} aria-hidden="true">
+              <div>
+                <TeamSkeletonBar $w={i === 0 ? '156px' : '132px'} $h="16px" />
+                <TeamSkeletonBar $w={i === 0 ? '210px' : '184px'} $h="13px" />
+              </div>
+              <TeamSkeletonBar $w="100%" $h="40px" $r="10px" />
+              <TeamSkeletonBar $w="100%" $h="40px" $r="10px" />
+            </MemberSkeletonRow>
+          ))}
+        </MembersSkeleton>
+      )}
     </Panel>
     {pendingRemoval && <ConfirmDialog open onClose={() => setPendingRemoval(null)}
       title={`Удалить участника «${pendingRemoval.name}» из команды?`}
