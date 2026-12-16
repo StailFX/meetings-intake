@@ -265,6 +265,17 @@ function Chevron() {
   </svg>
 }
 
+export function isRevocationStatus(err: unknown): boolean {
+  const status = typeof err === 'object' && err !== null && 'status' in err
+    ? Number((err as { status?: unknown }).status)
+    : Number.NaN
+  return status === 401 || status === 403 || status === 404 || status === 410
+}
+
+export function sourcePositionKey(meetingId?: string, segmentId?: string, search?: string): string | undefined {
+  return segmentId ? `${meetingId ?? ''}:${segmentId}:${search ?? ''}` : undefined
+}
+
 export function SourcesScreen({
   listPath,
   writable,
@@ -309,6 +320,7 @@ export function SourcesScreen({
 
   const generation = useRef(0)
   const positioned = useRef<string>()
+  const positionKey = sourcePositionKey(meetingId, segmentId, search)
   const evidence = payload && meetingId ? verifyEvidence(payload, meetingId, segmentId, search) : {}
   const source = payload && !evidence.error ? payload : null
   const load = useCallback(async (background = false) => {
@@ -317,8 +329,8 @@ export function SourcesScreen({
     try {
       if (meetingId) {
         if (!background) setSource(null)
-        const payload = await services.getSource(meetingId, segmentId ?? null)
-        if (generation.current === current) setSource(payload)
+        const nextPayload = await services.getSource(meetingId, segmentId ?? null)
+        if (generation.current === current) setSource(nextPayload)
       } else {
         setSource(null)
         const list = await services.listSourceMeetings()
@@ -326,9 +338,11 @@ export function SourcesScreen({
       }
     } catch (err) {
       if (generation.current !== current) return
-      setSource(null)
-      setMeetings(null)
-      positioned.current = undefined
+      if (!background || isRevocationStatus(err)) {
+        setSource(null)
+        setMeetings(null)
+        positioned.current = undefined
+      }
       setError(err instanceof Error ? err.message : 'Не удалось загрузить исходные реплики.')
     }
   }, [meetingId, segmentId, services])
@@ -340,9 +354,13 @@ export function SourcesScreen({
   }, [load, services])
 
   useEffect(() => {
+    if (!positionKey) {
+      positioned.current = undefined
+      return
+    }
     const active = activeRef.current
-    if (!segmentId || !source || !active || positioned.current === segmentId) return
-    positioned.current = segmentId
+    if (!source || !active || positioned.current === positionKey) return
+    positioned.current = positionKey
     const header = active.closest('.rs-shell')?.querySelector(
       window.matchMedia('(max-width: 900px)').matches ? '.rs-side' : '.rs-top',
     )
@@ -355,7 +373,7 @@ export function SourcesScreen({
       top: top - inset - Math.max(0, freeSpace / 2),
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     })
-  }, [segmentId, source])
+  }, [positionKey, source])
 
   if (!meetingId) {
     return (
@@ -378,7 +396,7 @@ export function SourcesScreen({
         {error && (
           <div className="rs-card rs-error" role="alert">
             <p>{error}</p>
-            <Button type="button" variant="secondary" onClick={() => void load()}>
+            <Button type="button" variant="secondary" onClick={() => void load(Boolean(meetings))}>
               Повторить
             </Button>
           </div>
@@ -469,13 +487,15 @@ export function SourcesScreen({
 
       {(error || evidence.error) && (
         <div className="rs-card rs-error" role="alert">
-          <h2>Реплика недоступна</h2>
+          <h2>{source && !evidence.error ? 'Не удалось обновить реплики' : 'Реплика недоступна'}</h2>
           <p>{error || evidence.error}</p>
           <div className="rs-row-actions">
-            <Button type="button" variant="secondary" onClick={() => navigate(listPath)}>
-              К списку встреч
-            </Button>
-            <Button type="button" onClick={() => void load()}>
+            {(!source || evidence.error) && (
+              <Button type="button" variant="secondary" onClick={() => navigate(listPath)}>
+                К списку встреч
+              </Button>
+            )}
+            <Button type="button" onClick={() => void load(Boolean(source && !evidence.error))}>
               Повторить
             </Button>
           </div>
