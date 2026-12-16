@@ -1,4 +1,4 @@
-import { AgendaConflict } from './agendaStorage'
+import { AgendaConflict } from './agendaConflict'
 import type { Agenda } from './agendaModel'
 import { getEffectiveApiBaseUrl, resolveApiBaseUrl } from './releaseRuntime'
 
