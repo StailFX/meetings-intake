@@ -27,7 +27,7 @@ const RemoteWrap = styled.div`
 
 export const LoadingCard = styled.div`
   @media (prefers-reduced-motion: no-preference) {
-    animation: ${viewEnterKeyframes} 180ms ease 140ms backwards;
+    animation: ${viewEnterKeyframes} 120ms ease-out;
   }
   min-width: 0;
   padding-block: 16px;
@@ -56,7 +56,7 @@ const SkeletonHead = styled.div`
 
 const SkeletonGrid = styled.div`
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 14px;
 `
 

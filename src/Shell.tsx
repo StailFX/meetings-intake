@@ -1,4 +1,4 @@
-import { Button, ReplicaMark, ReplicaGlobalStyles, Select } from '@replica/ui'
+import { Button, ButtonBase, tokens, ReplicaMark, ReplicaGlobalStyles, Select } from '@replica/ui'
 import { flushSync } from 'react-dom'
 import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
@@ -82,7 +82,25 @@ const shellGlobalStyles = css`
     -webkit-font-smoothing: antialiased;
   }
 
-  .rs-shell { --replica-sticky-height: 68px; }
+  .rs-shell {
+    --replica-sticky-height: 68px;
+    --replica-page-title: ${tokens.font.pageTitle};
+  }
+  .rs-main :is(button, input, textarea, a, [tabindex]) {
+    scroll-margin-block: calc(var(--replica-sticky-height) + 12px) 16px;
+  }
+  .rs-shell .rs-skip {
+    position: fixed;
+    z-index: 40;
+    top: 8px;
+    left: 12px;
+    padding: 12px 16px;
+    background: var(--rs-lime);
+    color: var(--rs-pine-dark);
+    border-radius: 10px;
+    transform: translateY(-150%);
+  }
+  .rs-shell .rs-skip:focus { transform: none; }
   .rs-shell, .rs-shell * {
     box-sizing: border-box;
   }
@@ -189,10 +207,9 @@ const shellGlobalStyles = css`
     font-size: 14px;
     min-height: 42px;
     transition:
-      background 0.18s ease,
-      color 0.18s ease,
-      transform 0.18s var(--rs-ease),
-      box-shadow 0.18s ease;
+      background-color ${replicaTheme.motion.fast} ease,
+      color ${replicaTheme.motion.fast} ease,
+      transform 80ms var(--rs-ease);
   }
 
   .rs-nav-item:hover {
@@ -233,10 +250,14 @@ const shellGlobalStyles = css`
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    padding: 5px 12px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.78);
-    border: 1px solid rgba(16, 63, 54, 0.09);
+    min-width: 0;
+    overflow-wrap: anywhere;
+    .rs-crumb-root {
+      max-width: min(28vw, 320px);
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+    }
     font-size: 13px;
     color: var(--rs-muted);
   }
@@ -294,13 +315,14 @@ const shellGlobalStyles = css`
   }
 
   .rs-shell :is(a, button, select, input, textarea):focus-visible {
-    outline: 3px solid rgba(16, 63, 54, 0.35);
+    outline: 2px solid var(--rs-pine);
     outline-offset: 2px;
   }
 
   .rs-side :is(a, button):focus-visible {
     outline-color: var(--rs-lime);
     outline-offset: -3px;
+    &.rs-nav-on { outline-color: var(--rs-pine); }
   }
 
   .rs-card {
@@ -805,9 +827,7 @@ export const TopBar = styled.header`
   min-height: 62px;
   padding: 10px max(min(3.5vw, 48px), (100% - 1360px) / 2 + 48px);
   border-bottom: 1px solid rgba(16, 63, 54, 0.09);
-  background: rgba(244, 246, 240, 0.86);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--rs-paper);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -820,6 +840,7 @@ export const TopBar = styled.header`
 `
 
 const MainContent = styled.main`
+  &:focus-visible { outline: 2px solid var(--rs-pine); outline-offset: -3px; }
   width: 100%;
   max-width: 1360px;
   margin: 0 auto;
@@ -1094,6 +1115,7 @@ function ShellContent() {
   const toast = useWorkspaceSelector(selectToast)
   const flags = useWorkspaceSelector(selectFlags)
 
+  const mainRef = useRef<HTMLElement>(null)
   const [locationPath, setLocationPath] = useState(shellRoute)
   const apiBaseUrl = getEffectiveApiBaseUrl()
   const { session, account, setSession, retry } = useSession(flags.auth, apiBaseUrl)
@@ -1449,6 +1471,10 @@ function ShellContent() {
       <ReplicaGlobalStyles />
       {dialog}
       <Global styles={shellGlobalStyles} />
+      <ButtonBase className="rs-skip" onClick={() => {
+        mainRef.current?.focus({ preventScroll: true })
+        window.scrollTo({ top: 0 })
+      }}>К содержимому</ButtonBase>
       <Sidebar className="rs-side" aria-label="Навигация Реплики">
         <SidebarInner className="rs-side-inner">
           <div className="rs-brand-row">
@@ -1503,7 +1529,7 @@ function ShellContent() {
       <RightWorkspace className="rs-right">
         <TopBar className="rs-top">
           <div className="rs-crumb">
-            <span className="rs-crumb-root">Команда</span>
+            <span className="rs-crumb-root" title={account?.team.name}>{account?.team.name ?? 'Команда'}</span>
             <span className="rs-crumb-sep" aria-hidden="true">/</span>
             <strong>{!writable && parsed.section === 'meetings' ? 'Встречи' : SUBTITLES[parsed.section]}</strong>
           </div>
@@ -1520,7 +1546,7 @@ function ShellContent() {
           </div>
         </TopBar>
 
-        <MainContent className="rs-main">
+        <MainContent ref={mainRef} tabIndex={-1} className="rs-main">
           {sandbox && (
             <SandboxBanner className="rs-card rs-sandbox-banner" aria-label="Локальный режим">
               <strong>Локальный режим</strong>
