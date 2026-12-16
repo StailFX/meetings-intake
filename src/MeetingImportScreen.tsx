@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
 
-import { ActionPill, Button, Combobox, DatePicker, FileDropzone, ProgressBar, Select, Tabs, TextArea, TextField, getTimeZoneOptions } from '@replica/ui'
+import { ActionPill, Button, Combobox, DatePicker, FileDropzone, ProgressBar, Select, Tabs, TextArea, TextField, formatUtcOffset, getTimeZoneOptions, timeZoneOffsetMinutes, type ComboboxOption } from '@replica/ui'
 import { AudioImport, timecode } from './AudioImport'
 import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import type { SavedMeeting } from './meetingStorage'
 import { sharedMeetings, localMeetings, protocolLimit, protocolHref, type MeetingAccess, type MeetingSummary, type RunProgressEvent } from './meetingApi'
 import { parseText, readTranscriptFile, type ParsedTranscript } from './transcriptImport'
@@ -1122,6 +1122,29 @@ function SavedMeetingView({ meeting: initial, access, navigate, aiParse }: { aiP
   </>
 }
 
+const meetingZoneCache = new Map<string, ComboboxOption[]>()
+
+function quickMeetingZoneOption(tz: string, meetingDate: string): ComboboxOption {
+  const offset = timeZoneOffsetMinutes(tz, new Date(meetingDate + 'T12:00:00Z'))
+  const off = formatUtcOffset(offset)
+  const display = tz === 'Europe/Moscow' ? 'Москва' : tz.replace(/_/g, ' ')
+  return {
+    value: tz,
+    label: `${display} (${off})`,
+    keywords: [off, off.replace('−', '-'), tz.split('/').pop() ?? tz],
+  }
+}
+
+function loadMeetingZoneOptions(meetingDate: string): ComboboxOption[] {
+  const cached = meetingZoneCache.get(meetingDate)
+  if (cached) return cached
+  const options = getTimeZoneOptions(new Date(meetingDate + 'T12:00:00Z')).map(option =>
+    option.value === 'Europe/Moscow' ? { ...option, label: option.label.replace('Europe/Moscow', 'Москва') } : option,
+  )
+  meetingZoneCache.set(meetingDate, options)
+  return options
+}
+
 function MeetingForm({ initialSource, draft, onImported, onSaved, access, previous, onCancel }: {
   draft?: MeetingDraft
   initialSource?: ImportRoute['initialSource']
@@ -1130,10 +1153,52 @@ function MeetingForm({ initialSource, draft, onImported, onSaved, access, previo
 }) {
   const [title, setTitle] = useState(previous?.title ?? draft?.current?.title ?? '')
   const [meetingDate, setMeetingDate] = useState(() => previous?.meetingDate ?? draft?.current?.meetingDate ?? today())
-  const zones = useMemo(() => getTimeZoneOptions(new Date(meetingDate + 'T12:00:00Z')).map(option =>
-      option.value === 'Europe/Moscow' ? { ...option, label: option.label.replace('Europe/Moscow', 'Москва') } : option
-    ), [meetingDate])
   const [timeZone, setTimeZone] = useState(previous?.timeZone ?? draft?.current?.timeZone ?? 'Europe/Moscow')
+  const [zonesReadyDate, setZonesReadyDate] = useState<string | null>(() =>
+    meetingZoneCache.has(meetingDate) ? meetingDate : null,
+  )
+  const hydrateZones = useCallback(() => {
+    if (meetingZoneCache.has(meetingDate)) {
+      if (zonesReadyDate !== meetingDate) setZonesReadyDate(meetingDate)
+      return
+    }
+    loadMeetingZoneOptions(meetingDate)
+    setZonesReadyDate(meetingDate)
+  }, [meetingDate, zonesReadyDate])
+  useEffect(() => {
+    if (meetingZoneCache.has(meetingDate)) return
+    let cancelled = false
+    const warm = () => {
+      if (cancelled) return
+      loadMeetingZoneOptions(meetingDate)
+      setZonesReadyDate(meetingDate)
+    }
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(warm, { timeout: 600 })
+      return () => {
+        cancelled = true
+        win.cancelIdleCallback?.(id)
+      }
+    }
+    const timer = setTimeout(warm, 320)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [meetingDate])
+  const zones = useMemo(() => {
+    const options =
+      zonesReadyDate === meetingDate && meetingZoneCache.has(meetingDate)
+        ? meetingZoneCache.get(meetingDate)!
+        : [quickMeetingZoneOption(timeZone, meetingDate)]
+    return options.some(option => option.value === timeZone)
+      ? options
+      : [quickMeetingZoneOption(timeZone, meetingDate), ...options]
+  }, [meetingDate, timeZone, zonesReadyDate])
   const [participants, setParticipants] = useState(previous?.participants.join(', ') ?? draft?.current?.participants ?? '')
   const [text, setText] = useState(() => {
     const transcript = previous?.transcript
@@ -1218,7 +1283,7 @@ function MeetingForm({ initialSource, draft, onImported, onSaved, access, previo
   const details = (
     <div className="ri-stack ri-details">
       {audioMode ? <div className="ri-grid-2">{titleField}{participantsField}</div> : titleField}
-      <div className="ri-grid-2">
+      <div className="ri-grid-2" onFocusCapture={hydrateZones} onPointerDownCapture={hydrateZones}>
         <DatePicker label="Дата встречи" required clearable={false} disabled={busy}
           value={meetingDate} error={errors.meetingDate}
           onChange={(value) => { if (value) { setMeetingDate(value); update('meetingDate') } }} />
