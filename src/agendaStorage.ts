@@ -1,9 +1,10 @@
+import { AgendaConflict } from './agendaConflict'
 import { validationError, type Agenda } from './agendaModel'
 
 const DB_NAME = 'replica-agendas-preview'
 const STORE = 'agendas'
 
-export class AgendaConflict extends Error {}
+export { AgendaConflict }
 
 function openDatabase() {
   return new Promise<IDBDatabase>((resolve, reject) => {
