@@ -11,7 +11,7 @@ import AgendaScreen from './AgendaScreen'
 import { Access, Team, UserMenu, useSession, type SessionControl } from './Team'
 import { Landing } from './Landing'
 import { apiJson, expireTeamSession, createApiServices, type SourceListItem } from './apiClient'
-import { RemoteSlot, createRemoteWarmCache } from './RemoteSlot'
+import { RemoteSlot, createRemoteWarmCache, prewarmRemoteSlot } from './RemoteSlot'
 import { SourcesScreen } from './SourcesScreen'
 import { ShellErrorBoundary } from './ShellErrorBoundary'
 import { createSandboxServices } from './sandboxServices'
@@ -867,11 +867,9 @@ const stageEnterKeyframes = keyframes`
 
 const headRiseKeyframes = keyframes`
   from {
-    opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
   }
   to {
-    opacity: 1;
     transform: translateY(0);
   }
 `
@@ -901,15 +899,21 @@ export const StageContainer = styled.div<{ $leaving?: boolean }>`
   transition: opacity 160ms cubic-bezier(0.4, 0, 0.2, 1);
 
   @media (prefers-reduced-motion: no-preference) {
-    &:not(:has(.rs-remote-wrap)),
-    .rs-remote-wrap > div:not([hidden], .rs-loading) {
+    &:not([data-leaving]):not(:has(.rs-remote-wrap)),
+    &:not([data-leaving]) .rs-remote-wrap > .rs-remote-outlet:not([data-pending]) {
       animation: ${stageEnterKeyframes} 440ms ${SETTLE_EASE} backwards;
     }
 
     &:not([data-leaving]) :is(.ri-pagehead, .rs-pagehead, .ra-heading),
-    &:not([data-leaving]) .rs-remote-wrap > div:not([hidden], .rs-loading) header:has(h1) {
+    &:not([data-leaving]) .rs-remote-wrap > .rs-remote-outlet:not([data-pending]) header:has(h1) {
       animation: ${headRiseKeyframes} 460ms ${SETTLE_EASE} backwards;
     }
+  }
+
+  &[data-leaving] {
+    animation: none;
+    opacity: 0;
+    pointer-events: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -1354,6 +1358,107 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
   const displayedParsed = displayedRequested.section === 'team' && account?.role !== 'owner'
     ? parseRoute('/meetings') : displayedRequested
 
+  const moduleUrls = useMemo(
+    () => ({
+      protocol: useCdnRemotes
+        ? configuredModuleUrls.protocol
+        : import.meta.env.VITE_PROTOCOL_MODULE_URL || '/modules/protocol/index.js',
+      board: useCdnRemotes
+        ? configuredModuleUrls.board
+        : import.meta.env.VITE_BOARD_MODULE_URL || '/modules/board/index.js',
+      followup: useCdnRemotes
+        ? configuredModuleUrls.followup
+        : import.meta.env.VITE_FOLLOWUP_MODULE_URL || '/modules/followup/index.js',
+    }),
+    [useCdnRemotes],
+  )
+
+  const forwardedFlags = useMemo(() => ({ ...flags, auth: Boolean(account) }), [flags, account])
+  const onUnauthorized = useCallback(() => {
+    remoteWarmCache.dispose()
+    expireTeamSession()
+    setSession('login')
+  }, [remoteWarmCache, setSession])
+  const hostAuth = useMemo(
+    () =>
+      account
+        ? {
+            auth: { user: account.user, team: { id: account.team.id }, role: account.role, permissions: account.permissions },
+            onUnauthorized,
+          }
+        : {},
+    [account, onUnauthorized],
+  )
+
+  const buildRemoteConfig = useCallback(
+    (target: ParsedRoute) => {
+      const basePath = hashMode ? routeHref('') : '/'
+      if (target.section === 'protocol' && !sandbox) {
+        return {
+          cacheSlot: 'protocol' as const,
+          url: moduleUrls.protocol,
+          title: 'Протокол встречи',
+          mountKey: `protocol:${target.route}`,
+          context: {
+            ...hostAuth,
+            basePath,
+            route: target.route,
+            apiBaseUrl,
+            sandbox: Boolean(sandbox),
+            embedded: true,
+            flags: forwardedFlags,
+            navigate,
+            onChanged: services.notify,
+            services,
+          },
+        }
+      }
+      if (target.section === 'board') {
+        return {
+          cacheSlot: 'board' as const,
+          url: moduleUrls.board,
+          title: 'Доска поручений',
+          mountKey: `board:${target.route}:${actor}`,
+          context: {
+            ...hostAuth,
+            basePath,
+            route: target.route,
+            actor,
+            apiBaseUrl,
+            sandbox: Boolean(sandbox),
+            embedded: true,
+            flags: forwardedFlags,
+            navigate,
+            services,
+          },
+        }
+      }
+      if (target.section === 'followup' && flags.followup) {
+        return {
+          cacheSlot: 'followup' as const,
+          url: moduleUrls.followup,
+          title: 'Сводка',
+          mountKey: 'followup',
+          context: {
+            ...hostAuth,
+            basePath,
+            apiBaseUrl,
+            sandbox: Boolean(sandbox),
+            embedded: true,
+            flags: forwardedFlags,
+            navigate,
+            services,
+          },
+        }
+      }
+      return null
+    },
+    [actor, apiBaseUrl, flags.followup, forwardedFlags, hashMode, hostAuth, moduleUrls, navigate, services],
+  )
+
+  const buildRemoteConfigRef = useRef(buildRemoteConfig)
+  buildRemoteConfigRef.current = buildRemoteConfig
+
   useEffect(() => {
     if (locationPath === displayedPath) {
       setStageLeaving(false)
@@ -1367,6 +1472,11 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
       if (!sameSection) window.scrollTo({ top: 0, behavior: 'auto' })
       return
     }
+    // Start importing and mounting the clicked remote section in parallel with the outgoing fade.
+    const nextRemote = buildRemoteConfigRef.current(parsed)
+    if (nextRemote) {
+      prewarmRemoteSlot(remoteWarmCache, nextRemote)
+    }
     setStageLeaving(true)
     const timer = window.setTimeout(() => {
       window.scrollTo({ top: 0, behavior: 'auto' })
@@ -1374,7 +1484,15 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
       setStageLeaving(false)
     }, 165)
     return () => window.clearTimeout(timer)
-  }, [locationPath, displayedPath, parsed.section, displayedParsed.section, session])
+  }, [
+    locationPath,
+    displayedPath,
+    parsed.section,
+    parsed.route,
+    displayedParsed.section,
+    session,
+    remoteWarmCache,
+  ])
 
   const activeNavRef = useRef<HTMLAnchorElement>(null)
   const markerRef = useRef<HTMLSpanElement>(null)
@@ -1441,28 +1559,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
 
   const brandHome = '/meetings'
   const audioPath = '/meetings?source=audio'
-  const moduleUrls = {
-    protocol: useCdnRemotes
-      ? configuredModuleUrls.protocol
-      : import.meta.env.VITE_PROTOCOL_MODULE_URL || '/modules/protocol/index.js',
-    board: useCdnRemotes
-      ? configuredModuleUrls.board
-      : import.meta.env.VITE_BOARD_MODULE_URL || '/modules/board/index.js',
-    followup: useCdnRemotes
-      ? configuredModuleUrls.followup
-      : import.meta.env.VITE_FOLLOWUP_MODULE_URL || '/modules/followup/index.js',
-  }
-
-  const forwardedFlags = useMemo(() => ({ ...flags, auth: Boolean(account) }), [flags, account])
-  const onUnauthorized = useCallback(() => {
-    remoteWarmCache.dispose()
-    expireTeamSession()
-    setSession('login')
-  }, [remoteWarmCache, setSession])
-  const hostAuth = account ? {
-    auth: { user: account.user, team: { id: account.team.id }, role: account.role, permissions: account.permissions },
-    onUnauthorized,
-  } : {}
+  const displayedRemote = buildRemoteConfig(displayedParsed)
 
   function logout() {
     if (logoutPending.current) return
@@ -1654,47 +1751,14 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                 </section>
               )}
 
-              {displayedParsed.section === 'protocol' && !sandbox && (
+              {displayedRemote && (
                 <RemoteSlot
-                  url={moduleUrls.protocol}
-                  title="Протокол встречи"
-                  mountKey={`protocol:${displayedParsed.route}`}
+                  url={displayedRemote.url}
+                  title={displayedRemote.title}
+                  mountKey={displayedRemote.mountKey}
                   warmCache={remoteWarmCache}
-                  cacheSlot="protocol"
-                  context={{
-                    ...hostAuth,
-                    basePath: hashMode ? routeHref('') : '/',
-                    route: displayedParsed.route,
-                    apiBaseUrl,
-                    sandbox: Boolean(sandbox),
-                    embedded: true,
-                    flags: forwardedFlags,
-                    navigate,
-                    onChanged: services.notify,
-                    services,
-                  }}
-                />
-              )}
-
-              {displayedParsed.section === 'board' && (
-                <RemoteSlot
-                  url={moduleUrls.board}
-                  title="Доска поручений"
-                  mountKey={`board:${displayedParsed.route}:${actor}`}
-                  warmCache={remoteWarmCache}
-                  cacheSlot="board"
-                  context={{
-                    ...hostAuth,
-                    basePath: hashMode ? routeHref('') : '/',
-                    route: displayedParsed.route,
-                    actor,
-                    apiBaseUrl,
-                    sandbox: Boolean(sandbox),
-                    embedded: true,
-                    flags: forwardedFlags,
-                    navigate,
-                    services,
-                  }}
+                  cacheSlot={displayedRemote.cacheSlot}
+                  context={displayedRemote.context}
                 />
               )}
 
@@ -1708,26 +1772,6 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                     </Button>
                   </div>
                 </DisabledSectionCard>
-              )}
-
-              {displayedParsed.section === 'followup' && flags.followup && (
-                <RemoteSlot
-                  url={moduleUrls.followup}
-                  title="Сводка"
-                  mountKey="followup"
-                  warmCache={remoteWarmCache}
-                  cacheSlot="followup"
-                  context={{
-                    ...hostAuth,
-                    basePath: hashMode ? routeHref('') : '/',
-                    apiBaseUrl,
-                    sandbox: Boolean(sandbox),
-                    embedded: true,
-                    flags: forwardedFlags,
-                    navigate,
-                    services,
-                  }}
-                />
               )}
 
               {displayedParsed.section === 'agenda' && (!flags.agenda || !writable) && (

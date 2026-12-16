@@ -1,6 +1,6 @@
 import { Button } from '@replica/ui'
 import styled from '@emotion/styled'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { resolveTheme, shimmerKeyframes, viewEnterKeyframes } from './theme'
 
 type MountedRemote = { unmount(): void | Promise<void> }
@@ -21,18 +21,76 @@ declare global {
 
 const DEVELOP_SESSION_BUILD = String(Date.now())
 
+export function resolveRemoteUrl(url: string, retryToken = 0): string {
+  const remote = new URL(url, window.location.origin)
+  const moduleName = /^\/meetings-(board|protocol|followup)\/develop\/index\.js$/.exec(remote.pathname)?.[1]
+  if (remote.origin === 'https://static.brojs.ru' && moduleName && !remote.searchParams.has('build')) {
+    remote.searchParams.set(
+      'build',
+      retryToken > 0 ? `${DEVELOP_SESSION_BUILD}.${retryToken}` : DEVELOP_SESSION_BUILD,
+    )
+  }
+  return remote.href
+}
+
+export function prefetchRemoteModule(url: string): void {
+  const system = window.System
+  if (!system || typeof system.import !== 'function') return
+  try {
+    void system.import(resolveRemoteUrl(url)).catch(() => {})
+  } catch {
+    /* ignore malformed prefetch urls */
+  }
+}
+
 const RemoteWrap = styled.div`
+  display: grid;
   min-width: 0;
+
+  > .rs-loading,
+  > .rs-remote-outlet {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+`
+
+const RemoteOutlet = styled.div`
+  min-width: 0;
+
+  &[data-pending='true'] {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    max-height: 100vh;
+    overflow: hidden;
+  }
 `
 
 export const LoadingCard = styled.div`
   @media (prefers-reduced-motion: no-preference) {
-    animation: ${viewEnterKeyframes} 280ms cubic-bezier(0.22, 0.61, 0.26, 1) 160ms both;
+    &:not([data-leaving='true']) {
+      animation: ${viewEnterKeyframes} 260ms cubic-bezier(0.22, 0.61, 0.26, 1) 50ms both;
+    }
   }
   min-width: 0;
   padding-block: 16px;
   display: grid;
+  align-content: start;
   gap: 16px;
+  z-index: 2;
+  opacity: 1;
+  transition: opacity 220ms cubic-bezier(0.22, 0.61, 0.26, 1);
+
+  &[data-leaving='true'] {
+    animation: none;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    transition: none;
+  }
 `
 
 const ErrorCard = styled.div`
@@ -54,10 +112,36 @@ const SkeletonHead = styled.div`
   gap: 10px;
 `
 
-const SkeletonGrid = styled.div`
+const SkeletonGrid = styled.div<{ $columns?: number }>`
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: 14px;
+  grid-template-columns: ${({ $columns }) =>
+    $columns === 3
+      ? 'repeat(3, minmax(0, 1fr))'
+      : 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))'};
+  gap: 16px;
+
+  @media (max-width: 920px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+`
+
+const SkeletonLane = styled.div`
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  background: #eef2ea;
+  border: 1px solid rgba(16, 63, 54, 0.08);
+`
+
+const SkeletonCardBox = styled.div`
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 13px;
+  background: #ffffff;
+  border: 1px solid rgba(16, 63, 54, 0.08);
 `
 
 export const SkeletonBar = styled.div<{ $width?: string; $height?: string; $radius?: string }>`
@@ -97,6 +181,9 @@ type RemoteWarmEntry = {
   controller: AbortController
   mounted?: MountedRemote
   ready: boolean
+  error?: string
+  attached: boolean
+  listeners: Set<() => void>
   activity: PaneActivity
   callbacks: {
     navigate?: (...args: unknown[]) => unknown
@@ -112,6 +199,8 @@ export type RemoteWarmCache = {
 }
 
 function disposeWarmEntry(entry: RemoteWarmEntry) {
+  entry.attached = false
+  entry.listeners?.clear()
   entry.activity.active = false
   entry.activity.dirtyAll = false
   entry.activity.dirtyEntities.clear()
@@ -251,6 +340,192 @@ function syncEntryCallbacks(entry: RemoteWarmEntry, context: Record<string, unkn
     : undefined
 }
 
+function notifyEntry(entry: RemoteWarmEntry) {
+  for (const listener of Array.from(entry.listeners)) {
+    listener()
+  }
+}
+
+function startRemoteEntry({
+  url,
+  title,
+  signature,
+  context,
+  retryToken,
+  canWarm,
+  warmCache,
+  cacheSlot,
+  attached,
+}: {
+  url: string
+  title: string
+  signature: string
+  context: Record<string, unknown>
+  retryToken: number
+  canWarm: boolean
+  warmCache?: RemoteWarmCache
+  cacheSlot?: string
+  attached: boolean
+}): RemoteWarmEntry {
+  // A delayed remote must only ever own its own mount element.
+  const outlet = document.createElement('div')
+  const controller = new AbortController()
+  const activity: PaneActivity = {
+    active: true,
+    dirtyAll: false,
+    dirtyEntities: new Set(),
+    subscribers: new Map(),
+    readCache: new Map(),
+  }
+  const entry: RemoteWarmEntry = {
+    signature,
+    outlet,
+    controller,
+    ready: false,
+    attached,
+    listeners: new Set(),
+    activity,
+    callbacks: {},
+  }
+  syncEntryCallbacks(entry, context)
+  if (canWarm) {
+    warmCache!.entries.set(cacheSlot!, entry)
+  }
+
+  const resolvedUrl = resolveRemoteUrl(url, retryToken)
+
+  async function load() {
+    const system = window.System
+    if (!system || typeof system.import !== 'function') {
+      throw new Error('Не удалось инициализировать загрузчик раздела.')
+    }
+    const mod = (await system.import(resolvedUrl)) as Partial<RemoteModuleV1>
+    if (controller.signal.aborted) return
+    if (mod?.contractVersion !== 1 || typeof mod.mount !== 'function') {
+      throw new Error(`Модуль «${title}» вернул несовместимую версию контракта.`)
+    }
+    const mountContext: Record<string, unknown> = {
+      ...context,
+      signal: controller.signal,
+    }
+    if (canWarm) {
+      if ('services' in context) {
+        mountContext.services = createVisibilityAwareServices(context.services, activity)
+      }
+      if (typeof context.navigate === 'function') {
+        mountContext.navigate = (...args: unknown[]) => entry.callbacks.navigate?.(...args)
+      }
+      if (typeof context.onUnauthorized === 'function') {
+        mountContext.onUnauthorized = (...args: unknown[]) => entry.callbacks.onUnauthorized?.(...args)
+      }
+      if (typeof context.onChanged === 'function') {
+        mountContext.onChanged = (...args: unknown[]) => entry.callbacks.onChanged?.(...args)
+      }
+    }
+    const handle = await mod.mount(outlet, mountContext)
+    if (controller.signal.aborted) {
+      await handle?.unmount?.()
+      return
+    }
+    entry.mounted = handle
+    // A remote may resolve mount() before React commits its first frame.
+    // Keep just one loader visible until the initial data or an error arrives.
+    const signal = controller.signal
+    const observer = new MutationObserver(checkContent)
+    const timeout = window.setTimeout(reveal, 10000)
+    function dispose() {
+      observer.disconnect()
+      window.clearTimeout(timeout)
+      signal.removeEventListener('abort', dispose)
+    }
+    function reveal() {
+      dispose()
+      if (signal.aborted) return
+      if (!outlet.hasChildNodes()) {
+        entry.error = 'Раздел не показал содержимое. Попробуйте загрузить его ещё раз.'
+        if (canWarm && warmCache!.entries.get(cacheSlot!) === entry) {
+          warmCache!.entries.delete(cacheSlot!)
+        }
+        notifyEntry(entry)
+        return
+      }
+      entry.ready = true
+      if (!entry.attached) {
+        entry.activity.active = false
+      }
+      notifyEntry(entry)
+    }
+    function checkContent() {
+      if (outlet.hasChildNodes() && !outlet.querySelector('[role="status"][aria-busy="true"], .rb-skeleton-grid')) {
+        reveal()
+      }
+    }
+    signal.addEventListener('abort', dispose, { once: true })
+    observer.observe(outlet, { childList: true, subtree: true, attributeFilter: ['aria-busy'] })
+    checkContent()
+  }
+
+  void load().catch((err: unknown) => {
+    if (controller.signal.aborted) return
+    try {
+      const key = window.System?.resolve?.(resolvedUrl) ?? resolvedUrl
+      window.System?.delete?.(key)
+    } catch {
+      /* ignore cache eviction errors */
+    }
+    entry.error = err instanceof Error ? err.message : `Не удалось загрузить раздел «${title}».`
+    if (canWarm && warmCache!.entries.get(cacheSlot!) === entry) {
+      warmCache!.entries.delete(cacheSlot!)
+    }
+    notifyEntry(entry)
+  })
+
+  return entry
+}
+
+/**
+ * Starts importing and mounting a clicked remote section into its warm cache
+ * entry while the previous section fades out, so module JS and its own initial
+ * API calls run in parallel with the outgoing transition.
+ */
+export function prewarmRemoteSlot(
+  warmCache: RemoteWarmCache,
+  {
+    cacheSlot,
+    url,
+    title,
+    mountKey,
+    context,
+  }: {
+    cacheSlot: string
+    url: string
+    title: string
+    mountKey: string
+    context: Record<string, unknown>
+  },
+): void {
+  const signature = `${url}\0${mountKey}`
+  const existing = warmCache.entries.get(cacheSlot)
+  if (existing && existing.signature === signature && !existing.error) {
+    syncEntryCallbacks(existing, context)
+    return
+  }
+  if (existing) {
+    warmCache.evict(cacheSlot)
+  }
+  startRemoteEntry({
+    url,
+    title,
+    signature,
+    context,
+    retryToken: 0,
+    canWarm: true,
+    warmCache,
+    cacheSlot,
+    attached: false,
+  })
+}
+
 export function RemoteSlot({
   url,
   title,
@@ -275,10 +550,17 @@ export function RemoteSlot({
     warmCache.entries.get(cacheSlot)?.ready,
   )
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(hasInitialWarmHit ? 'ready' : 'loading')
+  const [loadingLeaving, setLoadingLeaving] = useState(false)
   const [errorText, setErrorText] = useState('')
   const [retryToken, setRetryToken] = useState(0)
   const latestContext = useRef(context)
   latestContext.current = context
+
+  useEffect(() => {
+    if (!loadingLeaving) return
+    const timer = window.setTimeout(() => setLoadingLeaving(false), 240)
+    return () => window.clearTimeout(timer)
+  }, [loadingLeaving])
 
   useLayoutEffect(() => {
     const host = containerRef.current
@@ -286,162 +568,138 @@ export function RemoteSlot({
 
     const canWarm = Boolean(warmCache && cacheSlot)
     const existing = canWarm && retryToken === 0 ? warmCache!.entries.get(cacheSlot!) : undefined
-    if (existing && existing.signature === signature && existing.ready) {
-      syncEntryCallbacks(existing, latestContext.current)
-      existing.activity.active = true
-      host.replaceChildren(existing.outlet)
+
+    let entry: RemoteWarmEntry
+    if (existing && existing.signature === signature && !existing.error) {
+      entry = existing
+      syncEntryCallbacks(entry, latestContext.current)
+      entry.attached = true
+      entry.activity.active = true
+      host.replaceChildren(entry.outlet)
+      if (entry.ready) {
+        setErrorText('')
+        setLoadingLeaving(false)
+        setStatus('ready')
+        flushDirtySubscribers(entry.activity)
+        return () => {
+          entry.attached = false
+          entry.activity.active = false
+          entry.outlet.remove()
+        }
+      }
+      setLoadingLeaving(false)
+      setStatus('loading')
       setErrorText('')
-      setStatus('ready')
-      flushDirtySubscribers(existing.activity)
-      return () => {
-        existing.activity.active = false
-        existing.outlet.remove()
+    } else {
+      if (canWarm && warmCache!.entries.has(cacheSlot!)) {
+        warmCache!.evict(cacheSlot!)
       }
+      setLoadingLeaving(false)
+      setStatus('loading')
+      setErrorText('')
+      entry = startRemoteEntry({
+        url,
+        title,
+        signature,
+        context: latestContext.current,
+        retryToken,
+        canWarm,
+        warmCache,
+        cacheSlot,
+        attached: true,
+      })
+      host.replaceChildren(entry.outlet)
     }
 
-    if (canWarm && warmCache!.entries.has(cacheSlot!)) {
-      warmCache!.evict(cacheSlot!)
-    }
-
-    // A delayed remote must only ever own its own mount element.
-    const outlet = document.createElement('div')
-    host.replaceChildren(outlet)
-    const controller = new AbortController()
-    const activity: PaneActivity = {
-      active: true,
-      dirtyAll: false,
-      dirtyEntities: new Set(),
-      subscribers: new Map(),
-      readCache: new Map(),
-    }
-    const entry: RemoteWarmEntry = {
-      signature,
-      outlet,
-      controller,
-      ready: false,
-      activity,
-      callbacks: {},
-    }
-    syncEntryCallbacks(entry, latestContext.current)
-    let parked = false
-
-    setStatus('loading')
-    setErrorText('')
-
-    const remote = new URL(url, window.location.origin)
-    const moduleName = /^\/meetings-(board|protocol|followup)\/develop\/index\.js$/.exec(remote.pathname)?.[1]
-    if (remote.origin === 'https://static.brojs.ru' && moduleName && !remote.searchParams.has('build')) {
-      remote.searchParams.set(
-        'build',
-        retryToken > 0 ? `${DEVELOP_SESSION_BUILD}.${retryToken}` : DEVELOP_SESSION_BUILD,
-      )
-    }
-    const resolvedUrl = remote.href
-
-    async function load() {
-      const system = window.System
-      if (!system || typeof system.import !== 'function') {
-        throw new Error('Не удалось инициализировать загрузчик раздела.')
-      }
-      const mod = (await system.import(resolvedUrl)) as Partial<RemoteModuleV1>
-      if (controller.signal.aborted) return
-      if (mod?.contractVersion !== 1 || typeof mod.mount !== 'function') {
-        throw new Error(`Модуль «${title}» вернул несовместимую версию контракта.`)
-      }
-      const rawContext = latestContext.current
-      const mountContext: Record<string, unknown> = {
-        ...rawContext,
-        signal: controller.signal,
-      }
-      if (canWarm) {
-        if ('services' in rawContext) {
-          mountContext.services = createVisibilityAwareServices(rawContext.services, activity)
-        }
-        if (typeof rawContext.navigate === 'function') {
-          mountContext.navigate = (...args: unknown[]) => entry.callbacks.navigate?.(...args)
-        }
-        if (typeof rawContext.onUnauthorized === 'function') {
-          mountContext.onUnauthorized = (...args: unknown[]) => entry.callbacks.onUnauthorized?.(...args)
-        }
-        if (typeof rawContext.onChanged === 'function') {
-          mountContext.onChanged = (...args: unknown[]) => entry.callbacks.onChanged?.(...args)
-        }
-      }
-      const handle = await mod.mount(outlet, mountContext)
-      if (controller.signal.aborted) {
-        await handle?.unmount?.()
+    const onUpdate = () => {
+      if (entry.error) {
+        setErrorText(entry.error)
+        setStatus('error')
         return
       }
-      entry.mounted = handle
-      // A remote may resolve mount() before React commits its first frame.
-      // Keep just one loader visible until the initial data or an error arrives.
-      const signal = controller.signal
-      const observer = new MutationObserver(checkContent)
-      const timeout = window.setTimeout(reveal, 10000)
-      function dispose() {
-        observer.disconnect()
-        window.clearTimeout(timeout)
-        signal.removeEventListener('abort', dispose)
-      }
-      function reveal() {
-        dispose()
-        if (signal.aborted) return
-        if (!outlet.hasChildNodes()) {
-          setErrorText('Раздел не показал содержимое. Попробуйте загрузить его ещё раз.')
-          setStatus('error')
-          return
-        }
-        entry.ready = true
-        if (canWarm && !parked) {
-          warmCache!.entries.set(cacheSlot!, entry)
-        }
+      if (entry.ready) {
+        const reduced = typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        if (!reduced) setLoadingLeaving(true)
         setStatus('ready')
       }
-      function checkContent() {
-        if (outlet.hasChildNodes() && !outlet.querySelector('[role="status"][aria-busy="true"], .rb-skeleton-grid')) {
-          reveal()
-        }
-      }
-      signal.addEventListener('abort', dispose, { once: true })
-      observer.observe(outlet, { childList: true, subtree: true, attributeFilter: ['aria-busy'] })
-      checkContent()
+    }
+    entry.listeners.add(onUpdate)
+    if (entry.ready || entry.error) {
+      onUpdate()
     }
 
-    void load().catch((err: unknown) => {
-      if (controller.signal.aborted) return
-      try {
-        const key = window.System?.resolve?.(resolvedUrl) ?? resolvedUrl
-        window.System?.delete?.(key)
-      } catch {
-        /* ignore cache eviction errors */
-      }
-      setErrorText(err instanceof Error ? err.message : `Не удалось загрузить раздел «${title}».`)
-      setStatus('error')
-    })
-
     return () => {
+      entry.listeners.delete(onUpdate)
+      entry.attached = false
       if (canWarm && entry.ready && warmCache!.entries.get(cacheSlot!) === entry) {
-        parked = true
         entry.activity.active = false
         entry.outlet.remove()
         return
+      }
+      if (canWarm && warmCache!.entries.get(cacheSlot!) === entry) {
+        warmCache!.entries.delete(cacheSlot!)
       }
       disposeWarmEntry(entry)
     }
   }, [url, title, mountKey, retryToken, warmCache, cacheSlot, signature])
 
+  const showLoading = status === 'loading' || loadingLeaving
+
   return (
     <RemoteWrap className="rs-remote-wrap">
-      {status === 'loading' && (
-        <LoadingCard role="status" className="rs-loading" aria-busy="true">
+      {showLoading && (
+        <LoadingCard
+          data-leaving={loadingLeaving && status === 'ready' ? 'true' : undefined}
+          role={status === 'loading' ? 'status' : undefined}
+          className="rs-loading"
+          aria-busy={status === 'loading' ? 'true' : undefined}
+          aria-hidden={status === 'ready' ? true : undefined}
+        >
           <SkeletonHead className="rs-skel-head">
-            <SkeletonBar className="rs-skeleton rs-skel-eyebrow" $width="110px" $height="14px" $radius="999px" />
-            <SkeletonBar className="rs-skeleton rs-skel-title" $width="58%" $height="28px" />
+            <SkeletonBar className="rs-skeleton rs-skel-eyebrow" $width="124px" $height="13px" $radius="999px" />
+            <SkeletonBar className="rs-skeleton rs-skel-title" $width="240px" $height="30px" />
           </SkeletonHead>
-          <SkeletonGrid className="rs-skel-grid">
-            <SkeletonBar className="rs-skeleton rs-skel-block" $width="100%" $height="110px" $radius="12px" />
-            <SkeletonBar className="rs-skeleton rs-skel-block" $width="100%" $height="110px" $radius="12px" />
-          </SkeletonGrid>
+          {cacheSlot === 'board' ? (
+            <>
+              <SkeletonBar className="rs-skeleton" $width="100%" $height="68px" $radius="16px" />
+              <SkeletonGrid className="rs-skel-grid" $columns={3}>
+                {[0, 1, 2].map((col) => (
+                  <SkeletonLane key={col}>
+                    <SkeletonBar className="rs-skeleton" $width="52%" $height="15px" />
+                    <SkeletonCardBox>
+                      <SkeletonBar className="rs-skeleton" $width="86%" $height="15px" />
+                      <SkeletonBar className="rs-skeleton" $width="60%" $height="12px" />
+                      <SkeletonBar className="rs-skeleton" $width="44%" $height="26px" $radius="8px" />
+                    </SkeletonCardBox>
+                    <SkeletonCardBox>
+                      <SkeletonBar className="rs-skeleton" $width="78%" $height="15px" />
+                      <SkeletonBar className="rs-skeleton" $width="54%" $height="12px" />
+                    </SkeletonCardBox>
+                  </SkeletonLane>
+                ))}
+              </SkeletonGrid>
+            </>
+          ) : cacheSlot === 'followup' ? (
+            <>
+              <SkeletonGrid className="rs-skel-grid" $columns={3}>
+                {[0, 1, 2].map((kpi) => (
+                  <SkeletonCardBox key={kpi}>
+                    <SkeletonBar className="rs-skeleton" $width="56px" $height="30px" />
+                    <SkeletonBar className="rs-skeleton" $width="64%" $height="13px" />
+                  </SkeletonCardBox>
+                ))}
+              </SkeletonGrid>
+              <SkeletonGrid className="rs-skel-grid">
+                <SkeletonBar className="rs-skeleton rs-skel-block" $width="100%" $height="150px" $radius="16px" />
+                <SkeletonBar className="rs-skeleton rs-skel-block" $width="100%" $height="150px" $radius="16px" />
+              </SkeletonGrid>
+            </>
+          ) : (
+            <SkeletonGrid className="rs-skel-grid">
+              <SkeletonBar className="rs-skeleton rs-skel-block" $width="100%" $height="120px" $radius="14px" />
+              <SkeletonBar className="rs-skeleton rs-skel-block" $width="100%" $height="120px" $radius="14px" />
+            </SkeletonGrid>
+          )}
           <LoadingLabel className="rs-muted rs-loading-label">Загружаем раздел «{title}»…</LoadingLabel>
         </LoadingCard>
       )}
@@ -457,7 +715,12 @@ export function RemoteSlot({
           </Button>
         </ErrorCard>
       )}
-      <div ref={containerRef} hidden={status !== 'ready'} />
+      <RemoteOutlet
+        ref={containerRef}
+        className="rs-remote-outlet"
+        data-pending={status !== 'ready' ? 'true' : undefined}
+        aria-hidden={status !== 'ready' ? true : undefined}
+      />
     </RemoteWrap>
   )
 }

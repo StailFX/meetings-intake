@@ -234,7 +234,17 @@ const SourceSegmentArticle = styled.article<{ $active?: boolean }>`
     $active ? 'linear-gradient(135deg, #eef6e1 0%, #f5faec 100%)' : '#fbfcf9'};
   box-shadow: ${({ $active }) =>
     $active ? '0 4px 14px -8px rgba(16, 63, 54, 0.22)' : 'none'};
+  ${({ $active }) =>
+    !$active &&
+    `
+    content-visibility: auto;
+    contain-intrinsic-size: auto 92px;
+  `}
   transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+
+  &:focus-within {
+    content-visibility: visible;
+  }
 
   &:hover {
     border-color: ${({ $active }) => ($active ? '#97bf6e' : 'rgba(16, 63, 54, 0.18)')};
