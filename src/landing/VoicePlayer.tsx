@@ -1,11 +1,8 @@
 import { ButtonBase } from '@replica/ui'
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Icon } from './Icons'
-import estimate from '../voice/estimate.mp3?inline'
-import poster from '../voice/poster.mp3?inline'
-import launch from '../voice/launch.mp3?inline'
-
-const tracks = { estimate, poster, launch }
+import { cachedTrack, loadTrack, type VoiceTrack } from './voiceTracks'
 // 90 equal RMS windows per mono recording, compressed for legibility.
 const waves = {
   estimate: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 13, 38, 41, 40, 41, 36, 29, 26, 24, 20, 10, 5, 7, 5, 5, 6, 6, 4, 13, 15, 27, 40, 44, 31, 21, 43, 46, 8, 25, 43, 29, 27, 34, 41, 24, 6, 27, 36, 24, 10, 14, 15, 18, 28, 29, 32, 28, 19, 7, 18, 27, 27, 27, 25, 17, 27, 29, 17, 4, 13, 15, 14, 13, 5, 13, 9, 6, 5, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
@@ -28,7 +25,7 @@ function wavePath(samples: number[]) {
 const paths = { estimate: wavePath(waves.estimate), poster: wavePath(waves.poster), launch: wavePath(waves.launch) }
 
 type Props = {
-  track: keyof typeof tracks
+  track: VoiceTrack
   onStart: () => void
   onCue: (part?: string) => void
 }
@@ -38,6 +35,7 @@ export type VoicePlayerHandle = { replay: () => void; pause: () => void }
 export const VoicePlayer = forwardRef<VoicePlayerHandle, Props>(function VoicePlayer({ track, onStart, onCue }, handle) {
   const ref = useRef<HTMLAudioElement>(null)
   const wave = useRef<SVGSVGElement>(null)
+  const [src, setSrc] = useState<string | undefined>(() => cachedTrack(track))
   const [playing, setPlaying] = useState(false)
   const [seconds, setSeconds] = useState<number>()
   const [status, setStatus] = useState<'ready' | 'loading' | 'failed'>('ready')
@@ -45,13 +43,25 @@ export const VoicePlayer = forwardRef<VoicePlayerHandle, Props>(function VoicePl
   const timer = useRef<number>()
 
   useEffect(() => {
+    const ready = cachedTrack(track)
+    setSrc(ready)
+    setPlaying(false)
+    setSeconds(undefined)
+    setStatus('ready')
+    let active = true
+    if (ready === undefined) {
+      void loadTrack(track).then(url => {
+        if (active) setSrc(url)
+      }).catch(() => {})
+    }
     const audio = ref.current
     return () => {
+      active = false
       attempt.current++
       window.clearTimeout(timer.current)
       audio?.pause()
     }
-  }, [])
+  }, [track])
 
   useEffect(() => {
     if (!playing) return
@@ -91,7 +101,12 @@ export const VoicePlayer = forwardRef<VoicePlayerHandle, Props>(function VoicePl
 
   useImperativeHandle(handle, () => ({
     replay: () => void play(true),
-    pause: () => ref.current?.pause(),
+    pause: () => {
+      attempt.current++
+      window.clearTimeout(timer.current)
+      setStatus(current => (current === 'loading' ? 'ready' : current))
+      ref.current?.pause()
+    },
   }))
 
   function toggle() {
@@ -101,30 +116,37 @@ export const VoicePlayer = forwardRef<VoicePlayerHandle, Props>(function VoicePl
   }
 
   async function play(restart: boolean) {
-    const audio = ref.current!
+    const audio = ref.current
+    if (!audio) return
     onStart()
     window.clearTimeout(timer.current)
     const id = ++attempt.current
-    if (status === 'failed') audio.load()
-    if (restart) {
-      audio.currentTime = 0
-      setSeconds(0)
-      wave.current?.style.removeProperty('--played')
-    }
     setStatus('ready')
     timer.current = window.setTimeout(() => setStatus('loading'), 400)
     try {
+      if (!audio.getAttribute('src')) {
+        const loaded = await loadTrack(track)
+        if (attempt.current !== id) return
+        flushSync(() => setSrc(loaded))
+      } else if (status === 'failed') {
+        audio.load()
+      }
+      if (restart) {
+        if (audio.currentTime !== 0) audio.currentTime = 0
+        setSeconds(0)
+        wave.current?.style.removeProperty('--played')
+      }
       await audio.play()
       if (attempt.current === id) setStatus('ready')
     } catch (error) {
-      if (attempt.current === id && (error as Error).name !== 'AbortError') setStatus('failed')
+      if (attempt.current === id && (error as Error | undefined)?.name !== 'AbortError') setStatus('failed')
     } finally {
       if (attempt.current === id) window.clearTimeout(timer.current)
     }
   }
 
   return <div className="audio">
-    <audio ref={ref} src={tracks[track]} preload="none"
+    <audio ref={ref} src={src} preload="none"
       onPlaying={event => {
         setSeconds(Math.floor(event.currentTarget.currentTime))
         setPlaying(true)
