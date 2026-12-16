@@ -285,6 +285,7 @@ export function SourcesScreen({
   search = window.location.search,
   services,
   navigate,
+  cache,
 }: {
   listPath: '/meetings' | '/sources'
   writable: boolean
@@ -294,6 +295,7 @@ export function SourcesScreen({
   search?: string
   services: ApiServices
   navigate: (path: string) => void
+  cache?: { meetings?: SourceListItem[] }
 }) {
   const returnTo = readReturnRoute(search)
 
@@ -313,7 +315,7 @@ export function SourcesScreen({
     }
   }
 
-  const [meetings, setMeetings] = useState<SourceListItem[] | null>(null)
+  const [meetings, setMeetings] = useState<SourceListItem[] | null>(() => (!meetingId ? cache?.meetings ?? null : null))
   const [payload, setSource] = useState<SourcePayload | null>(null)
   const [error, setError] = useState('')
   const activeRef = useRef<HTMLElement>(null)
@@ -334,18 +336,22 @@ export function SourcesScreen({
       } else {
         setSource(null)
         const list = await services.listSourceMeetings()
-        if (generation.current === current) setMeetings(list)
+        if (generation.current === current) {
+          if (cache) cache.meetings = list
+          setMeetings(list)
+        }
       }
     } catch (err) {
       if (generation.current !== current) return
       if (!background || isRevocationStatus(err)) {
+        if (cache) cache.meetings = undefined
         setSource(null)
         setMeetings(null)
         positioned.current = undefined
       }
       setError(err instanceof Error ? err.message : 'Не удалось загрузить исходные реплики.')
     }
-  }, [meetingId, segmentId, services])
+  }, [cache, meetingId, segmentId, services])
 
   useEffect(() => {
     void load()

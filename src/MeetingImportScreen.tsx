@@ -13,6 +13,7 @@ import { replicaTheme, resolveTheme, shimmerKeyframes, viewEnterKeyframes } from
 
 export type MeetingDraft = {
   current?: { title: string; meetingDate: string; timeZone: string; participants: string; text: string }
+  meetings?: MeetingSummary[]
 }
 
 type ImportRoute = { draft?: MeetingDraft; aiParse?: boolean; initialSource?: 'audio'; meetingId?: string; segmentId?: string; shared?: boolean; embedded?: boolean; navigate?: (path: string) => void }
@@ -279,7 +280,6 @@ const importGlobalStyles = css`
     .replica-import .ri-sources [role="tab"][aria-selected="true"] { background: transparent; }
     @media (prefers-reduced-motion: no-preference) {
       .replica-import .ri-sources [role="tablist"]::before { transition: transform ${replicaTheme.motion.enter} ${replicaTheme.motion.switchEase}; }
-      .replica-import .ri-sources [role="tabpanel"] { animation: ${viewEnterKeyframes} ${replicaTheme.motion.enter} ${replicaTheme.motion.switchEase}; }
     }
   }
 
@@ -744,6 +744,12 @@ const ImportFormCard = styled.form`
   background: ${({ theme }) => resolveTheme(theme).surface};
   box-shadow: ${({ theme }) => resolveTheme(theme).shadows.card};
   min-width: 0;
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ri-sources [role="tabpanel"] {
+      animation: ${viewEnterKeyframes} ${({ theme }) => resolveTheme(theme).motion.enter} ${({ theme }) => resolveTheme(theme).motion.switchEase};
+    }
+  }
 `
 
 const ImportSkeletonBar = styled.div`
@@ -1275,15 +1281,19 @@ function MeetingIndex({ access, navigate, initialSource, draft }: { draft?: Meet
     if (navigate) navigate(`/meetings/${encodeURIComponent(id)}`)
     else location.assign(meetingHref(id))
   }
-  const [meetings, setMeetings] = useState<MeetingSummary[] | null>(null)
+  const [meetings, setMeetings] = useState<MeetingSummary[] | null>(() => draft?.meetings ?? null)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let stale = false
-    access.list().then((items) => { if (!stale) setMeetings(items) })
+    access.list().then((items) => {
+      if (stale) return
+      if (draft) draft.meetings = items
+      setMeetings(items)
+    })
       .catch((issue) => { if (!stale) setError(message(issue)) })
     return () => { stale = true }
-  }, [access, attempt])
+  }, [access, attempt, draft])
   return <>
     <header className="ri-pagehead">
       <p className="ri-eyebrow">Реплика / Встречи</p>

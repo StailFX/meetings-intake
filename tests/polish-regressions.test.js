@@ -99,10 +99,43 @@ describe('Shell navigation, skip link, motion tokens and RemoteSlot skeleton', (
           React.createElement(LoadingCard, null, React.createElement(SkeletonBar, { $width: '40%' })),
         ),
       )
-      expect(html).toContain('120ms ease-out')
+      expect(html).toContain('160ms ease-out 90ms both')
     })
     const remoteSrc = fs.readFileSync(path.join(__dirname, '../src/RemoteSlot.tsx'), 'utf8')
     expect(remoteSrc).toContain('minmax(min(100%, 220px), 1fr)')
+    expect(remoteSrc).toContain('createRemoteWarmCache')
+    const shellSrc = fs.readFileSync(path.join(__dirname, '../src/Shell.tsx'), 'utf8')
+    expect(shellSrc).toContain('isolation: isolate;')
+    expect(shellSrc).not.toContain('startViewTransition')
+    expect(shellSrc).not.toContain('::view-transition-old(replica-section)')
+  })
+
+  test('createRemoteWarmCache evicts and disposes mounted remotes cleanly on session reset', () => {
+    const { createRemoteWarmCache } = loadTsx('RemoteSlot.tsx')
+    const cache = createRemoteWarmCache()
+    let unmounted = 0
+    let removed = 0
+    const controller = new AbortController()
+    cache.entries.set('board', {
+      signature: 'url\0board:/board:Анна',
+      outlet: { remove: () => { removed++ } },
+      controller,
+      mounted: { unmount: () => { unmounted++ } },
+      ready: true,
+      activity: {
+        active: false,
+        dirtyAll: true,
+        dirtyEntities: new Set(['task']),
+        subscribers: new Map(),
+        readCache: new Map([['listTasks:[]', []]]),
+      },
+      callbacks: {},
+    })
+    cache.dispose()
+    expect(cache.entries.size).toBe(0)
+    expect(controller.signal.aborted).toBe(true)
+    expect(unmounted).toBe(1)
+    expect(removed).toBe(1)
   })
 })
 

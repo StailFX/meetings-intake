@@ -27,7 +27,7 @@ const RemoteWrap = styled.div`
 
 export const LoadingCard = styled.div`
   @media (prefers-reduced-motion: no-preference) {
-    animation: ${viewEnterKeyframes} 120ms ease-out;
+    animation: ${viewEnterKeyframes} 160ms ease-out 90ms both;
   }
   min-width: 0;
   padding-block: 16px;
@@ -79,19 +79,202 @@ const LoadingLabel = styled.p`
   color: ${({ theme }) => resolveTheme(theme).muted};
 `
 
+type RemoteServicesLike = Record<string, unknown> & {
+  subscribe?: (entity: string, fn: () => void) => () => void
+}
+
+type PaneActivity = {
+  active: boolean
+  dirtyAll: boolean
+  dirtyEntities: Set<string>
+  subscribers: Map<string, Set<() => void>>
+  readCache: Map<string, unknown>
+}
+
+type RemoteWarmEntry = {
+  signature: string
+  outlet: HTMLDivElement
+  controller: AbortController
+  mounted?: MountedRemote
+  ready: boolean
+  activity: PaneActivity
+  callbacks: {
+    navigate?: (...args: unknown[]) => unknown
+    onUnauthorized?: (...args: unknown[]) => unknown
+    onChanged?: (...args: unknown[]) => unknown
+  }
+}
+
+export type RemoteWarmCache = {
+  entries: Map<string, RemoteWarmEntry>
+  evict(slot: string): void
+  dispose(): void
+}
+
+function disposeWarmEntry(entry: RemoteWarmEntry) {
+  entry.activity.active = false
+  entry.activity.dirtyAll = false
+  entry.activity.dirtyEntities.clear()
+  entry.activity.subscribers.clear()
+  entry.activity.readCache.clear()
+  entry.controller.abort()
+  const current = entry.mounted
+  entry.mounted = undefined
+  if (current) {
+    void Promise.resolve(current.unmount()).catch(() => {})
+  }
+  entry.outlet.remove()
+}
+
+export function createRemoteWarmCache(): RemoteWarmCache {
+  const entries = new Map<string, RemoteWarmEntry>()
+  return {
+    entries,
+    evict(slot: string) {
+      const existing = entries.get(slot)
+      if (!existing) return
+      entries.delete(slot)
+      disposeWarmEntry(existing)
+    },
+    dispose() {
+      const snapshot = Array.from(entries.values())
+      entries.clear()
+      for (const entry of snapshot) {
+        disposeWarmEntry(entry)
+      }
+    },
+  }
+}
+
+const CACHED_READ_METHODS = new Set([
+  'listMeetings',
+  'listTasks',
+  'listQuestions',
+  'listAgendas',
+  'listSourceMeetings',
+  'getSource',
+])
+
+function createVisibilityAwareServices(raw: unknown, activity: PaneActivity): unknown {
+  if (!raw || typeof raw !== 'object') return raw
+  const source = raw as RemoteServicesLike
+  const wrapped: Record<string, unknown> = { ...source }
+
+  if (typeof source.subscribe === 'function') {
+    const rawSubscribe = source.subscribe.bind(source)
+    wrapped.subscribe = (entity: string, fn: () => void) => {
+      let set = activity.subscribers.get(entity)
+      if (!set) {
+        set = new Set()
+        activity.subscribers.set(entity, set)
+      }
+      set.add(fn)
+      const listener = () => {
+        if (activity.active) {
+          fn()
+        } else {
+          activity.dirtyEntities.add(entity)
+        }
+      }
+      const unsub = rawSubscribe(entity, listener)
+      return () => {
+        activity.subscribers.get(entity)?.delete(fn)
+        unsub()
+      }
+    }
+  }
+
+  for (const name of CACHED_READ_METHODS) {
+    const method = source[name]
+    if (typeof method !== 'function') continue
+    const bound = (method as (...args: unknown[]) => unknown).bind(source)
+    wrapped[name] = (...args: unknown[]) => {
+      let cacheKey = name
+      try {
+        cacheKey = `${name}:${JSON.stringify(args)}`
+      } catch {
+        cacheKey = name
+      }
+      if (!activity.active && activity.readCache.has(cacheKey)) {
+        activity.dirtyAll = true
+        return Promise.resolve(activity.readCache.get(cacheKey))
+      }
+      const result = bound(...args)
+      if (result && typeof (result as Promise<unknown>).then === 'function') {
+        return (result as Promise<unknown>).then((value) => {
+          activity.readCache.set(cacheKey, value)
+          return value
+        })
+      }
+      return result
+    }
+  }
+
+  return wrapped
+}
+
+function flushDirtySubscribers(activity: PaneActivity) {
+  if (!activity.dirtyAll && activity.dirtyEntities.size === 0) return
+  const callbacks = new Set<() => void>()
+  if (activity.dirtyAll) {
+    for (const set of activity.subscribers.values()) {
+      for (const fn of set) callbacks.add(fn)
+    }
+  } else {
+    for (const entity of activity.dirtyEntities) {
+      const set = activity.subscribers.get(entity)
+      if (!set) continue
+      for (const fn of set) callbacks.add(fn)
+    }
+  }
+  activity.dirtyAll = false
+  activity.dirtyEntities.clear()
+  if (callbacks.size === 0) return
+  queueMicrotask(() => {
+    if (!activity.active) {
+      activity.dirtyAll = true
+      return
+    }
+    for (const fn of callbacks) fn()
+  })
+}
+
+function syncEntryCallbacks(entry: RemoteWarmEntry, context: Record<string, unknown>) {
+  entry.callbacks.navigate = typeof context.navigate === 'function'
+    ? (context.navigate as (...args: unknown[]) => unknown)
+    : undefined
+  entry.callbacks.onUnauthorized = typeof context.onUnauthorized === 'function'
+    ? (context.onUnauthorized as (...args: unknown[]) => unknown)
+    : undefined
+  entry.callbacks.onChanged = typeof context.onChanged === 'function'
+    ? (context.onChanged as (...args: unknown[]) => unknown)
+    : undefined
+}
+
 export function RemoteSlot({
   url,
   title,
   context,
   mountKey,
+  warmCache,
+  cacheSlot,
 }: {
   url: string
   title: string
   context: Record<string, unknown>
   mountKey: string
+  warmCache?: RemoteWarmCache
+  cacheSlot?: string
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const signature = `${url}\0${mountKey}`
+  const hasInitialWarmHit = Boolean(
+    warmCache &&
+    cacheSlot &&
+    warmCache.entries.get(cacheSlot)?.signature === signature &&
+    warmCache.entries.get(cacheSlot)?.ready,
+  )
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(hasInitialWarmHit ? 'ready' : 'loading')
   const [errorText, setErrorText] = useState('')
   const [retryToken, setRetryToken] = useState(0)
   const latestContext = useRef(context)
@@ -100,11 +283,48 @@ export function RemoteSlot({
   useLayoutEffect(() => {
     const host = containerRef.current
     if (!host) return
+
+    const canWarm = Boolean(warmCache && cacheSlot)
+    const existing = canWarm && retryToken === 0 ? warmCache!.entries.get(cacheSlot!) : undefined
+    if (existing && existing.signature === signature && existing.ready) {
+      syncEntryCallbacks(existing, latestContext.current)
+      existing.activity.active = true
+      host.replaceChildren(existing.outlet)
+      setErrorText('')
+      setStatus('ready')
+      flushDirtySubscribers(existing.activity)
+      return () => {
+        existing.activity.active = false
+        existing.outlet.remove()
+      }
+    }
+
+    if (canWarm && warmCache!.entries.has(cacheSlot!)) {
+      warmCache!.evict(cacheSlot!)
+    }
+
     // A delayed remote must only ever own its own mount element.
     const outlet = document.createElement('div')
-    host.appendChild(outlet)
+    host.replaceChildren(outlet)
     const controller = new AbortController()
-    let mounted: MountedRemote | undefined
+    const activity: PaneActivity = {
+      active: true,
+      dirtyAll: false,
+      dirtyEntities: new Set(),
+      subscribers: new Map(),
+      readCache: new Map(),
+    }
+    const entry: RemoteWarmEntry = {
+      signature,
+      outlet,
+      controller,
+      ready: false,
+      activity,
+      callbacks: {},
+    }
+    syncEntryCallbacks(entry, latestContext.current)
+    let parked = false
+
     setStatus('loading')
     setErrorText('')
 
@@ -128,15 +348,31 @@ export function RemoteSlot({
       if (mod?.contractVersion !== 1 || typeof mod.mount !== 'function') {
         throw new Error(`Модуль «${title}» вернул несовместимую версию контракта.`)
       }
-      const handle = await mod.mount(outlet, {
-        ...latestContext.current,
+      const rawContext = latestContext.current
+      const mountContext: Record<string, unknown> = {
+        ...rawContext,
         signal: controller.signal,
-      })
+      }
+      if (canWarm) {
+        if ('services' in rawContext) {
+          mountContext.services = createVisibilityAwareServices(rawContext.services, activity)
+        }
+        if (typeof rawContext.navigate === 'function') {
+          mountContext.navigate = (...args: unknown[]) => entry.callbacks.navigate?.(...args)
+        }
+        if (typeof rawContext.onUnauthorized === 'function') {
+          mountContext.onUnauthorized = (...args: unknown[]) => entry.callbacks.onUnauthorized?.(...args)
+        }
+        if (typeof rawContext.onChanged === 'function') {
+          mountContext.onChanged = (...args: unknown[]) => entry.callbacks.onChanged?.(...args)
+        }
+      }
+      const handle = await mod.mount(outlet, mountContext)
       if (controller.signal.aborted) {
         await handle?.unmount?.()
         return
       }
-      mounted = handle
+      entry.mounted = handle
       // A remote may resolve mount() before React commits its first frame.
       // Keep just one loader visible until the initial data or an error arrives.
       const signal = controller.signal
@@ -154,6 +390,10 @@ export function RemoteSlot({
           setErrorText('Раздел не показал содержимое. Попробуйте загрузить его ещё раз.')
           setStatus('error')
           return
+        }
+        entry.ready = true
+        if (canWarm && !parked) {
+          warmCache!.entries.set(cacheSlot!, entry)
         }
         setStatus('ready')
       }
@@ -180,15 +420,15 @@ export function RemoteSlot({
     })
 
     return () => {
-      controller.abort()
-      const current = mounted
-      mounted = undefined
-      if (current) {
-        void Promise.resolve(current.unmount()).catch(() => {})
+      if (canWarm && entry.ready && warmCache!.entries.get(cacheSlot!) === entry) {
+        parked = true
+        entry.activity.active = false
+        entry.outlet.remove()
+        return
       }
-      outlet.remove()
+      disposeWarmEntry(entry)
     }
-  }, [url, title, mountKey, retryToken])
+  }, [url, title, mountKey, retryToken, warmCache, cacheSlot, signature])
 
   return (
     <RemoteWrap className="rs-remote-wrap">

@@ -764,6 +764,7 @@ export type AgendaHostContext = {
   aiParseEnabled?: boolean
   navigate?: (path: string) => void
   services?: AgendaHostServices
+  cache?: { agendas?: Agenda[] }
 }
 
 const defaultSources = listAgendaSources(board)
@@ -853,9 +854,10 @@ function Layout({ embedded, children }: { embedded?: boolean; children: ReactNod
 }
 
 function AgendaList({ host }: { host?: AgendaHostContext }) {
-  const [agendas, setAgendas] = useState<Agenda[] | null>(null)
+  const [agendas, setAgendas] = useState<Agenda[] | null>(() => host?.cache?.agendas ?? null)
   const [error, setError] = useState('')
   const services = host?.services
+  const cache = host?.cache
 
   const request = useRef(0)
   const load = useCallback(() => {
@@ -863,11 +865,13 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
     setError('')
     const promise = services ? services.listAgendas() : listLocalAgendas(board.teamId)
     promise.then((rows) => {
-      if (current === request.current) setAgendas(rows)
+      if (current !== request.current) return
+      if (cache) cache.agendas = rows
+      setAgendas(rows)
     }).catch(() => {
       if (current === request.current) setError('Не удалось загрузить повестки.')
     })
-  }, [services])
+  }, [cache, services])
 
   useEffect(() => {
     load()

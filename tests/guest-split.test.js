@@ -166,6 +166,17 @@ describe('Screen guest gate keeps Workspace Shell out of guest renders', () => {
       const loadingHtml = renderToStaticMarkup(React.createElement(makeScreen('loading')))
       expect(loadingHtml).toContain('role="status"')
       expect(loadingHtml).toContain('aria-busy="true"')
+      expect(loadingHtml).toContain('data-tone="dark"')
+      expect(loadingHtml).toContain('Реплика')
+      expect(loadingHtml).toContain('Открываем Реплику…')
+      expect(shellLoaded).toBe(false)
+
+      brojsLoc.hash = '#/board'
+      const workspaceLoadingHtml = renderToStaticMarkup(React.createElement(makeScreen('loading')))
+      expect(workspaceLoadingHtml).toContain('role="status"')
+      expect(workspaceLoadingHtml).toContain('aria-busy="true"')
+      expect(workspaceLoadingHtml).toContain('data-tone="light"')
+      expect(workspaceLoadingHtml).toContain('Загружаем рабочее пространство…')
       expect(shellLoaded).toBe(false)
     })
   })

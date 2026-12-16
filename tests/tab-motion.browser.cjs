@@ -46,7 +46,15 @@ async function test(page, base, width, reduced) {
   await settle()
   await check('rs-stage', 'entry')
   await check('rs-nav-marker', 'transform')
-  assert.deepEqual(await page.evaluate(() => window.sections), reduced ? [] : ['replica-section'])
+  assert.deepEqual(await page.evaluate(() => window.sections), [], 'no ghost view-transition overlap on stage')
+  const layers = await page.evaluate(() => {
+    const marker = getComputedStyle(document.querySelector('.rs-nav-marker'))
+    const item = getComputedStyle(document.querySelector('.rs-nav-on'))
+    const stage = getComputedStyle(document.querySelector('.rs-stage'))
+    return { markerZ: Number(marker.zIndex), itemZ: Number(item.zIndex), stageTransform: stage.transform }
+  })
+  assert.ok(layers.markerZ < layers.itemZ, 'nav marker must stay behind nav item text')
+  assert.equal(layers.stageTransform, 'none', 'stage must never use transform (keeps fixed overlays intact)')
   await page.getByRole('link', { name: 'Реплики', exact: true }).click()
   await page.waitForURL(/#\/sources$/)
   await page.goBack()
