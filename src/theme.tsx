@@ -1,5 +1,6 @@
 import createCache, { type EmotionCache } from '@emotion/cache'
 import { CacheProvider, ThemeProvider, keyframes } from '@emotion/react'
+import { motion } from '@replica/ui'
 import { useMemo, type ReactNode } from 'react'
 
 export const replicaTheme = {
@@ -39,9 +40,9 @@ export const replicaTheme = {
   },
   motion: {
     ease: 'cubic-bezier(0.22, 1, 0.36, 1)',
-    fast: '160ms',
+    fast: motion.hover,
     base: '180ms',
-    enter: '320ms',
+    enter: motion.route,
     switchEase: 'cubic-bezier(0.3, 0, 0.2, 1)',
   },
 } as const
