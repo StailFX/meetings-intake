@@ -1,12 +1,10 @@
 import type { ComponentType } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { Provider } from 'react-redux'
 import Screen from './Screen'
-import { createWorkspaceStore } from './store'
+import { evictFailedSystemChunk } from './systemRetry'
 import { IntakeEmotionProvider } from './theme'
 import {
   configureRelease,
-  getEffectiveFeatureFlags,
   isBrojsHost,
   isSandboxRequested,
   resolveConfiguredApiBaseUrl,
@@ -16,7 +14,29 @@ import {
   withHostedSettings,
   type HostedSettings,
 } from './releaseRuntime'
-export { getMeeting, getSegment, listMeetings } from './meetingApi'
+
+function loadMeetingApi() {
+  return import('./meetingApi').catch(error => {
+    evictFailedSystemChunk(error)
+    throw error
+  })
+}
+
+export async function getMeeting(id: string, revision?: string) {
+  const mod = await loadMeetingApi()
+  return mod.getMeeting(id, revision)
+}
+
+export async function getSegment(meetingId: string, segmentId: string) {
+  const mod = await loadMeetingApi()
+  return mod.getSegment(meetingId, segmentId)
+}
+
+export async function listMeetings() {
+  const mod = await loadMeetingApi()
+  return mod.listMeetings()
+}
+
 export default { default: Screen }
 
 let root: Root | undefined
@@ -116,14 +136,10 @@ async function renderWorkspace(Component: ComponentType, element: HTMLElement, h
   }
   const settings = host ? withHostedSettings(defaults, host) : defaults
   configureRelease(settings)
-  // Keep URL ?ff_<key>=0|1 overrides above hosted BroJS card flags.
-  const store = createWorkspaceStore({ flags: getEffectiveFeatureFlags(location.search) })
   // Remote modules bundle their own React and can restart the useId counter.
   root = createRoot(element, { identifierPrefix: 'replica-shell-' })
   root.render(
-    <Provider store={store}>
-      {Component === Screen ? <Screen /> : <IntakeEmotionProvider><Component /></IntakeEmotionProvider>}
-    </Provider>,
+    Component === Screen ? <Screen /> : <IntakeEmotionProvider><Component /></IntakeEmotionProvider>,
   )
 }
 

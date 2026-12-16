@@ -8,13 +8,14 @@ import MeetingImportScreen, { type MeetingDraft } from './MeetingImportScreen'
 import { ConfirmationContext, useConfirmAction } from './ConfirmAction'
 import { AudioGuard } from './AudioImport'
 import AgendaScreen from './AgendaScreen'
-import { Access, Team, UserMenu, useSession } from './Team'
+import { Access, Team, UserMenu, useSession, type SessionControl } from './Team'
 import { Landing } from './Landing'
 import { apiJson, expireTeamSession, createApiServices } from './apiClient'
 import { RemoteSlot } from './RemoteSlot'
 import { SourcesScreen } from './SourcesScreen'
 import { ShellErrorBoundary } from './ShellErrorBoundary'
 import { createSandboxServices } from './sandboxServices'
+import { pushShellRoute, shellIndex, shellRoute } from './shellRouting'
 import {
   sandbox,
   brojsHost,
@@ -1055,22 +1056,6 @@ function NavIcon({ path }: { path: string }) {
   )
 }
 
-function shellIndex(): number | undefined {
-  const index = window.history.state?.replicaShellIndex
-  return Number.isSafeInteger(index) ? index : undefined
-}
-
-function pushShellRoute(path: string) {
-  const index = shellIndex() ?? 0
-  window.history.pushState({ ...window.history.state, replicaShellIndex: index + 1 }, '', routeHref(path))
-}
-
-function shellRoute() {
-  // readRoute defaults to /protocols even when Fire has no hash.
-  if (brojsHost && !sandbox && !location.hash && /^\/(?:les|meetings-intake)\/?$/i.test(location.pathname)) return '/'
-  return readRoute()
-}
-
 function sourceRouteWithReturn(nextPath: string) {
   const url = new URL(nextPath, window.location.origin)
   if (!url.pathname.startsWith('/sources/')) return url
@@ -1086,7 +1071,7 @@ function sourceRouteWithReturn(nextPath: string) {
   return url
 }
 
-function ShellContent() {
+function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
   const dispatch = useWorkspaceDispatch()
   const legacyActor = useWorkspaceSelector(selectActor)
   const roles = useWorkspaceSelector(selectRoles)
@@ -1096,7 +1081,7 @@ function ShellContent() {
 
   const [locationPath, setLocationPath] = useState(shellRoute)
   const apiBaseUrl = getEffectiveApiBaseUrl()
-  const { session, account, setSession, retry } = useSession(flags.auth, apiBaseUrl)
+  const { session, account, setSession, retry } = sessionControl
   const actor = account?.user.name ?? legacyActor
   const writable = !account || account.role === 'owner' || account.role === 'lead'
   // Only keep the unsaved transcript while this identity owns the shell.
@@ -1687,18 +1672,25 @@ function ShellContent() {
   )
 }
 
-export default function Shell() {
+function ShellWithOwnSession() {
+  const flags = useWorkspaceSelector(selectFlags)
+  const sessionControl = useSession(flags.auth, getEffectiveApiBaseUrl())
+  return <ShellContent sessionControl={sessionControl} />
+}
+
+export default function Shell({ sessionControl }: { sessionControl?: SessionControl } = {}) {
   const reduxContext = useContext(ReactReduxContext)
   const fallbackStore = useMemo(
     () => (reduxContext ? null : createWorkspaceStore({ flags: getEffectiveFeatureFlags() })),
     [reduxContext],
   )
+  const content = sessionControl ? <ShellContent sessionControl={sessionControl} /> : <ShellWithOwnSession />
   if (fallbackStore) {
     return (
       <Provider store={fallbackStore}>
-        <ShellContent />
+        {content}
       </Provider>
     )
   }
-  return <ShellContent />
+  return content
 }

@@ -95,7 +95,9 @@ export class ShellErrorBoundary extends Component<Props, State> {
       return (
         <ErrorState
           title={`Раздел «${this.props.title ?? 'Реплика'}» не открылся`}
-          message="Произошла ошибка при отображении раздела. Попробуйте ещё раз или вернитесь к списку встреч."
+          message={this.props.onHome
+            ? 'Произошла ошибка при отображении раздела. Попробуйте ещё раз или вернитесь к списку встреч.'
+            : 'Произошла ошибка при загрузке раздела. Попробуйте ещё раз.'}
           onRetry={this.retry}
           onHome={this.props.onHome}
         />
