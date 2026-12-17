@@ -707,7 +707,7 @@ export const AgendaSurface = styled.div`
   color: ${({ theme }) => resolveTheme(theme).ink};
 
   @media (prefers-reduced-motion: no-preference) {
-    .ra-list {
+    .ra-list[data-animate] {
       animation: ${viewEnterKeyframes} 360ms cubic-bezier(0.22, 0.61, 0.26, 1);
     }
   }
@@ -765,13 +765,35 @@ export type AgendaHostServices = {
   subscribe?: (entity: 'run' | 'task' | 'question' | 'agenda', fn: () => void) => () => void
 }
 
+export type AgendaCache = {
+  agendas?: Agenda[]
+  loadedAt?: number
+  pending?: Promise<Agenda[]>
+}
+
+export function prewarmAgendas(cache: AgendaCache, services?: AgendaHostServices): Promise<Agenda[]> {
+  if (cache.pending) return cache.pending
+  const promise = (services ? services.listAgendas() : listLocalAgendas(board.teamId))
+    .then((rows) => {
+      cache.agendas = rows
+      cache.loadedAt = Date.now()
+      return rows
+    })
+    .finally(() => {
+      if (cache.pending === promise) cache.pending = undefined
+    })
+  cache.pending = promise
+  void promise.catch(() => {})
+  return promise
+}
+
 export type AgendaHostContext = {
   questionId?: string | null
   embedded?: boolean
   aiParseEnabled?: boolean
   navigate?: (path: string) => void
   services?: AgendaHostServices
-  cache?: { agendas?: Agenda[] }
+  cache?: AgendaCache
 }
 
 const defaultSources = listAgendaSources(board)
@@ -861,19 +883,36 @@ function Layout({ embedded, children }: { embedded?: boolean; children: ReactNod
 }
 
 function AgendaList({ host }: { host?: AgendaHostContext }) {
+  const hadInitialAgendas = useRef(Boolean(host?.cache?.agendas)).current
   const [agendas, setAgendas] = useState<Agenda[] | null>(() => host?.cache?.agendas ?? null)
   const [error, setError] = useState('')
   const services = host?.services
   const cache = host?.cache
 
   const request = useRef(0)
-  const load = useCallback(() => {
-    const current = ++request.current
+  const load = useCallback((usePrewarmed = false) => {
     setError('')
-    const promise = services ? services.listAgendas() : listLocalAgendas(board.teamId)
+    if (
+      usePrewarmed &&
+      cache?.agendas &&
+      !cache.pending &&
+      cache.loadedAt &&
+      Date.now() - cache.loadedAt < 2000
+    ) {
+      return
+    }
+    const current = ++request.current
+    const promise = usePrewarmed && cache?.pending
+      ? cache.pending
+      : (services ? services.listAgendas() : listLocalAgendas(board.teamId)).then((rows) => {
+          if (cache) {
+            cache.agendas = rows
+            cache.loadedAt = Date.now()
+          }
+          return rows
+        })
     promise.then((rows) => {
       if (current !== request.current) return
-      if (cache) cache.agendas = rows
       setAgendas(rows)
     }).catch(() => {
       if (current === request.current) setError('Не удалось загрузить повестки.')
@@ -881,13 +920,16 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
   }, [cache, services])
 
   useEffect(() => {
-    load()
-    const unsub = services?.subscribe?.('agenda', load)
+    load(true)
+    const unsub = services?.subscribe?.('agenda', () => {
+      if (cache) cache.loadedAt = undefined
+      load(false)
+    })
     return () => {
       request.current++
       unsub?.()
     }
-  }, [load, services])
+  }, [cache, load, services])
 
   return (
     <>
@@ -906,7 +948,7 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
         {error && (
           <p role="alert">
             {error}{' '}
-            <Button type="button" variant="secondary" className="ra-alt" onClick={load}>
+            <Button type="button" variant="secondary" className="ra-alt" onClick={() => load(false)}>
               Повторить
             </Button>
           </p>
@@ -923,7 +965,7 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
           <p>Создайте первую повестку, добавьте темы и укажите время для каждой.</p>
         </div>}
         {agendas && agendas.length > 0 && (
-          <ul className="ra-list">
+          <ul className="ra-list" data-animate={!hadInitialAgendas ? '' : undefined}>
             {agendas.map((agenda) => (
               <li key={agenda.id}>
                 <SpaLink className="ra-agenda-link" href={agendaLink(agenda.id)} navigate={host?.navigate}>
@@ -1344,6 +1386,15 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
         ? await services.saveAgenda(agenda, agenda.revision)
         : await saveLocalAgenda(agenda, agenda.revision)
       setAgenda(saved)
+      if (host?.cache) {
+        if (host.cache.agendas) {
+          const existing = host.cache.agendas.some((item) => item.id === saved.id)
+          host.cache.agendas = existing
+            ? host.cache.agendas.map((item) => (item.id === saved.id ? saved : item))
+            : [saved, ...host.cache.agendas]
+        }
+        host.cache.loadedAt = undefined
+      }
       setItemReasons({})
       setSuggestNotice('')
       setSuggestError('')
@@ -1366,6 +1417,15 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
         : await getLocalAgenda(agenda.teamId, agenda.id)
       if (!saved) throw new Error('Missing agenda')
       setAgenda(saved)
+      if (host?.cache) {
+        if (host.cache.agendas) {
+          const existing = host.cache.agendas.some((item) => item.id === saved.id)
+          host.cache.agendas = existing
+            ? host.cache.agendas.map((item) => (item.id === saved.id ? saved : item))
+            : [saved, ...host.cache.agendas]
+        }
+        host.cache.loadedAt = undefined
+      }
       setItemReasons({})
       setSuggestNotice('')
       setSuggestError('')
@@ -1448,7 +1508,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
             {(needsQuestion || picker) && sources === null && !sourceError && (
               <div role="status" className="ra-skeleton-stack" aria-busy="true">
                 <AgendaSkeletonBar className="ra-skeleton ra-skel-row" />
-                Загружаем вопросы и поручения…
+                <span className="ra-sr-only">Загружаем вопросы и поручения…</span>
               </div>
             )}
             {!needsQuestion && agenda.items.length === 0 && (
@@ -1569,7 +1629,9 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
 
 function OpenAgenda({ id, host }: { id: string; host?: AgendaHostContext }) {
   const services = host?.services
-  const [agenda, setAgenda] = useState<Agenda | null>(null)
+  const cache = host?.cache
+  const cachedRef = useRef<Agenda | null>(cache?.agendas?.find((item) => item.id === id) ?? null)
+  const [agenda, setAgenda] = useState<Agenda | null>(() => cachedRef.current)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -1578,16 +1640,22 @@ function OpenAgenda({ id, host }: { id: string; host?: AgendaHostContext }) {
     promise
       .then((saved) => {
         if (!active) return
-        if (saved) setAgenda(saved)
-        else setError('Эта повестка не найдена.')
+        if (saved) {
+          if (cache?.agendas) {
+            cache.agendas = cache.agendas.map((item) => (item.id === saved.id ? saved : item))
+          }
+          if (!cachedRef.current) setAgenda(saved)
+        } else if (!cachedRef.current) {
+          setError('Эта повестка не найдена.')
+        }
       })
       .catch(() => {
-        if (active) setError('Не удалось открыть повестку.')
+        if (active && !cachedRef.current) setError('Не удалось открыть повестку.')
       })
     return () => {
       active = false
     }
-  }, [id, services])
+  }, [cache, id, services])
 
   if (agenda) return <AgendaEditor initial={agenda} host={host} />
   if (error) {
@@ -1602,12 +1670,17 @@ function OpenAgenda({ id, host }: { id: string; host?: AgendaHostContext }) {
     )
   }
   return (
-    <div role="status" className="ra-box ra-skeleton-stack" aria-busy="true">
-      <AgendaSkeletonBar className="ra-skeleton ra-skel-title" />
-      <AgendaSkeletonBar className="ra-skeleton ra-skel-row" />
-      <AgendaSkeletonBar className="ra-skeleton ra-skel-row" />
-      <span className="ra-sr-only">Загружаем повестку…</span>
-    </div>
+    <>
+      <SpaLink className="ra-back" href="/agendas" navigate={host?.navigate}>
+        ← Все повестки
+      </SpaLink>
+      <div role="status" className="ra-box ra-skeleton-stack" aria-busy="true">
+        <AgendaSkeletonBar className="ra-skeleton ra-skel-title" />
+        <AgendaSkeletonBar className="ra-skeleton ra-skel-row" />
+        <AgendaSkeletonBar className="ra-skeleton ra-skel-row" />
+        <span className="ra-sr-only">Загружаем повестку…</span>
+      </div>
+    </>
   )
 }
 

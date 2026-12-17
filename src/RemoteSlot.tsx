@@ -69,11 +69,12 @@ const RemoteOutlet = styled.div`
 export const LoadingCard = styled.div`
   @media (prefers-reduced-motion: no-preference) {
     &:not([data-leaving='true']) {
-      animation: ${viewEnterKeyframes} 260ms cubic-bezier(0.22, 0.61, 0.26, 1) 50ms both;
+      animation: ${viewEnterKeyframes} 300ms cubic-bezier(0.22, 0.61, 0.26, 1) both;
     }
   }
+  position: relative;
   min-width: 0;
-  padding-block: 16px;
+  padding-block: 0;
   display: grid;
   align-content: start;
   gap: 16px;
@@ -109,8 +110,50 @@ const ErrorCard = styled.div`
 
 const SkeletonHead = styled.div`
   display: grid;
-  gap: 10px;
+  gap: 8px;
+  margin-bottom: 8px;
 `
+
+const SkeletonEyebrow = styled.p`
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  color: ${({ theme }) => resolveTheme(theme).muted};
+`
+
+const SkeletonHeading = styled.p`
+  margin: 0;
+  font-size: var(--replica-page-title, clamp(26px, 2.5vw, 32px));
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+  font-weight: 700;
+  color: ${({ theme }) => resolveTheme(theme).ink};
+`
+
+const SkeletonSubtitle = styled.p`
+  margin: 0;
+  font-size: 14px;
+  color: ${({ theme }) => resolveTheme(theme).muted};
+`
+
+const SECTION_SKELETON_HEAD: Record<string, { eyebrow: string; heading: string; subtitle?: string }> = {
+  protocol: {
+    eyebrow: 'Реплика / Разбор встречи',
+    heading: 'Протокол встречи',
+    subtitle: 'Проверьте поручения, решения и открытые вопросы по словам участников.',
+  },
+  board: {
+    eyebrow: 'Реплика / Исполнение',
+    heading: 'Доска поручений',
+  },
+  followup: {
+    eyebrow: 'Реплика / Контроль поручений',
+    heading: 'Сводка команды',
+  },
+}
 
 const SkeletonGrid = styled.div<{ $columns?: number }>`
   display: grid;
@@ -158,9 +201,15 @@ export const SkeletonBar = styled.div<{ $width?: string; $height?: string; $radi
 `
 
 const LoadingLabel = styled.p`
-  margin: 0;
-  font-size: 13px;
-  color: ${({ theme }) => resolveTheme(theme).muted};
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 `
 
 type RemoteServicesLike = Record<string, unknown> & {
@@ -551,6 +600,7 @@ export function RemoteSlot({
   )
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(hasInitialWarmHit ? 'ready' : 'loading')
   const [loadingLeaving, setLoadingLeaving] = useState(false)
+  const [fromLoading, setFromLoading] = useState(false)
   const [errorText, setErrorText] = useState('')
   const [retryToken, setRetryToken] = useState(0)
   const latestContext = useRef(context)
@@ -579,6 +629,7 @@ export function RemoteSlot({
       if (entry.ready) {
         setErrorText('')
         setLoadingLeaving(false)
+        setFromLoading(false)
         setStatus('ready')
         flushDirtySubscribers(entry.activity)
         return () => {
@@ -588,6 +639,7 @@ export function RemoteSlot({
         }
       }
       setLoadingLeaving(false)
+      setFromLoading(false)
       setStatus('loading')
       setErrorText('')
     } else {
@@ -595,6 +647,7 @@ export function RemoteSlot({
         warmCache!.evict(cacheSlot!)
       }
       setLoadingLeaving(false)
+      setFromLoading(false)
       setStatus('loading')
       setErrorText('')
       entry = startRemoteEntry({
@@ -619,7 +672,10 @@ export function RemoteSlot({
       }
       if (entry.ready) {
         const reduced = typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        if (!reduced) setLoadingLeaving(true)
+        if (!reduced) {
+          setFromLoading(true)
+          setLoadingLeaving(true)
+        }
         setStatus('ready')
       }
     }
@@ -644,6 +700,7 @@ export function RemoteSlot({
   }, [url, title, mountKey, retryToken, warmCache, cacheSlot, signature])
 
   const showLoading = status === 'loading' || loadingLeaving
+  const sectionHead = cacheSlot ? SECTION_SKELETON_HEAD[cacheSlot] : undefined
 
   return (
     <RemoteWrap className="rs-remote-wrap">
@@ -656,8 +713,18 @@ export function RemoteSlot({
           aria-hidden={status === 'ready' ? true : undefined}
         >
           <SkeletonHead className="rs-skel-head">
-            <SkeletonBar className="rs-skeleton rs-skel-eyebrow" $width="124px" $height="13px" $radius="999px" />
-            <SkeletonBar className="rs-skeleton rs-skel-title" $width="240px" $height="30px" />
+            {sectionHead ? (
+              <>
+                <SkeletonEyebrow aria-hidden="true">{sectionHead.eyebrow}</SkeletonEyebrow>
+                <SkeletonHeading aria-hidden="true">{sectionHead.heading}</SkeletonHeading>
+                {sectionHead.subtitle && <SkeletonSubtitle aria-hidden="true">{sectionHead.subtitle}</SkeletonSubtitle>}
+              </>
+            ) : (
+              <>
+                <SkeletonBar className="rs-skeleton rs-skel-eyebrow" $width="124px" $height="13px" $radius="999px" />
+                <SkeletonBar className="rs-skeleton rs-skel-title" $width="240px" $height="30px" />
+              </>
+            )}
           </SkeletonHead>
           {cacheSlot === 'board' ? (
             <>
@@ -719,6 +786,7 @@ export function RemoteSlot({
         ref={containerRef}
         className="rs-remote-outlet"
         data-pending={status !== 'ready' ? 'true' : undefined}
+        data-from-loading={fromLoading ? 'true' : undefined}
         aria-hidden={status !== 'ready' ? true : undefined}
       />
     </RemoteWrap>

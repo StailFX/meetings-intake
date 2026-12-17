@@ -87,7 +87,9 @@ export const SourcesSurface = styled.section`
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
     gap: 20px;
     @media (prefers-reduced-motion: no-preference) {
-      animation: ${viewEnterKeyframes} 360ms cubic-bezier(0.22, 0.61, 0.26, 1);
+      &[data-animate] {
+        animation: ${viewEnterKeyframes} 360ms cubic-bezier(0.22, 0.61, 0.26, 1);
+      }
     }
   }
   .rs-linked-group { padding-top: 16px; margin-top: 16px; }
@@ -292,6 +294,30 @@ export function sourcePositionKey(meetingId?: string, segmentId?: string, search
   return segmentId ? `${meetingId ?? ''}:${segmentId}:${search ?? ''}` : undefined
 }
 
+export type SourcesCache = {
+  meetings?: SourceListItem[]
+  loadedAt?: number
+  pending?: Promise<SourceListItem[]>
+  byMeeting?: Map<string, SourcePayload>
+}
+
+export function prewarmSources(cache: SourcesCache, services: ApiServices): Promise<SourceListItem[]> {
+  if (cache.pending) return cache.pending
+  const promise = services
+    .listSourceMeetings()
+    .then((list) => {
+      cache.meetings = list
+      cache.loadedAt = Date.now()
+      return list
+    })
+    .finally(() => {
+      if (cache.pending === promise) cache.pending = undefined
+    })
+  cache.pending = promise
+  void promise.catch(() => {})
+  return promise
+}
+
 export function SourcesScreen({
   listPath,
   writable,
@@ -311,7 +337,7 @@ export function SourcesScreen({
   search?: string
   services: ApiServices
   navigate: (path: string) => void
-  cache?: { meetings?: SourceListItem[] }
+  cache?: SourcesCache
 }) {
   const returnTo = readReturnRoute(search)
 
@@ -331,8 +357,10 @@ export function SourcesScreen({
     }
   }
 
+  const hadInitialMeetings = useRef(Boolean(!meetingId && cache?.meetings)).current
+  const detailCacheKey = meetingId ? `${meetingId}:${segmentId ?? ''}` : undefined
   const [meetings, setMeetings] = useState<SourceListItem[] | null>(() => (!meetingId ? cache?.meetings ?? null : null))
-  const [payload, setSource] = useState<SourcePayload | null>(null)
+  const [payload, setSource] = useState<SourcePayload | null>(() => (detailCacheKey ? cache?.byMeeting?.get(detailCacheKey) ?? null : null))
   const [error, setError] = useState('')
   const activeRef = useRef<HTMLElement>(null)
 
@@ -341,39 +369,75 @@ export function SourcesScreen({
   const positionKey = sourcePositionKey(meetingId, segmentId, search)
   const evidence = payload && meetingId ? verifyEvidence(payload, meetingId, segmentId, search) : {}
   const source = payload && !evidence.error ? payload : null
-  const load = useCallback(async (background = false) => {
-    const current = ++generation.current
+  const load = useCallback(async (background = false, usePrewarmed = false) => {
     setError('')
+    if (
+      !meetingId &&
+      !background &&
+      usePrewarmed &&
+      cache?.meetings &&
+      !cache.pending &&
+      cache.loadedAt &&
+      Date.now() - cache.loadedAt < 2000
+    ) {
+      return
+    }
+    const current = ++generation.current
     try {
       if (meetingId) {
-        if (!background) setSource(null)
+        const hasCachedDetail = Boolean(detailCacheKey && cache?.byMeeting?.has(detailCacheKey))
+        if (!background && !hasCachedDetail) setSource(null)
         const nextPayload = await services.getSource(meetingId, segmentId ?? null)
-        if (generation.current === current) setSource(nextPayload)
+        if (generation.current === current) {
+          if (cache && detailCacheKey) {
+            cache.byMeeting ??= new Map()
+            cache.byMeeting.set(detailCacheKey, nextPayload)
+          }
+          setSource(nextPayload)
+        }
       } else {
         setSource(null)
-        const list = await services.listSourceMeetings()
+        const list = usePrewarmed && !background && cache?.pending
+          ? await cache.pending
+          : await services.listSourceMeetings().then((rows) => {
+              if (cache) {
+                cache.meetings = rows
+                cache.loadedAt = Date.now()
+              }
+              return rows
+            })
         if (generation.current === current) {
-          if (cache) cache.meetings = list
           setMeetings(list)
         }
       }
     } catch (err) {
       if (generation.current !== current) return
       if (!background || isRevocationStatus(err)) {
-        if (cache) cache.meetings = undefined
+        if (cache) {
+          cache.meetings = undefined
+          cache.loadedAt = undefined
+          if (isRevocationStatus(err)) cache.byMeeting?.clear()
+          else if (detailCacheKey) cache.byMeeting?.delete(detailCacheKey)
+        }
         setSource(null)
         setMeetings(null)
         positioned.current = undefined
       }
       setError(err instanceof Error ? err.message : 'Не удалось загрузить исходные реплики.')
     }
-  }, [cache, meetingId, segmentId, services])
+  }, [cache, detailCacheKey, meetingId, segmentId, services])
 
   useEffect(() => {
-    void load()
-    const unsub = services.subscribe('run', () => void load(true))
+    void load(false, true)
+    const unsub = services.subscribe('run', () => {
+      if (cache) {
+        cache.loadedAt = undefined
+        cache.byMeeting?.clear()
+      }
+      void load(true, false)
+    })
     return () => { generation.current++; unsub() }
-  }, [load, services])
+  }, [cache, load, services])
 
   useEffect(() => {
     if (!positionKey) {
@@ -455,7 +519,7 @@ export function SourcesScreen({
         )}
 
         {meetings && meetings.length > 0 && (
-          <ul className="rs-meeting-grid">
+          <ul className="rs-meeting-grid" data-animate={!hadInitialMeetings ? '' : undefined}>
             {meetings.map((meeting) => (
               <SourcesMeetingCard key={meeting.id} className="rs-card rs-meeting-card">
                 <div className="rs-meeting-top">
@@ -535,7 +599,7 @@ export function SourcesScreen({
             <SourcesSkeletonBar className="rs-skeleton rs-skel-line" />
             <SourcesSkeletonBar className="rs-skeleton rs-skel-line rs-skel-short" />
           </div>
-          <p className="rs-muted rs-loading-label">Загружаем реплики встречи…</p>
+          <span className="rs-sr-only">Загружаем реплики встречи…</span>
         </div>
       )}
 
