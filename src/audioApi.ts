@@ -2,10 +2,22 @@ import { clearSession, ensureSession, readSessionToken } from './apiClient'
 import { getEffectiveApiBaseUrl } from './releaseRuntime'
 
 export type Segment = { id: string; text: string; startMs: number; endMs: number }
-export type Job = { jobId: string; progress: number } & (
+export type Job = { jobId: string; progress: number; fileName?: string | null } & (
   | { status: 'queued' | 'processing' | 'failed' }
   | { status: 'done'; result: { segments: Segment[] } }
 )
+export type JobSummary = {
+  jobId: string
+  status: 'queued' | 'processing' | 'done' | 'failed'
+  progress: number
+  stage?: string
+  fileName?: string | null
+  durationMs?: number | null
+  createdAt?: string
+  updatedAt?: string
+  segmentCount?: number
+  error?: string
+}
 export type MeetingFields = { title: string; meetingDate: string; timeZone: string; participants: string[] }
 type ImportCommand = MeetingFields & { speakerMap: Record<string, string>; textMap: Record<string, string> }
 
@@ -78,6 +90,18 @@ export async function upload(file: File, signal: AbortSignal, progress: (percent
   const data = new FormData()
   data.append('file', file)
   return readJob(await request('POST', '', signal, data, progress))
+}
+
+export async function list(signal: AbortSignal): Promise<JobSummary[]> {
+  const data = await request('GET', '/jobs', signal)
+  if (!data || typeof data !== 'object' || !Array.isArray((data as { jobs?: unknown }).jobs)) return []
+  return ((data as { jobs: unknown[] }).jobs).filter(
+    (item): item is JobSummary =>
+      Boolean(item) &&
+      typeof item === 'object' &&
+      typeof (item as JobSummary).jobId === 'string' &&
+      ['queued', 'processing', 'done', 'failed'].includes((item as JobSummary).status),
+  )
 }
 
 export async function status(id: string, signal: AbortSignal) {

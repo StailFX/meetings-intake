@@ -1,6 +1,17 @@
 import { apiFetch, apiJson } from './apiClient'
 import * as local from './meetingStorage'
-import type { MeetingInput, SavedMeeting } from './meetingStorage'
+import type { LatestRunInfo, MeetingInput, SavedMeeting } from './meetingStorage'
+
+export type { LatestRunInfo }
+
+export type MeetingMetadataPatch = {
+  title?: string
+  meetingDate?: string
+  timeZone?: string
+  participants?: string[]
+  agendaId?: string | null
+  archived?: boolean
+}
 
 export type RunProgressEvent =
   | { stage: 'plan'; chunks: number }
@@ -10,11 +21,13 @@ export type RunProgressEvent =
   | { stage: 'finalize'; chunks: number }
   | { stage: 'manual' }
 
-export type MeetingSummary = Pick<SavedMeeting, 'id' | 'title' | 'meetingDate' | 'updatedAt' | 'sourceRevisionId'> & { segmentCount: number }
+export type MeetingSummary = Pick<SavedMeeting, 'id' | 'title' | 'meetingDate' | 'updatedAt' | 'sourceRevisionId' | 'archived' | 'agendaId' | 'latestRun'> & { segmentCount: number }
 export interface MeetingAccess {
   list(): Promise<MeetingSummary[]>
   get(id: string, revision?: string): Promise<SavedMeeting | undefined>
   save(input: MeetingInput, requestId: string, id?: string, expectedRevision?: number): Promise<SavedMeeting>
+  patchMetadata?(id: string, patch: MeetingMetadataPatch): Promise<SavedMeeting>
+  remove?(id: string): Promise<void>
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -57,6 +70,15 @@ export function createSharedMeetings(apiBaseUrl?: string): MeetingAccess {
     },
     async save(input, requestId, meetingId, expectedRevision) {
       return checkedMeeting(await apiJson('/meetings', { ...input, requestId, meetingId, expectedRevision }, options), meetingId)
+    },
+    async patchMetadata(id, patch) {
+      return checkedMeeting(
+        await apiJson('/meetings/' + encodeURIComponent(id), patch, { ...options, method: 'PATCH' }),
+        id,
+      )
+    },
+    async remove(id) {
+      await apiJson('/meetings/' + encodeURIComponent(id), undefined, { ...options, method: 'DELETE' })
     },
   }
 }

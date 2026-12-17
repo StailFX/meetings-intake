@@ -1,7 +1,9 @@
 /// <reference types="vite/client" />
 
-import { ActionPill, Button, Combobox, DatePicker, FileDropzone, ProgressBar, Select, Tabs, TextArea, TextField, formatUtcOffset, getTimeZoneOptions, timeZoneOffsetMinutes, type ComboboxOption } from '@replica/ui'
+import { ActionPill, Button, ButtonBase, Combobox, ConfirmDialog, DatePicker, FileDropzone, ProgressBar, SearchField, Select, Tabs, TextArea, TextField, formatUtcOffset, getTimeZoneOptions, timeZoneOffsetMinutes, type ComboboxOption } from '@replica/ui'
 import { AudioImport, timecode } from './AudioImport'
+import * as audioApi from './audioApi'
+import { apiJson } from './apiClient'
 import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
@@ -37,9 +39,29 @@ export function prewarmMeetings(draft: MeetingDraft, shared: boolean): Promise<M
   return promise
 }
 
-type ImportRoute = { draft?: MeetingDraft; aiParse?: boolean; initialSource?: 'audio'; meetingId?: string; segmentId?: string; shared?: boolean; embedded?: boolean; navigate?: (path: string) => void }
+export type MeetingPrefill = {
+  agendaId?: string
+  title?: string
+  meetingDate?: string
+  participants?: string
+}
+
+type ImportRoute = {
+  draft?: MeetingDraft
+  aiParse?: boolean
+  initialSource?: 'audio'
+  meetingId?: string
+  segmentId?: string
+  shared?: boolean
+  embedded?: boolean
+  teamMode?: boolean
+  canInvite?: boolean
+  prefill?: MeetingPrefill
+  navigate?: (path: string) => void
+}
 type Field = 'title' | 'meetingDate' | 'timeZone' | 'transcript'
 type Errors = Partial<Record<Field, string>>
+type MeetingStatusFilter = 'all' | 'ready' | 'draft' | 'published' | 'archived'
 
 const importGlobalStyles = css`
   .replica-import {
@@ -552,7 +574,7 @@ const importGlobalStyles = css`
     text-decoration: none;
   }
 
-  .replica-import .ri-list a::after {
+  .replica-import .ri-list a:not(.ri-proto-quick)::after {
     content: '';
     position: absolute;
     inset: 0;
@@ -757,6 +779,139 @@ export const ImportSurface = styled.section`
       animation: ${viewEnterKeyframes} 360ms cubic-bezier(0.22, 0.61, 0.26, 1);
     }
   }
+
+  .ri-filter-bar {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .ri-filter-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .ri-filter-pill {
+    min-height: 30px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--ri-border);
+    background: transparent;
+    color: var(--ri-muted);
+    font-size: 12.5px;
+    font-weight: 560;
+    cursor: pointer;
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+  }
+  .ri-filter-pill:hover {
+    background: #eef4ec;
+    color: var(--ri-ink);
+  }
+  .ri-filter-pill[aria-pressed='true'] {
+    background: var(--ri-pine);
+    border-color: var(--ri-pine);
+    color: #fff;
+  }
+  .ri-status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .ri-status-badge[data-status='transcribing'] { background: #e6f2fc; color: #16548a; }
+  .ri-status-badge[data-status='ready'] { background: #eef4ec; color: #1d5746; }
+  .ri-status-badge[data-status='draft'] { background: #fef3e1; color: #8c5310; }
+  .ri-status-badge[data-status='published'] { background: #e6f4ea; color: #196444; }
+  .ri-status-badge[data-status='archived'] { background: #edf1ef; color: #546962; }
+  .ri-status-badge[data-status='failed'] { background: #fceae8; color: #9c2f27; }
+  .ri-audio-drafts {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--ri-border);
+  }
+  .ri-audio-draft-row {
+    display: grid;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--ri-border);
+    background: #f8fbf7;
+  }
+  .ri-audio-draft-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13.5px;
+  }
+  .ri-member-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .ri-member-chips-label {
+    font-size: 12px;
+    color: var(--ri-muted);
+    margin-right: 2px;
+  }
+  .ri-member-chip {
+    min-height: 28px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--ri-border);
+    background: #fafcf9;
+    color: var(--ri-ink);
+    font-size: 12.5px;
+    font-weight: 520;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  }
+  .ri-member-chip:hover {
+    background: #eef4ec;
+    border-color: #b7cfc3;
+  }
+  .ri-member-chip[aria-pressed='true'] {
+    background: #e3f0e5;
+    border-color: var(--ri-pine);
+    color: var(--ri-pine);
+    font-weight: 600;
+  }
+  .ri-head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .ri-inline-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .ri-empty-box {
+    display: grid;
+    gap: 10px;
+    padding: 4px 0;
+  }
+  .ri-empty-box strong {
+    font-size: 15px;
+    color: var(--ri-ink);
+  }
+  .ri-proto-quick {
+    position: relative;
+    z-index: 2;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ri-pine);
+    text-decoration: none;
+  }
+  .ri-proto-quick:hover { text-decoration: underline; }
 `
 
 export const ImportMainSurface = styled.main`
@@ -877,11 +1032,94 @@ export function participantNames(input: string) {
   return names
 }
 
-function today() {
-  const parts = new Intl.DateTimeFormat('en', { timeZone: 'Europe/Moscow',
-    year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
-  const part = (type: 'year' | 'month' | 'day') => parts.find((value) => value.type === type)?.value
-  return `${part('year')}-${part('month')}-${part('day')}`
+function todayInZone(timeZone = 'Europe/Moscow') {
+  try {
+    const parts = new Intl.DateTimeFormat('en', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date())
+    const part = (type: 'year' | 'month' | 'day') => parts.find((value) => value.type === type)?.value
+    return `${part('year')}-${part('month')}-${part('day')}`
+  } catch {
+    const now = new Date()
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+  }
+}
+
+function toggleParticipantInList(current: string, name: string): string {
+  const existing = participantNames(current)
+  const key = name.trim().toLocaleLowerCase('ru')
+  const has = existing.some(item => item.toLocaleLowerCase('ru') === key)
+  const next = has
+    ? existing.filter(item => item.toLocaleLowerCase('ru') !== key)
+    : [...existing, name.trim()]
+  return next.join(', ')
+}
+
+function useTeamMemberNames(enabled: boolean): string[] {
+  const [names, setNames] = useState<string[]>([])
+  useEffect(() => {
+    if (!enabled || typeof apiJson !== 'function') return
+    let active = true
+    void apiJson<{ members?: { name?: string }[] }>('/team/members')
+      .then(data => {
+        if (!active || !Array.isArray(data?.members)) return
+        const next = data.members
+          .map(m => (typeof m?.name === 'string' ? m.name.trim() : ''))
+          .filter(Boolean)
+        setNames(next)
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [enabled])
+  return names
+}
+
+function TeamParticipantChips({
+  teamMembers,
+  value,
+  disabled,
+  onChange,
+}: {
+  teamMembers: readonly string[]
+  value: string
+  disabled?: boolean
+  onChange: (next: string) => void
+}) {
+  if (!teamMembers.length) return null
+  const selected = new Set(participantNames(value).map(n => n.toLocaleLowerCase('ru')))
+  return (
+    <div className="ri-member-chips" role="group" aria-label="Участники команды">
+      <span className="ri-member-chips-label">Команда:</span>
+      {teamMembers.map(name => {
+        const active = selected.has(name.toLocaleLowerCase('ru'))
+        return (
+          <ButtonBase
+            key={name}
+            type="button"
+            className="ri-member-chip"
+            aria-pressed={active}
+            disabled={disabled}
+            onClick={() => onChange(toggleParticipantInList(value, name))}
+          >
+            {active ? `✓ ${name}` : `+ ${name}`}
+          </ButtonBase>
+        )
+      })}
+    </div>
+  )
+}
+
+function meetingStatusBadge(meeting: MeetingSummary): { kind: 'ready' | 'draft' | 'published' | 'archived'; label: string } {
+  if (meeting.archived) return { kind: 'archived', label: 'В архиве' }
+  const run = meeting.latestRun
+  if (!run) return { kind: 'ready', label: 'Готова к разбору' }
+  if (run.actionCount > 0 && run.publishedCount >= run.actionCount) {
+    return { kind: 'published', label: `Опубликовано (${run.publishedCount})` }
+  }
+  return { kind: 'draft', label: `Черновик протокола (${run.publishedCount}/${run.actionCount})` }
 }
 
 function spaClick(path: string, navigate?: (path: string) => void) {
@@ -893,7 +1131,25 @@ function spaClick(path: string, navigate?: (path: string) => void) {
   }
 }
 
-function MeetingList({ meetings, navigate }: { meetings: MeetingSummary[] | null; navigate?: (path: string) => void }) {
+function MeetingList({
+  meetings,
+  audioJobs,
+  filter,
+  query,
+  canInvite,
+  navigate,
+  onOpenAudioJob,
+  onCancelAudioJob,
+}: {
+  meetings: MeetingSummary[] | null
+  audioJobs: audioApi.JobSummary[]
+  filter: MeetingStatusFilter
+  query: string
+  canInvite?: boolean
+  navigate?: (path: string) => void
+  onOpenAudioJob?: (jobId: string) => void
+  onCancelAudioJob?: (jobId: string) => void
+}) {
   if (!meetings) {
     return (
       <div role="status" className="ri-skeleton-list" aria-busy="true">
@@ -904,25 +1160,121 @@ function MeetingList({ meetings, navigate }: { meetings: MeetingSummary[] | null
       </div>
     )
   }
-  if (!meetings.length) return <div>
-    <p>Пока нет сохранённых встреч.</p>
-    <p className="ri-muted">Добавьте расшифровку и название. После сохранения встреча появится здесь.</p>
-  </div>
-  return <ul className="ri-list">{meetings.map((meeting) => {
-    const path = `/meetings/${encodeURIComponent(meeting.id)}`
+  const normalizedQuery = query.trim().toLocaleLowerCase('ru')
+  const visible = meetings.filter(meeting => {
+    const status = meetingStatusBadge(meeting).kind
+    if (filter === 'archived') {
+      if (!meeting.archived) return false
+    } else {
+      if (meeting.archived) return false
+      if (filter !== 'all' && status !== filter) return false
+    }
+    if (normalizedQuery && !meeting.title.toLocaleLowerCase('ru').includes(normalizedQuery)) {
+      return false
+    }
+    return true
+  })
+
+  const showAudioDrafts = filter !== 'archived' && audioJobs.length > 0
+
+  if (!meetings.length && !audioJobs.length) {
     return (
-      <li key={meeting.id}>
-        <div className="ri-list-body">
-          <a href={meetingHref(meeting.id)} onClick={spaClick(path, navigate)}>{meeting.title}</a>
-          <div className="ri-list-meta">
-            <span className="ri-date-pill">{formatMeetingDate(meeting.meetingDate)}</span>
-            <span className="ri-seg-pill">{pluralizeRu(meeting.segmentCount, 'реплика', 'реплики', 'реплик')}</span>
+      <div className="ri-empty-box">
+        <strong>Пока нет сохранённых встреч.</strong>
+        <p className="ri-muted">
+          Добавьте первую встречу: вставьте расшифровку, загрузите TXT/JSON или запишите аудио слева. После сохранения встреча появится здесь.
+        </p>
+        {canInvite && navigate && (
+          <div>
+            <Button type="button" variant="secondary" size="sm" onClick={() => navigate('/team')}>
+              Пригласить коллег
+            </Button>
           </div>
-        </div>
-        <span className="ri-list-arrow" aria-hidden="true">→</span>
-      </li>
+        )}
+      </div>
     )
-  })}</ul>
+  }
+
+  return (
+    <>
+      {showAudioDrafts && (
+        <div className="ri-audio-drafts" aria-label="Фоновое распознавание аудио">
+          {audioJobs.map(job => {
+            const label = job.fileName || 'Аудиозапись'
+            const statusKind = job.status === 'failed' ? 'failed' : job.status === 'done' ? 'ready' : 'transcribing'
+            const statusText = job.status === 'done'
+              ? `Готова к проверке${job.segmentCount ? ` · ${pluralizeRu(job.segmentCount, 'реплика', 'реплики', 'реплик')}` : ''}`
+              : job.status === 'failed'
+                ? 'Ошибка распознавания'
+                : job.status === 'processing'
+                  ? `Распознаётся… ${job.progress}%`
+                  : 'В очереди на распознавание…'
+            return (
+              <div key={job.jobId} className="ri-audio-draft-row">
+                <div className="ri-audio-draft-head">
+                  <strong>{label}</strong>
+                  <span className="ri-status-badge" data-status={statusKind}>{statusText}</span>
+                </div>
+                {(job.status === 'queued' || job.status === 'processing') && (
+                  <ProgressBar
+                    height={8}
+                    tone="pine"
+                    label={statusText}
+                    value={job.status === 'processing' ? job.progress : undefined}
+                  />
+                )}
+                <div className="ri-inline-actions">
+                  {job.status !== 'failed' && onOpenAudioJob && (
+                    <Button type="button" variant="secondary" size="sm" onClick={() => onOpenAudioJob(job.jobId)}>
+                      {job.status === 'done' ? 'Проверить спикеров' : 'Открыть черновик'}
+                    </Button>
+                  )}
+                  {onCancelAudioJob && (
+                    <Button type="button" variant="ghost" size="sm" onClick={() => onCancelAudioJob(job.jobId)}>
+                      {job.status === 'failed' ? 'Убрать' : 'Отменить'}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {!visible.length ? (
+        <p className="ri-muted">
+          {filter === 'archived'
+            ? 'В архиве пока нет встреч.'
+            : normalizedQuery
+              ? 'По вашему запросу встреч не найдено.'
+              : 'Нет встреч с выбранным статусом.'}
+        </p>
+      ) : (
+        <ul className="ri-list">{visible.map((meeting) => {
+          const path = `/meetings/${encodeURIComponent(meeting.id)}`
+          const badge = meetingStatusBadge(meeting)
+          const runPath = meeting.latestRun ? `/protocols/${encodeURIComponent(meeting.latestRun.runId)}` : null
+          return (
+            <li key={meeting.id}>
+              <div className="ri-list-body">
+                <a href={meetingHref(meeting.id)} onClick={spaClick(path, navigate)}>{meeting.title}</a>
+                <div className="ri-list-meta">
+                  <span className="ri-date-pill">{formatMeetingDate(meeting.meetingDate)}</span>
+                  <span className="ri-seg-pill">{pluralizeRu(meeting.segmentCount, 'реплика', 'реплики', 'реплик')}</span>
+                  <span className="ri-status-badge" data-status={badge.kind}>{badge.label}</span>
+                  {runPath && !meeting.archived && (
+                    <a className="ri-proto-quick" href={routeHref(runPath)} onClick={spaClick(runPath, navigate)}>
+                      К протоколу →
+                    </a>
+                  )}
+                </div>
+              </div>
+              <span className="ri-list-arrow" aria-hidden="true">→</span>
+            </li>
+          )
+        })}</ul>
+      )}
+    </>
+  )
 }
 
 function segmentTime(transcript: ParsedTranscript, segment: ParsedTranscript['segments'][number]) {
@@ -1014,17 +1366,116 @@ function runProgressPercent(progress: RunProgressState | null): number | undefin
   }
 }
 
-function SavedMeetingView({ meeting: initial, access, navigate, aiParse, onUpdated }: { aiParse: boolean; meeting: SavedMeeting; access: MeetingAccess; navigate?: (path: string) => void; onUpdated?: (meeting: SavedMeeting) => void }) {
+function SavedMeetingView({
+  meeting: initial,
+  access,
+  navigate,
+  aiParse,
+  teamMembers,
+  onUpdated,
+  onDeleted,
+  onRunCreated,
+}: {
+  aiParse: boolean
+  meeting: SavedMeeting
+  access: MeetingAccess
+  navigate?: (path: string) => void
+  teamMembers: readonly string[]
+  onUpdated?: (meeting: SavedMeeting) => void
+  onDeleted?: (meetingId: string) => void
+  onRunCreated?: () => void
+}) {
   const [editing, setEditing] = useState(false)
+  const [editingMeta, setEditingMeta] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const rosterRequest = useRef<{ input: string; id: string }>()
   const [meeting, setMeeting] = useState(initial)
+  const [metaTitle, setMetaTitle] = useState(initial.title)
+  const [metaDate, setMetaDate] = useState(initial.meetingDate)
+  const [metaZone, setMetaZone] = useState(initial.timeZone)
   const [participantInput, setParticipantInput] = useState(initial.participants.join(', '))
   const [mode, setMode] = useState<'manual' | 'live'>(aiParse ? 'live' : 'manual')
   const limit = useMemo(() => protocolLimit(meeting.transcript.segments), [meeting.transcript])
-  const [protocol, setProtocol] = useState<string>()
+  const [protocol, setProtocol] = useState<string | undefined>(() =>
+    initial.latestRun && access === sharedMeetings
+      ? '/protocols/' + encodeURIComponent(initial.latestRun.runId)
+      : undefined,
+  )
+  useEffect(() => {
+    setMeeting(initial)
+    if (initial.latestRun && access === sharedMeetings) {
+      setProtocol('/protocols/' + encodeURIComponent(initial.latestRun.runId))
+    }
+  }, [initial, access])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<RunProgressState | null>(null)
+  const metaZones = useMemo(() => {
+    const opts = meetingZoneCache.get(metaDate) ?? loadMeetingZoneOptions(metaDate)
+    return opts.some(option => option.value === metaZone)
+      ? opts
+      : [quickMeetingZoneOption(metaZone, metaDate), ...opts]
+  }, [metaDate, metaZone])
+
+  async function saveMetadata(event: FormEvent) {
+    event.preventDefault()
+    if (busy || !access.patchMetadata) return
+    const nextTitle = metaTitle.trim()
+    if (!nextTitle) { setError('Укажите название встречи.'); return }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(metaDate)) { setError('Укажите дату встречи.'); return }
+    setBusy(true)
+    setError('')
+    try {
+      const updated = await access.patchMetadata(meeting.id, {
+        title: nextTitle,
+        meetingDate: metaDate,
+        timeZone: metaZone,
+        participants: participantNames(participantInput),
+      })
+      setMeeting(updated)
+      setParticipantInput(updated.participants.join(', '))
+      setEditingMeta(false)
+      onUpdated?.(updated)
+    } catch (issue) {
+      setError(message(issue))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function toggleArchive() {
+    if (busy || !access.patchMetadata) return
+    setBusy(true)
+    setError('')
+    try {
+      const updated = await access.patchMetadata(meeting.id, { archived: !meeting.archived })
+      setMeeting(updated)
+      onUpdated?.(updated)
+    } catch (issue) {
+      setError(message(issue))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function removeMeeting() {
+    if (busy || !access.remove) return
+    setBusy(true)
+    setError('')
+    try {
+      await access.remove(meeting.id)
+      setConfirmDelete(false)
+      onDeleted?.(meeting.id)
+      if (navigate) navigate('/meetings')
+      else location.assign(routeHref('/meetings'))
+    } catch (issue) {
+      setConfirmDelete(false)
+      setError(message(issue))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function send() {
     if (limit) return
     if (sandbox) { setError('Автоматический разбор доступен в общем пространстве команды.'); return }
@@ -1044,16 +1495,16 @@ function SavedMeetingView({ meeting: initial, access, navigate, aiParse, onUpdat
         }
       : undefined
     try {
-      setProtocol(
-        await protocolHref(
-          meeting,
-          mode,
-          access === sharedMeetings,
-          import.meta.env.VITE_PROTOCOL_URL,
-          undefined,
-          onProgress,
-        ),
+      const href = await protocolHref(
+        meeting,
+        mode,
+        access === sharedMeetings,
+        import.meta.env.VITE_PROTOCOL_URL,
+        undefined,
+        onProgress,
       )
+      setProtocol(href)
+      onRunCreated?.()
     } catch (error) {
       setError(message(error))
     } finally {
@@ -1071,6 +1522,12 @@ function SavedMeetingView({ meeting: initial, access, navigate, aiParse, onUpdat
     setProtocol(undefined)
     setProgress(null)
     try {
+      if (access.patchMetadata) {
+        const updated = await access.patchMetadata(meeting.id, { participants })
+        setMeeting(updated)
+        onUpdated?.(updated)
+        return
+      }
       const { title, meetingDate, timeZone, transcript: previous, id } = meeting
       const transcript = previous.sourceKind === 'glossa-json' || previous.sourceKind === 'asr-json' ? previous : {
         ...parseText(previous.original, { participants }), sourceKind: previous.sourceKind,
@@ -1090,26 +1547,139 @@ function SavedMeetingView({ meeting: initial, access, navigate, aiParse, onUpdat
       <h1>Новая редакция расшифровки</h1>
       <p className="ri-muted">Прежние ссылки на реплики сохранятся.</p>
     </header>
-    <MeetingForm access={access} previous={meeting} onCancel={() => setEditing(false)} onSaved={(saved) => {
-      setMeeting(saved); onUpdated?.(saved); setParticipantInput(saved.participants.join(', ')); setProtocol(undefined); setError(''); setEditing(false)
-    }} />
+    <MeetingForm
+      access={access}
+      aiParse={aiParse}
+      teamMembers={teamMembers}
+      previous={meeting}
+      onCancel={() => setEditing(false)}
+      onSaved={(saved) => {
+        setMeeting(saved)
+        setMetaTitle(saved.title)
+        setMetaDate(saved.meetingDate)
+        setMetaZone(saved.timeZone)
+        onUpdated?.(saved)
+        setParticipantInput(saved.participants.join(', '))
+        setProtocol(saved.latestRun && access === sharedMeetings ? '/protocols/' + encodeURIComponent(saved.latestRun.runId) : undefined)
+        setError('')
+        setEditing(false)
+      }}
+    />
   </>
+
+  const canDeleteDraft = Boolean(access.remove && (!meeting.latestRun || meeting.latestRun.publishedCount === 0))
+
   return <>
     <p className="ri-back"><a href={routeHref('/meetings')} onClick={spaClick('/meetings', navigate)}>← Все встречи</a></p>
     <header className="ri-pagehead">
-      <h1>{meeting.title}</h1>
-      <p className="ri-muted">
-        {formatMeetingDate(meeting.meetingDate)} · {formatTimeZone(meeting.timeZone)}
-      </p>
+      <div className="ri-head-actions">
+        <div>
+          <h1>{meeting.title}</h1>
+          <p className="ri-muted">
+            {formatMeetingDate(meeting.meetingDate)} · {formatTimeZone(meeting.timeZone)}
+            {meeting.participants.length > 0 && ` · ${meeting.participants.join(', ')}`}
+            {meeting.archived && ' · В архиве'}
+          </p>
+        </div>
+        {!sandbox && access.patchMetadata && (
+          <div className="ri-inline-actions">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                setMetaTitle(meeting.title)
+                setMetaDate(meeting.meetingDate)
+                setMetaZone(meeting.timeZone)
+                setParticipantInput(meeting.participants.join(', '))
+                setError('')
+                setEditingMeta(v => !v)
+              }}
+            >
+              {editingMeta ? 'Скрыть метаданные' : 'Редактировать метаданные'}
+            </Button>
+            <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void toggleArchive()}>
+              {meeting.archived ? 'Восстановить из архива' : 'В архив'}
+            </Button>
+            {canDeleteDraft && (
+              <Button type="button" variant="danger" size="sm" disabled={busy} onClick={() => setConfirmDelete(true)}>
+                Удалить черновик
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
     </header>
+    {editingMeta && access.patchMetadata && (
+      <ImportCard className="ri-card" aria-label="Метаданные встречи">
+        <h2>Метаданные встречи</h2>
+        <p className="ri-muted">Название, дата и участники обновляются без пересоздания ревизии расшифровки — ссылки на цитаты сохраняются.</p>
+        <form noValidate className="ri-stack" onSubmit={saveMetadata}>
+          <TextField
+            label="Название"
+            required
+            maxLength={200}
+            disabled={busy}
+            value={metaTitle}
+            onValueChange={setMetaTitle}
+          />
+          <div className="ri-grid-2">
+            <DatePicker
+              label="Дата встречи"
+              required
+              clearable={false}
+              disabled={busy}
+              today={todayInZone(metaZone)}
+              value={metaDate}
+              onChange={(value) => { if (value) setMetaDate(value) }}
+            />
+            <Combobox
+              label="Часовой пояс"
+              required
+              disabled={busy}
+              options={metaZones}
+              maxResults={metaZones.length}
+              value={metaZone}
+              onChange={setMetaZone}
+            />
+          </div>
+          <div>
+            <TextField
+              label="Участники для протокола"
+              disabled={busy}
+              value={participantInput}
+              onValueChange={setParticipantInput}
+            />
+            <TeamParticipantChips
+              teamMembers={teamMembers}
+              value={participantInput}
+              disabled={busy}
+              onChange={setParticipantInput}
+            />
+          </div>
+          <div className="ri-actions">
+            <Button type="submit" loading={busy}>Сохранить метаданные</Button>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => setEditingMeta(false)}>Отмена</Button>
+          </div>
+        </form>
+      </ImportCard>
+    )}
     <ImportCard className="ri-card" aria-label="Протокол">
       <h2>Протокол встречи</h2>
+      {meeting.latestRun && protocol && (
+        <p className="ri-muted">
+          {meeting.latestRun.actionCount > 0 && meeting.latestRun.publishedCount >= meeting.latestRun.actionCount
+            ? `Протокол опубликован: ${meeting.latestRun.publishedCount} из ${meeting.latestRun.actionCount} поручений на доске.`
+            : `Сохранённый черновик протокола: опубликовано ${meeting.latestRun.publishedCount} из ${meeting.latestRun.actionCount}.`}
+        </p>
+      )}
       {!sandbox && limit && <p role="alert">{limit} Создайте новую редакцию с частью текста. Оригинал сохранится.</p>}
       {sandbox ? <p><a href={SERVER_WORKSPACE + '/meetings'} target="_blank" rel="noreferrer">Перейти в общее пространство</a></p> : meeting.participants.length > 0 ? <div className="ri-protocol-controls">
         <Select<'live' | 'manual'>
           label="Способ разбора" disabled={busy} value={mode}
           options={[...(aiParse ? [{ value: 'live' as const, label: 'Авторазбор' }] : []), { value: 'manual', label: 'По репликам' }]}
-          onChange={(value) => { setMode(value); setProtocol(undefined); setError(''); setProgress(null) }}
+          onChange={(value) => { setMode(value); setError(''); setProgress(null) }}
         />
         <Button type="button" className="ri-primary" disabled={busy || Boolean(limit)} onClick={send}>Подготовить черновик протокола</Button>
         <p className="ri-muted ri-mode-note">{mode === 'live'
@@ -1117,7 +1687,15 @@ function SavedMeetingView({ meeting: initial, access, navigate, aiParse, onUpdat
           : 'По одной карточке на реплику. Исполнителей и сроки вы укажете сами.'}</p>
       </div> : <form noValidate className="ri-stack" onSubmit={saveParticipants}>
         <p className="ri-muted">Добавьте участников, чтобы подготовить протокол.</p>
-        <TextField label="Участники для протокола" required disabled={busy} value={participantInput} onChange={(event) => setParticipantInput(event.currentTarget.value)} />
+        <div>
+          <TextField label="Участники для протокола" required disabled={busy} value={participantInput} onChange={(event) => setParticipantInput(event.currentTarget.value)} />
+          <TeamParticipantChips
+            teamMembers={teamMembers}
+            value={participantInput}
+            disabled={busy}
+            onChange={setParticipantInput}
+          />
+        </div>
         <div className="ri-actions"><Button type="submit" disabled={busy}>Сохранить участников</Button></div>
       </form>}
       {busy && mode === 'live' && (
@@ -1154,6 +1732,17 @@ function SavedMeetingView({ meeting: initial, access, navigate, aiParse, onUpdat
       </div>
       <SegmentPreview key={meeting.sourceRevisionId} transcript={meeting.transcript} meetingId={meeting.id} navigate={navigate} />
     </ImportCard>
+    {confirmDelete && (
+      <ConfirmDialog
+        open
+        onClose={() => setConfirmDelete(false)}
+        title={`Удалить черновик «${meeting.title}»?`}
+        description="Расшифровка и неопубликованные черновики протокола будут удалены без возможности восстановления."
+        confirmLabel="Удалить"
+        disabled={busy}
+        onConfirm={() => void removeMeeting()}
+      />
+    )}
   </>
 }
 
@@ -1180,15 +1769,41 @@ function loadMeetingZoneOptions(meetingDate: string): ComboboxOption[] {
   return options
 }
 
-function MeetingForm({ initialSource, draft, onImported, onSaved, access, previous, onCancel }: {
+function MeetingForm({
+  initialSource,
+  draft,
+  aiParse = true,
+  teamMembers,
+  prefill,
+  resumeJobId,
+  onResumeCleared,
+  onAudioJobChange,
+  onImported,
+  onSaved,
+  onAnalyzed,
+  access,
+  previous,
+  onCancel,
+}: {
   draft?: MeetingDraft
+  aiParse?: boolean
+  teamMembers: readonly string[]
+  prefill?: MeetingPrefill
+  resumeJobId?: string
+  onResumeCleared?: () => void
+  onAudioJobChange?: () => void
   initialSource?: ImportRoute['initialSource']
   onImported?: (id: string) => void
-  onSaved: (meeting: SavedMeeting) => void; access: MeetingAccess; previous?: SavedMeeting; onCancel?: () => void
+  onSaved: (meeting: SavedMeeting) => void
+  onAnalyzed?: (meeting: SavedMeeting, protocolPath: string) => void
+  access: MeetingAccess
+  previous?: SavedMeeting
+  onCancel?: () => void
 }) {
-  const [title, setTitle] = useState(previous?.title ?? draft?.current?.title ?? '')
-  const [meetingDate, setMeetingDate] = useState(() => previous?.meetingDate ?? draft?.current?.meetingDate ?? today())
   const [timeZone, setTimeZone] = useState(previous?.timeZone ?? draft?.current?.timeZone ?? 'Europe/Moscow')
+  const [dateTouched, setDateTouched] = useState(Boolean(previous?.meetingDate || prefill?.meetingDate || draft?.current?.meetingDate))
+  const [title, setTitle] = useState(previous?.title ?? prefill?.title ?? draft?.current?.title ?? '')
+  const [meetingDate, setMeetingDate] = useState(() => previous?.meetingDate ?? prefill?.meetingDate ?? draft?.current?.meetingDate ?? todayInZone(timeZone))
   const [zonesReadyDate, setZonesReadyDate] = useState<string | null>(() =>
     meetingZoneCache.has(meetingDate) ? meetingDate : null,
   )
@@ -1234,7 +1849,7 @@ function MeetingForm({ initialSource, draft, onImported, onSaved, access, previo
       ? options
       : [quickMeetingZoneOption(timeZone, meetingDate), ...options]
   }, [meetingDate, timeZone, zonesReadyDate])
-  const [participants, setParticipants] = useState(previous?.participants.join(', ') ?? draft?.current?.participants ?? '')
+  const [participants, setParticipants] = useState(previous?.participants.join(', ') ?? prefill?.participants ?? draft?.current?.participants ?? '')
   const [text, setText] = useState(() => {
     const transcript = previous?.transcript
     if (transcript && (transcript.sourceKind === 'text' || transcript.sourceKind === 'txt')) return transcript.original
@@ -1246,14 +1861,15 @@ function MeetingForm({ initialSource, draft, onImported, onSaved, access, previo
   const [file, setFile] = useState<File>()
   const [audioActive, setAudioActive] = useState(false)
   const hasAudioImport = Boolean(onImported)
-  const [source, setSource] = useState<'text' | 'file' | 'audio'>(hasAudioImport && initialSource ? initialSource : 'text')
+  const [source, setSource] = useState<'text' | 'file' | 'audio'>(hasAudioImport && (initialSource || resumeJobId) ? 'audio' : 'text')
   useEffect(() => {
-    if (hasAudioImport && initialSource) setSource(initialSource)
-  }, [hasAudioImport, initialSource])
+    if (hasAudioImport && (initialSource || resumeJobId)) setSource('audio')
+  }, [hasAudioImport, initialSource, resumeJobId])
   const [preview, setPreview] = useState<ParsedTranscript>()
   const [errors, setErrors] = useState<Errors>({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [analyzingProgress, setAnalyzingProgress] = useState<RunProgressState | null>(null)
   const mounted = useRef(false)
   useLayoutEffect(() => {
     mounted.current = true
@@ -1268,12 +1884,13 @@ function MeetingForm({ initialSource, draft, onImported, onSaved, access, previo
     setPreview(undefined)
   }
 
-  async function prepare(save: boolean) {
+  async function prepare(save: boolean, analyzeAfter = false) {
     if (lock.current) return
     const submittedDraft = draft?.current
     lock.current = true
     setBusy(true)
     setError('')
+    setAnalyzingProgress(null)
     try {
       const problems: Errors = {}
       if (save && !title.trim()) problems.title = 'Укажите название встречи.'
@@ -1281,6 +1898,10 @@ function MeetingForm({ initialSource, draft, onImported, onSaved, access, previo
       try { new Intl.DateTimeFormat('ru', { timeZone: timeZone.trim() }).format() }
       catch { problems.timeZone = 'Укажите часовой пояс, например Europe/Moscow.' }
       const people = participantNames(participants)
+      if (analyzeAfter && !people.length) {
+        setError('Укажите хотя бы одного участника для разбора протокола или нажмите «Сохранить встречу».')
+        return
+      }
       let transcript: ParsedTranscript | undefined
       try {
         if (source === 'file' && !file) throw new Error('Выберите файл расшифровки (TXT или JSON).')
@@ -1291,40 +1912,93 @@ function MeetingForm({ initialSource, draft, onImported, onSaved, access, previo
       setErrors(problems)
       setPreview(transcript)
       if (!save || !transcript || Object.keys(problems).length) return
-      const input = { title: title.trim(), meetingDate, timeZone: timeZone.trim(), participants: people, transcript }
+      const input = {
+        title: title.trim(),
+        meetingDate,
+        timeZone: timeZone.trim(),
+        participants: people,
+        ...(prefill?.agendaId ? { agendaId: prefill.agendaId } : {}),
+        transcript,
+      }
       const body = JSON.stringify([input.title, meetingDate, input.timeZone, people, transcript.sourceKind, transcript.original])
       if (request.current?.body !== body) request.current = { body, id: crypto.randomUUID() }
       const meeting = await access.save(input, request.current.id, previous?.id, previous?.revision)
       if (draft && draft.current === submittedDraft) draft.current = undefined
+      if (analyzeAfter && onAnalyzed && !sandbox) {
+        const mode: 'live' | 'manual' = aiParse ? 'live' : 'manual'
+        const onProgress = mode === 'live'
+          ? (event: RunProgressEvent) => {
+              setAnalyzingProgress((prev) => ({
+                event,
+                completed: event.stage === 'chunk_done'
+                  ? Math.max(prev?.completed ?? 0, event.completed)
+                  : (prev?.completed ?? 0),
+              }))
+            }
+          : undefined
+        try {
+          const href = await protocolHref(
+            meeting,
+            mode,
+            access === sharedMeetings,
+            import.meta.env.VITE_PROTOCOL_URL,
+            undefined,
+            onProgress,
+          )
+          if (mounted.current) onAnalyzed(meeting, href)
+          return
+        } catch (analyzeIssue) {
+          // Meeting is already saved; open it if auto-analysis failed so work is never lost.
+          if (mounted.current) {
+            setError(message(analyzeIssue))
+            onSaved(meeting)
+          }
+          return
+        }
+      }
       if (mounted.current) onSaved(meeting)
     } catch (issue) { setError(message(issue)) }
-    finally { lock.current = false; setBusy(false) }
+    finally { lock.current = false; setBusy(false); setAnalyzingProgress(null) }
   }
 
   const previewLimit = useMemo(() => preview && protocolLimit(preview.segments), [preview])
 
-  function submit(event: FormEvent) { event.preventDefault(); if (source !== 'audio') void prepare(true) }
+  function submit(event: FormEvent) { event.preventDefault(); if (source !== 'audio') void prepare(true, false) }
   const audioMode = source === 'audio'
+  const canSaveAndAnalyze = !previous && Boolean(onAnalyzed) && !sandbox && access === sharedMeetings
   const titleField = (
     <TextField label="Название" maxLength={200} required={audioMode} placeholder="Например, Еженедельная планёрка"
       hint={audioMode ? undefined : 'Обязательно для сохранения встречи.'}
       value={title} error={errors.title} onValueChange={value => { setTitle(value); update('title') }} />
   )
   const participantsField = (
-    <TextField label="Участники для протокола" value={participants} placeholder="Анна, Олег"
-      hint={audioMode ? 'Имена через запятую' : 'Введите имена через запятую. Участников можно добавить и после сохранения.'}
-      onValueChange={value => { setParticipants(value); update('transcript') }} />
+    <div>
+      <TextField label="Участники для протокола" value={participants} placeholder="Анна, Олег"
+        hint={audioMode ? 'Имена через запятую' : 'Введите имена через запятую или выберите коллег ниже.'}
+        onValueChange={value => { setParticipants(value); update('transcript') }} />
+      <TeamParticipantChips
+        teamMembers={teamMembers}
+        value={participants}
+        disabled={busy}
+        onChange={next => { setParticipants(next); update('transcript') }}
+      />
+    </div>
   )
   const details = (
     <div className="ri-stack ri-details">
       {audioMode ? <div className="ri-grid-2">{titleField}{participantsField}</div> : titleField}
       <div className="ri-grid-2" onFocusCapture={hydrateZones} onPointerDownCapture={hydrateZones}>
         <DatePicker label="Дата встречи" required clearable={false} disabled={busy}
+          today={todayInZone(timeZone)}
           value={meetingDate} error={errors.meetingDate}
-          onChange={(value) => { if (value) { setMeetingDate(value); update('meetingDate') } }} />
+          onChange={(value) => { if (value) { setDateTouched(true); setMeetingDate(value); update('meetingDate') } }} />
         <Combobox label="Часовой пояс" required disabled={busy} options={zones} maxResults={zones.length}
           value={timeZone} error={errors.timeZone}
-          onChange={(value) => { setTimeZone(value); update('timeZone') }} />
+          onChange={(value) => {
+            setTimeZone(value)
+            if (!dateTouched && !previous) setMeetingDate(todayInZone(value))
+            update('timeZone')
+          }} />
       </div>
       {!audioMode && participantsField}
     </div>
@@ -1359,20 +2033,45 @@ function MeetingForm({ initialSource, draft, onImported, onSaved, access, previo
                 <path d="M2 7v2M6 3v10M10 5v6M14 7v2" />
               </svg>Аудио</>
             ), disabled: busy, content: (
-              <AudioImport meeting={{ title: title.trim(), meetingDate, timeZone: timeZone.trim(), participants: participantNames(participants) }}
-                onSaved={onImported} onSaving={setBusy} onActive={setAudioActive}>{details}</AudioImport>
+              <AudioImport
+                meeting={{ title: title.trim(), meetingDate, timeZone: timeZone.trim(), participants: participantNames(participants) }}
+                resumeJobId={resumeJobId}
+                onResumeCleared={onResumeCleared}
+                onJobChange={onAudioJobChange}
+                onSaved={onImported}
+                onSaving={setBusy}
+                onActive={setAudioActive}
+              >{details}</AudioImport>
             ) }] : []),
           ]}
         />
         {source !== 'audio' && details}
         {source !== 'audio' && <div className="ri-actions ri-form-footer">
-          <Button variant="secondary" type="button" onClick={() => void prepare(false)}>Предпросмотр</Button>
-          <Button type="submit">{previous ? 'Сохранить редакцию' : 'Сохранить встречу'}</Button>
+          <Button variant="secondary" type="button" onClick={() => void prepare(false, false)}>Предпросмотр</Button>
+          {canSaveAndAnalyze ? (
+            <>
+              <Button variant="secondary" type="submit">Сохранить встречу</Button>
+              <Button type="button" className="ri-primary" onClick={() => void prepare(true, true)}>Сохранить и разобрать</Button>
+            </>
+          ) : (
+            <Button type="submit">{previous ? 'Сохранить редакцию' : 'Сохранить встречу'}</Button>
+          )}
           {onCancel && <Button variant="secondary" type="button" onClick={onCancel}>Отмена</Button>}
         </div>}
       </fieldset>
       {busy && <div role="status">
-        <ProgressBar height={14} tone="pine" label={source === 'audio' ? 'Сохраняем встречу…' : 'Обрабатываем расшифровку…'} />
+        <ProgressBar
+          height={14}
+          tone="pine"
+          label={
+            analyzingProgress
+              ? runProgressLabel(analyzingProgress.event)
+              : source === 'audio'
+                ? 'Сохраняем встречу…'
+                : 'Обрабатываем расшифровку…'
+          }
+          value={analyzingProgress ? runProgressPercent(analyzingProgress) : undefined}
+        />
       </div>}
       {error && <p role="alert">{error}</p>}
     </ImportFormCard>
@@ -1382,14 +2081,77 @@ function MeetingForm({ initialSource, draft, onImported, onSaved, access, previo
   </>
 }
 
-function MeetingIndex({ access, navigate, initialSource, draft }: { draft?: MeetingDraft; initialSource?: ImportRoute['initialSource']; access: MeetingAccess; navigate?: (path: string) => void }) {
+function MeetingIndex({
+  access,
+  navigate,
+  initialSource,
+  draft,
+  aiParse,
+  embedded,
+  teamMode,
+  canInvite,
+  prefill,
+}: {
+  draft?: MeetingDraft
+  aiParse: boolean
+  embedded?: boolean
+  teamMode?: boolean
+  canInvite?: boolean
+  prefill?: MeetingPrefill
+  initialSource?: ImportRoute['initialSource']
+  access: MeetingAccess
+  navigate?: (path: string) => void
+}) {
   function openMeeting(id: string) {
     if (navigate) navigate(`/meetings/${encodeURIComponent(id)}`)
     else location.assign(meetingHref(id))
   }
+  const sharedMode = access === sharedMeetings && !sandbox
+  const loadDrafts = Boolean(embedded && sharedMode)
+  const teamMembers = useTeamMemberNames(Boolean(teamMode && sharedMode))
   const [meetings, setMeetings] = useState<MeetingSummary[] | null>(() => draft?.meetings ?? null)
+  const [audioJobs, setAudioJobs] = useState<audioApi.JobSummary[]>([])
+  const [resumeJobId, setResumeJobId] = useState<string | undefined>()
+  const [filter, setFilter] = useState<MeetingStatusFilter>('all')
+  const [query, setQuery] = useState('')
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
+  const [jobsTick, setJobsTick] = useState(0)
+
+  const refreshAudioJobs = useCallback(() => {
+    setJobsTick(n => n + 1)
+  }, [])
+
+  useEffect(() => {
+    if (!loadDrafts || typeof audioApi.list !== 'function') return
+    const controller = new AbortController()
+    void audioApi.list(controller.signal)
+      .then(jobs => {
+        if (!controller.signal.aborted) setAudioJobs(jobs)
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [loadDrafts, jobsTick])
+
+  useEffect(() => {
+    if (!loadDrafts) return
+    const hasRunning = audioJobs.some(job => job.status === 'queued' || job.status === 'processing')
+    if (!hasRunning) return
+    const timer = window.setTimeout(() => setJobsTick(n => n + 1), 3000)
+    return () => window.clearTimeout(timer)
+  }, [loadDrafts, audioJobs])
+
+  async function cancelAudioDraft(jobId: string) {
+    const controller = new AbortController()
+    try {
+      await audioApi.cancel(jobId, controller.signal)
+      if (resumeJobId === jobId) setResumeJobId(undefined)
+      refreshAudioJobs()
+    } catch {
+      /* ignore cancel error */
+    }
+  }
+
   useEffect(() => {
     if (
       attempt === 0 &&
@@ -1417,6 +2179,10 @@ function MeetingIndex({ access, navigate, initialSource, draft }: { draft?: Meet
       .catch((issue) => { if (!stale) setError(message(issue)) })
     return () => { stale = true }
   }, [access, attempt, draft])
+
+  const activeCount = meetings ? meetings.filter(m => !m.archived).length : 0
+  const archivedCount = meetings ? meetings.filter(m => m.archived).length : 0
+
   return <>
     <header className="ri-pagehead">
       <p className="ri-eyebrow">Реплика / Встречи</p>
@@ -1425,43 +2191,112 @@ function MeetingIndex({ access, navigate, initialSource, draft }: { draft?: Meet
     </header>
     <div className="ri-workspace-grid">
       <div className="ri-form-col">
-        <MeetingForm draft={draft} initialSource={initialSource} access={access} onImported={access === sharedMeetings ? id => {
-          if (draft) {
-            draft.current = undefined
-            draft.loadedAt = undefined
-          }
-          openMeeting(id)
-        } : undefined} onSaved={meeting => {
-          if (draft) {
-            draft.loadedAt = undefined
-            draft.byId ??= new Map()
-            draft.byId.set(`${meeting.id}:`, meeting)
-          }
-          openMeeting(meeting.id)
-        }} />
+        <MeetingForm
+          draft={draft}
+          aiParse={aiParse}
+          teamMembers={teamMembers}
+          prefill={prefill}
+          resumeJobId={resumeJobId}
+          onResumeCleared={() => setResumeJobId(undefined)}
+          onAudioJobChange={refreshAudioJobs}
+          initialSource={initialSource}
+          access={access}
+          onImported={access === sharedMeetings ? id => {
+            if (draft) {
+              draft.current = undefined
+              draft.meetings = undefined
+              draft.loadedAt = undefined
+            }
+            setAttempt(n => n + 1)
+            refreshAudioJobs()
+            openMeeting(id)
+          } : undefined}
+          onSaved={meeting => {
+            if (draft) {
+              draft.meetings = undefined
+              draft.loadedAt = undefined
+              draft.byId ??= new Map()
+              draft.byId.set(`${meeting.id}:`, meeting)
+            }
+            setAttempt(n => n + 1)
+            openMeeting(meeting.id)
+          }}
+          onAnalyzed={(meeting, protocolPath) => {
+            if (draft) {
+              draft.meetings = undefined
+              draft.loadedAt = undefined
+              draft.byId?.delete(`${meeting.id}:`)
+            }
+            setAttempt(n => n + 1)
+            if (navigate && protocolPath.startsWith('/')) navigate(protocolPath)
+            else location.assign(protocolPath.startsWith('/') ? routeHref(protocolPath) : protocolPath)
+          }}
+        />
       </div>
       <aside className="ri-list-col" aria-label="Сохранённые встречи">
         <ImportCard className="ri-card ri-saved-card">
           <div className="ri-card-head">
             <h2>Сохранённые встречи</h2>
-            {meetings && meetings.length > 0 && <span className="ri-count">{meetings.length}</span>}
+            {meetings && activeCount > 0 && <span className="ri-count">{activeCount}</span>}
           </div>
+          {meetings && (meetings.length > 0 || archivedCount > 0) && (
+            <div className="ri-filter-bar">
+              <SearchField
+                label="Поиск встреч"
+                hideLabel
+                placeholder="Поиск по названию…"
+                value={query}
+                onValueChange={setQuery}
+              />
+              <div className="ri-filter-pills" role="group" aria-label="Фильтр по статусу">
+                {([
+                  ['all', 'Все'],
+                  ['ready', 'К разбору'],
+                  ['draft', 'Черновик'],
+                  ['published', 'Опубликовано'],
+                  ...(archivedCount > 0 ? [['archived', `Архив (${archivedCount})`] as const] : []),
+                ] as const).map(([key, label]) => (
+                  <ButtonBase
+                    key={key}
+                    type="button"
+                    className="ri-filter-pill"
+                    aria-pressed={filter === key}
+                    onClick={() => setFilter(key)}
+                  >
+                    {label}
+                  </ButtonBase>
+                ))}
+              </div>
+            </div>
+          )}
           {error ? <div className="ri-stack">
             <p role="alert">{error}</p>
             <Button type="button" variant="secondary" onClick={() => {
               setError('')
               setAttempt(n => n + 1)
             }}>Повторить</Button>
-          </div> : <MeetingList meetings={meetings} navigate={navigate} />}
+          </div> : (
+            <MeetingList
+              meetings={meetings}
+              audioJobs={audioJobs}
+              filter={filter}
+              query={query}
+              canInvite={canInvite}
+              navigate={navigate}
+              onOpenAudioJob={jobId => setResumeJobId(jobId)}
+              onCancelAudioJob={jobId => void cancelAudioDraft(jobId)}
+            />
+          )}
         </ImportCard>
       </aside>
     </div>
   </>
 }
 
-function SavedRoute({ meetingId, segmentId, access, navigate, aiParse, draft }: { aiParse: boolean; meetingId: string; segmentId?: string; access: MeetingAccess; navigate?: (path: string) => void; draft?: MeetingDraft }) {
+function SavedRoute({ meetingId, segmentId, access, navigate, aiParse, teamMode, draft }: { aiParse: boolean; teamMode?: boolean; meetingId: string; segmentId?: string; access: MeetingAccess; navigate?: (path: string) => void; draft?: MeetingDraft }) {
   const revision = segmentId?.split(':')[0]
   const detailKey = `${meetingId}:${revision ?? ''}`
+  const teamMembers = useTeamMemberNames(Boolean(teamMode && access === sharedMeetings && !sandbox))
   const [saved, setSaved] = useState<SavedMeeting | undefined>(() => {
     const cached = draft?.byId?.get(detailKey)
     if (!cached) return undefined
@@ -1515,14 +2350,30 @@ function SavedRoute({ meetingId, segmentId, access, navigate, aiParse, draft }: 
       aiParse={aiParse}
       meeting={saved}
       access={access}
+      teamMembers={teamMembers}
       navigate={navigate}
       onUpdated={(updated) => {
         if (draft) {
+          draft.meetings = undefined
           draft.loadedAt = undefined
           draft.byId ??= new Map()
           draft.byId.set(detailKey, updated)
         }
         setSaved(updated)
+      }}
+      onDeleted={() => {
+        if (draft) {
+          draft.meetings = undefined
+          draft.loadedAt = undefined
+          draft.byId?.delete(detailKey)
+        }
+      }}
+      onRunCreated={() => {
+        if (draft) {
+          draft.meetings = undefined
+          draft.loadedAt = undefined
+          draft.byId?.delete(detailKey)
+        }
       }}
     />
   )
@@ -1546,7 +2397,19 @@ function SavedRoute({ meetingId, segmentId, access, navigate, aiParse, draft }: 
   </>
 }
 
-export default function MeetingImportScreen({ initialSource, draft, aiParse = true, meetingId, segmentId, shared = false, embedded = false, navigate }: ImportRoute) {
+export default function MeetingImportScreen({
+  initialSource,
+  draft,
+  aiParse = true,
+  meetingId,
+  segmentId,
+  shared = false,
+  embedded = false,
+  teamMode = false,
+  canInvite = false,
+  prefill,
+  navigate,
+}: ImportRoute) {
   const access = shared ? sharedMeetings : localMeetings
   const content = (
     <>
@@ -1554,6 +2417,7 @@ export default function MeetingImportScreen({ initialSource, draft, aiParse = tr
       {meetingId ? (
         <SavedRoute
           aiParse={aiParse}
+          teamMode={teamMode}
           access={access}
           draft={draft}
           key={JSON.stringify([meetingId, segmentId, shared])}
@@ -1562,7 +2426,18 @@ export default function MeetingImportScreen({ initialSource, draft, aiParse = tr
           navigate={navigate}
         />
       ) : (
-        <MeetingIndex draft={draft} key={String(shared)} initialSource={initialSource} access={access} navigate={navigate} />
+        <MeetingIndex
+          draft={draft}
+          aiParse={aiParse}
+          embedded={embedded}
+          teamMode={teamMode}
+          canInvite={canInvite}
+          prefill={prefill}
+          key={JSON.stringify([shared, prefill?.agendaId ?? ''])}
+          initialSource={initialSource}
+          access={access}
+          navigate={navigate}
+        />
       )}
     </>
   )
