@@ -141,12 +141,45 @@ export const SESSION_TOKEN_KEY = 'replica.session.token.v1'
 export const roles = ['owner', 'lead', 'member', 'viewer'] as const
 export type Role = typeof roles[number]
 export type User = { id: string; name: string; email: string }
+export type TeamMembership = { id: string; name: string; role: Role }
 export type Identity = {
   mode: 'team'
   user: User
   team: { id: string; name: string }
   role: Role
   permissions: string[]
+  teams?: TeamMembership[]
+}
+export type InviteStatus = 'active' | 'used' | 'expired' | 'revoked'
+export type TeamInvite = {
+  id: string
+  role: Role
+  email: string | null
+  status: InviteStatus
+  createdAt: string
+  expiresAt: string
+  usedAt: string | null
+  revokedAt: string | null
+  createdByName?: string | null
+}
+export type CreatedInvite = {
+  id?: string
+  token: string
+  inviteUrl?: string
+  role?: Role
+  email?: string | null
+  status?: InviteStatus
+  createdAt?: string
+  expiresAt?: string
+  invites?: TeamInvite[]
+}
+export type PasswordResetLink = {
+  id: string
+  token: string
+  resetUrl: string
+  email: string
+  userName: string
+  expiresAt: string
 }
 
 let teamMode = false
@@ -158,13 +191,31 @@ export function subscribeUnauthorized(listener: () => void) {
 }
 
 function identity(data: Identity): Identity {
-  const { mode, user, team, role, permissions } = data
+  const { mode, user, team, role, permissions, teams } = data
   if (mode !== 'team' || !roles.includes(role) ||
       ![user?.id, user?.name, user?.email, team?.id, team?.name].every(v => typeof v === 'string' && v) ||
       !Array.isArray(permissions) || !permissions.every(p => typeof p === 'string')) {
     throw new Error('Не удалось определить права пользователя.')
   }
-  return { mode, user, team, role, permissions }
+  const normalizedTeams: TeamMembership[] | undefined = Array.isArray(teams)
+    ? teams.filter(
+        (item): item is TeamMembership =>
+          Boolean(item) &&
+          typeof item.id === 'string' &&
+          Boolean(item.id) &&
+          typeof item.name === 'string' &&
+          Boolean(item.name) &&
+          roles.includes(item.role),
+      )
+    : undefined
+  return {
+    mode,
+    user,
+    team,
+    role,
+    permissions,
+    ...(normalizedTeams && normalizedTeams.length ? { teams: normalizedTeams } : {}),
+  }
 }
 
 export async function getIdentity(enabled: boolean, apiBaseUrl?: string): Promise<Identity | null> {
@@ -178,12 +229,65 @@ export async function getIdentity(enabled: boolean, apiBaseUrl?: string): Promis
   return data.mode === 'legacy' ? null : identity(data)
 }
 
-export async function signIn(path: '/auth/login' | '/auth/register' | `/invites/${string}/accept`, body: object, apiBaseUrl?: string) {
+export async function signIn(
+  path: '/auth/login' | '/auth/register' | `/invites/${string}/accept` | `/auth/reset-password/${string}`,
+  body: object,
+  apiBaseUrl?: string,
+) {
   const data = await apiJson<Identity & { sessionToken?: string }>(path, body, { apiBaseUrl })
   const account = identity(data)
   signedOut = false
   teamMode = true
   writeSessionToken(typeof data.sessionToken === 'string' ? data.sessionToken : null)
+  return account
+}
+
+export async function switchTeam(teamId: string, apiBaseUrl?: string): Promise<Identity> {
+  const data = await apiJson<Identity & { sessionToken?: string }>('/auth/switch-team', { teamId }, { apiBaseUrl })
+  const account = identity(data)
+  signedOut = false
+  teamMode = true
+  if (typeof data.sessionToken === 'string') writeSessionToken(data.sessionToken)
+  return account
+}
+
+export async function createTeam(name: string, apiBaseUrl?: string): Promise<Identity> {
+  const data = await apiJson<Identity & { sessionToken?: string }>('/teams', { name }, { apiBaseUrl })
+  const account = identity(data)
+  signedOut = false
+  teamMode = true
+  if (typeof data.sessionToken === 'string') writeSessionToken(data.sessionToken)
+  return account
+}
+
+export async function updateProfile(
+  name: string,
+  apiBaseUrl?: string,
+): Promise<{ account: Identity; syncedTasks: number }> {
+  const data = await apiJson<Identity & { syncedTasks?: number }>('/auth/profile', { name }, { apiBaseUrl, method: 'PATCH' })
+  const account = identity(data)
+  const syncedTasks = typeof data.syncedTasks === 'number' ? data.syncedTasks : 0
+  if (syncedTasks > 0) notifyEntity('task')
+  return { account, syncedTasks }
+}
+
+export async function renameTeam(name: string, apiBaseUrl?: string): Promise<Identity> {
+  const data = await apiJson<Identity>('/team', { name }, { apiBaseUrl, method: 'PATCH' })
+  return identity(data)
+}
+
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string,
+  apiBaseUrl?: string,
+): Promise<Identity> {
+  const data = await apiJson<Identity & { sessionToken?: string }>(
+    '/auth/password',
+    { currentPassword, newPassword },
+    { apiBaseUrl },
+  )
+  const account = identity(data)
+  if (typeof data.sessionToken === 'string') writeSessionToken(data.sessionToken)
   return account
 }
 

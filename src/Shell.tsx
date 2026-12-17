@@ -9,7 +9,7 @@ import { AudioGuard } from './AudioImport'
 import AgendaScreen, { prewarmAgendas, type AgendaCache } from './AgendaScreen'
 import { Access, Team, UserMenu, prewarmTeamMembers, useSession, type SessionControl, type TeamCache } from './Team'
 import { Landing } from './Landing'
-import { apiJson, expireTeamSession, createApiServices } from './apiClient'
+import { apiJson, expireTeamSession, createApiServices, switchTeam, type Identity } from './apiClient'
 import { RemoteSlot, createRemoteWarmCache, prewarmRemoteSlot } from './RemoteSlot'
 import { SourcesScreen, prewarmSources, type SourcesCache } from './SourcesScreen'
 import { ShellErrorBoundary } from './ShellErrorBoundary'
@@ -1368,10 +1368,12 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
   const currentUrl = new URL(locationPath, location.origin)
   const home = currentUrl.pathname === '/'
   const accessRoute = currentUrl.pathname === '/login' || currentUrl.pathname === '/register'
+  const canViewTeam = Boolean(account && account.role !== 'viewer')
   const requested = parseRoute(account && (home || accessRoute) ? '/meetings' : currentUrl.pathname)
-  const parsed = requested.section === 'team' && account?.role !== 'owner'
+  const parsed = requested.section === 'team' && !canViewTeam
     ? parseRoute('/meetings') : requested
   const invite = /^\/invite\/([^/]+)\/?$/.exec(currentUrl.pathname)?.[1]
+  const resetToken = /^\/reset-password\/([^/]+)\/?$/.exec(currentUrl.pathname)?.[1]
 
   const [displayedPath, setDisplayedPath] = useState(locationPath)
   const [stageLeaving, setStageLeaving] = useState(false)
@@ -1380,7 +1382,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
   const displayedHome = displayedUrl.pathname === '/'
   const displayedAccess = displayedUrl.pathname === '/login' || displayedUrl.pathname === '/register'
   const displayedRequested = parseRoute(account && (displayedHome || displayedAccess) ? '/meetings' : displayedUrl.pathname)
-  const displayedParsed = displayedRequested.section === 'team' && account?.role !== 'owner'
+  const displayedParsed = displayedRequested.section === 'team' && !canViewTeam
     ? parseRoute('/meetings') : displayedRequested
 
   const moduleUrls = useMemo(
@@ -1418,12 +1420,13 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
   const buildRemoteConfig = useCallback(
     (target: ParsedRoute) => {
       const basePath = hashMode ? routeHref('') : '/'
+      const teamScope = account?.team.id ?? 'legacy'
       if (target.section === 'protocol' && !sandbox) {
         return {
           cacheSlot: 'protocol' as const,
           url: moduleUrls.protocol,
           title: 'Протокол встречи',
-          mountKey: `protocol:${target.route}`,
+          mountKey: `protocol:${teamScope}:${target.route}`,
           context: {
             ...hostAuth,
             basePath,
@@ -1443,7 +1446,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
           cacheSlot: 'board' as const,
           url: moduleUrls.board,
           title: 'Доска поручений',
-          mountKey: `board:${target.route}:${actor}`,
+          mountKey: `board:${teamScope}:${target.route}:${actor}`,
           context: {
             ...hostAuth,
             basePath,
@@ -1463,7 +1466,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
           cacheSlot: 'followup' as const,
           url: moduleUrls.followup,
           title: 'Сводка',
-          mountKey: 'followup',
+          mountKey: `followup:${teamScope}`,
           context: {
             ...hostAuth,
             basePath,
@@ -1478,7 +1481,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
       }
       return null
     },
-    [actor, apiBaseUrl, flags.followup, forwardedFlags, hashMode, hostAuth, moduleUrls, navigate, services],
+    [account?.team.id, actor, apiBaseUrl, flags.followup, forwardedFlags, hashMode, hostAuth, moduleUrls, navigate, services],
   )
 
   const buildRemoteConfigRef = useRef(buildRemoteConfig)
@@ -1511,7 +1514,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
     const nextRemote = buildRemoteConfigRef.current(parsedRef.current)
     if (nextRemote) {
       prewarmRemoteSlot(remoteWarmCache, nextRemote)
-    } else if (parsed.section === 'team' && account?.role === 'owner' && !teamCache.members) {
+    } else if (parsed.section === 'team' && canViewTeam && !teamCache.members) {
       void prewarmTeamMembers(teamCache)
     } else if (parsed.section === 'agenda' && writable && flags.agenda && !parsedId && !agendaCache.agendas) {
       void prewarmAgendas(agendaCache, services)
@@ -1545,6 +1548,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
     displayedParsed.section,
     session,
     account?.role,
+    canViewTeam,
     writable,
     flags.agenda,
     services,
@@ -1561,12 +1565,12 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
   const visibleNavItems = useMemo(
     () =>
       NAV_ITEMS.filter((item) => {
-        if (item.key === 'team') return account?.role === 'owner'
+        if (item.key === 'team') return canViewTeam
         if (item.key === 'agenda' && (!flags.agenda || !writable)) return false
         if (item.key === 'followup' && !flags.followup) return false
         return true
       }),
-    [flags.agenda, flags.followup, writable, account?.role],
+    [flags.agenda, flags.followup, writable, canViewTeam],
   )
 
   useEffect(() => {
@@ -1622,6 +1626,61 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
   const audioPath = '/meetings?source=audio'
   const displayedRemote = buildRemoteConfig(displayedParsed)
 
+  const [switchingTeam, setSwitchingTeam] = useState(false)
+
+  const applyAccountUpdate = useCallback(
+    (next: Identity, toastText?: string) => {
+      const teamChanged = next.team.id !== account?.team.id
+      if (teamChanged) {
+        remoteWarmCache.dispose()
+      } else {
+        teamCache.members = undefined
+        teamCache.loadedAt = undefined
+      }
+      setSession(next)
+      if (teamChanged && parsed.section === 'team' && next.role === 'viewer') {
+        navigate('/meetings')
+      }
+      if (toastText) showToast(toastText)
+    },
+    [account?.team.id, navigate, parsed.section, remoteWarmCache, setSession, showToast, teamCache],
+  )
+
+  const performTeamSwitch = useCallback(
+    async (teamId: string) => {
+      if (switchingTeam || teamId === account?.team.id) return
+      setSwitchingTeam(true)
+      try {
+        const next = await switchTeam(teamId, apiBaseUrl)
+        applyAccountUpdate(next, `Переключено на команду «${next.team.name}»`)
+      } catch {
+        showToast('Не удалось переключить команду. Повторите попытку.')
+      } finally {
+        setSwitchingTeam(false)
+      }
+    },
+    [account?.team.id, apiBaseUrl, applyAccountUpdate, showToast, switchingTeam],
+  )
+
+  const handleSwitchTeam = useCallback(
+    (teamId: string) => {
+      if (switchingTeam || teamId === account?.team.id) return
+      if (!audioActive.current) {
+        void performTeamSwitch(teamId)
+        return
+      }
+      request({
+        title: 'Переключить команду без сохранения?',
+        description: 'Несохранённая аудиозапись и правки будут потеряны.',
+        label: 'Переключить команду',
+        onConfirm: () => {
+          void performTeamSwitch(teamId)
+        },
+      })
+    },
+    [account?.team.id, performTeamSwitch, request, switchingTeam],
+  )
+
   function logout() {
     if (logoutPending.current) return
     if (!audioActive.current) return void endSession()
@@ -1652,21 +1711,22 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
     }
   }
 
-  if (session !== 'legacy' && (!account || invite)) {
+  if (session !== 'legacy' && (!account || invite || resetToken)) {
     const guestStyles = <Global styles={css`body { margin: 0; }`} />
     if (session === 'login' && home) {
       return <>{guestStyles}<Landing onLogin={() => navigate('/login')} onRegister={() => navigate('/register')} /></>
     }
     return <>{guestStyles}<Access
-      key={invite ?? 'access'}
+      key={invite ?? resetToken ?? 'access'}
       session={session}
       invite={invite}
+      resetToken={resetToken}
       retry={retry}
       guestEmail={accessRoute ? guestEmail : undefined}
       initialRegister={currentUrl.pathname === '/register'}
       navigateGuest={accessRoute ? navigate : undefined}
       onSuccess={next => {
-        if (invite || accessRoute) {
+        if (invite || resetToken || accessRoute) {
           window.history.replaceState(window.history.state, '', routeHref('/meetings'))
           setLocationPath('/meetings')
         }
@@ -1696,7 +1756,18 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
               <ReplicaMark className="rs-logo" size={34} inverted />
               Реплика
             </a>
-            {account ? <div className="rs-mobile-role"><UserMenu mobile account={account} logout={logout} /></div> :
+            {account ? (
+              <div className="rs-mobile-role">
+                <UserMenu
+                  mobile
+                  account={account}
+                  logout={logout}
+                  onSwitchTeam={handleSwitchTeam}
+                  onAccountUpdated={applyAccountUpdate}
+                  switchingTeam={switchingTeam}
+                />
+              </div>
+            ) :
             <div className="rs-mobile-role rs-mobile-role-picker">
               <span>Роль</span>
               <Select size="sm" aria-label="Участник (мобильный)" value={actor} options={actorOptions} onChange={changeActor} />
@@ -1752,7 +1823,15 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
             <CrumbTitle key={parsed.section}>{!writable && parsed.section === 'meetings' ? 'Встречи' : SUBTITLES[parsed.section]}</CrumbTitle>
           </div>
           <div className="rs-top-controls">
-            {account ? <UserMenu account={account} logout={logout} /> : <>
+            {account ? (
+              <UserMenu
+                account={account}
+                logout={logout}
+                onSwitchTeam={handleSwitchTeam}
+                onAccountUpdated={applyAccountUpdate}
+                switchingTeam={switchingTeam}
+              />
+            ) : <>
             <span className="rs-avatar" aria-hidden="true">
               {actor.trim().slice(0, 1).toUpperCase() || 'Р'}
             </span>
@@ -1784,7 +1863,9 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
               title={SECTION_TITLES[displayedParsed.section]}
               onHome={displayedParsed.route === '/meetings' ? undefined : () => navigate('/meetings')}
             >
-              {displayedParsed.section === 'team' && account?.role === 'owner' && <Team account={account} cache={teamCache} />}
+              {displayedParsed.section === 'team' && canViewTeam && account && (
+                <Team key={account.team.id} account={account} cache={teamCache} onAccountUpdated={applyAccountUpdate} />
+              )}
               {displayedParsed.section === 'meetings' && writable && (
                 <ConfirmationContext.Provider value={request}>
                   <AudioGuard.Provider value={audioActive}>

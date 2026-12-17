@@ -199,6 +199,53 @@ test('team bootstrap propagates timeouts and can be retried', async () => {
   expect(await client.getIdentity(false)).toBeNull()
 })
 
+test('multi-team switch, createTeam, updateProfile, renameTeam, and changePassword rotate session and sync tasks', async () => {
+  const client = loadApiClient()
+  const taskNotifications = jest.fn()
+  const unsub = client.subscribeEntity('task', taskNotifications)
+  const token1 = 'a'.repeat(64)
+  const token2 = 'b'.repeat(64)
+  const token3 = 'c'.repeat(64)
+  const teamA = { id: 't1', name: 'Альфа', role: 'owner' }
+  const teamB = { id: 't2', name: 'Бета', role: 'owner' }
+  const base = {
+    mode: 'team',
+    user: { id: 'u1', name: 'Ольга', email: 'o@example.org' },
+    team: { id: 't2', name: 'Бета' },
+    role: 'owner',
+    permissions: ['read', 'team:manage'],
+    teams: [teamA, teamB],
+  }
+  global.fetch.mockReset()
+    .mockResolvedValueOnce(Response.json({ mode: 'team' }))
+    .mockResolvedValueOnce(Response.json({ ...base, sessionToken: token1 }))
+    .mockResolvedValueOnce(Response.json({ ...base, team: { id: 't1', name: 'Альфа' }, sessionToken: token2 }))
+    .mockResolvedValueOnce(Response.json({ ...base, user: { ...base.user, name: 'Ольга Смирнова' }, syncedTasks: 2 }))
+    .mockResolvedValueOnce(Response.json({ ...base, team: { id: 't1', name: 'Альфа 2' } }))
+    .mockResolvedValueOnce(Response.json({ ...base, sessionToken: token3 }))
+
+  const created = await client.createTeam('Бета')
+  expect(created.team.name).toBe('Бета')
+  expect(created.teams).toEqual([teamA, teamB])
+  expect(client.readSessionToken()).toBe(token1)
+
+  const switched = await client.switchTeam('t1')
+  expect(switched.team.id).toBe('t1')
+  expect(client.readSessionToken()).toBe(token2)
+
+  const profile = await client.updateProfile('Ольга Смирнова')
+  expect(profile.account.user.name).toBe('Ольга Смирнова')
+  expect(profile.syncedTasks).toBe(2)
+  expect(taskNotifications).toHaveBeenCalledTimes(1)
+
+  const renamed = await client.renameTeam('Альфа 2')
+  expect(renamed.team.name).toBe('Альфа 2')
+
+  await client.changePassword('old password', 'new strong password')
+  expect(client.readSessionToken()).toBe(token3)
+  unsub()
+})
+
 test('protocol limits count characters, line breaks and segments before starting a run', () => {
   const segments = (count, length) => Array.from({length: count}, () => ({rawText: '🙂'.repeat(length)}))
   expect(api.protocolLimit(segments(500, 1))).toBeUndefined()
