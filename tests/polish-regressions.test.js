@@ -99,14 +99,15 @@ describe('Shell navigation, skip link, motion tokens and RemoteSlot skeleton', (
           React.createElement(LoadingCard, null, React.createElement(SkeletonBar, { $width: '40%' })),
         ),
       )
-      expect(html).toContain('300ms cubic-bezier(0.22, 0.61, 0.26, 1) both')
-      expect(html).toContain('transition:opacity 220ms cubic-bezier(0.22, 0.61, 0.26, 1)')
+      expect(html).toContain('transition:opacity 240ms cubic-bezier(0.22, 0.61, 0.26, 1)')
+      expect(html).toContain('background:#f4f6f0')
     })
     const remoteSrc = fs.readFileSync(path.join(__dirname, '../src/RemoteSlot.tsx'), 'utf8')
     expect(remoteSrc).toContain('minmax(min(100%, 220px), 1fr)')
     expect(remoteSrc).toContain('createRemoteWarmCache')
     expect(remoteSrc).toContain('prewarmRemoteSlot')
     expect(remoteSrc).toContain('SECTION_SKELETON_HEAD')
+    expect(remoteSrc).toContain('LoadingCardInner')
     expect(remoteSrc).not.toContain('<h1')
     const shellSrc = fs.readFileSync(path.join(__dirname, '../src/Shell.tsx'), 'utf8')
     expect(shellSrc).toContain('isolation: isolate;')

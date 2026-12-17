@@ -67,30 +67,35 @@ const RemoteOutlet = styled.div`
 `
 
 export const LoadingCard = styled.div`
-  @media (prefers-reduced-motion: no-preference) {
-    &:not([data-leaving='true']) {
-      animation: ${viewEnterKeyframes} 300ms cubic-bezier(0.22, 0.61, 0.26, 1) both;
-    }
-  }
   position: relative;
   min-width: 0;
   padding-block: 0;
-  display: grid;
-  align-content: start;
-  gap: 16px;
   z-index: 2;
+  background: ${({ theme }) => resolveTheme(theme).paper};
   opacity: 1;
-  transition: opacity 220ms cubic-bezier(0.22, 0.61, 0.26, 1);
+  transition: opacity 240ms cubic-bezier(0.22, 0.61, 0.26, 1);
 
   &[data-leaving='true'] {
-    animation: none;
     opacity: 0;
     pointer-events: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    animation: none;
     transition: none;
+  }
+`
+
+const LoadingCardInner = styled.div`
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ${viewEnterKeyframes} 300ms cubic-bezier(0.22, 0.61, 0.26, 1) both;
+  }
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
   }
 `
 
@@ -155,17 +160,26 @@ const SECTION_SKELETON_HEAD: Record<string, { eyebrow: string; heading: string; 
   },
 }
 
-const SkeletonGrid = styled.div<{ $columns?: number }>`
+const SkeletonGrid = styled.div<{ $columns?: number; $asymmetric?: boolean }>`
   display: grid;
-  grid-template-columns: ${({ $columns }) =>
-    $columns === 3
-      ? 'repeat(3, minmax(0, 1fr))'
-      : 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))'};
+  grid-template-columns: ${({ $columns, $asymmetric }) =>
+    $asymmetric
+      ? 'minmax(0, 1.35fr) minmax(260px, 0.85fr)'
+      : $columns === 3
+        ? 'repeat(3, minmax(0, 1fr))'
+        : 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))'};
   gap: 16px;
+  align-items: start;
 
   @media (max-width: 920px) {
     grid-template-columns: minmax(0, 1fr);
   }
+`
+
+const SkeletonStack = styled.div`
+  display: grid;
+  gap: 16px;
+  min-width: 0;
 `
 
 const SkeletonLane = styled.div`
@@ -608,7 +622,7 @@ export function RemoteSlot({
 
   useEffect(() => {
     if (!loadingLeaving) return
-    const timer = window.setTimeout(() => setLoadingLeaving(false), 240)
+    const timer = window.setTimeout(() => setLoadingLeaving(false), 270)
     return () => window.clearTimeout(timer)
   }, [loadingLeaving])
 
@@ -712,62 +726,94 @@ export function RemoteSlot({
           aria-busy={status === 'loading' ? 'true' : undefined}
           aria-hidden={status === 'ready' ? true : undefined}
         >
-          <SkeletonHead className="rs-skel-head">
-            {sectionHead ? (
+          <LoadingCardInner>
+            <SkeletonHead className="rs-skel-head">
+              {sectionHead ? (
+                <>
+                  <SkeletonEyebrow aria-hidden="true">{sectionHead.eyebrow}</SkeletonEyebrow>
+                  <SkeletonHeading aria-hidden="true">{sectionHead.heading}</SkeletonHeading>
+                  {sectionHead.subtitle && <SkeletonSubtitle aria-hidden="true">{sectionHead.subtitle}</SkeletonSubtitle>}
+                  {cacheSlot === 'followup' && (
+                    <SkeletonBar className="rs-skeleton" $width="240px" $height="15px" $radius="8px" />
+                  )}
+                </>
+              ) : (
+                <>
+                  <SkeletonBar className="rs-skeleton rs-skel-eyebrow" $width="124px" $height="13px" $radius="999px" />
+                  <SkeletonBar className="rs-skeleton rs-skel-title" $width="240px" $height="30px" />
+                </>
+              )}
+            </SkeletonHead>
+            {cacheSlot === 'board' ? (
               <>
-                <SkeletonEyebrow aria-hidden="true">{sectionHead.eyebrow}</SkeletonEyebrow>
-                <SkeletonHeading aria-hidden="true">{sectionHead.heading}</SkeletonHeading>
-                {sectionHead.subtitle && <SkeletonSubtitle aria-hidden="true">{sectionHead.subtitle}</SkeletonSubtitle>}
+                <SkeletonBar className="rs-skeleton" $width="100%" $height="76px" $radius="16px" />
+                <SkeletonBar className="rs-skeleton" $width="100%" $height="58px" $radius="16px" />
+                <SkeletonGrid className="rs-skel-grid" $columns={3}>
+                  {[0, 1, 2].map((col) => (
+                    <SkeletonLane key={col}>
+                      <SkeletonBar className="rs-skeleton" $width="52%" $height="15px" />
+                      <SkeletonCardBox>
+                        <SkeletonBar className="rs-skeleton" $width="86%" $height="15px" />
+                        <SkeletonBar className="rs-skeleton" $width="60%" $height="12px" />
+                        <SkeletonBar className="rs-skeleton" $width="44%" $height="26px" $radius="8px" />
+                      </SkeletonCardBox>
+                      <SkeletonCardBox>
+                        <SkeletonBar className="rs-skeleton" $width="78%" $height="15px" />
+                        <SkeletonBar className="rs-skeleton" $width="54%" $height="12px" />
+                      </SkeletonCardBox>
+                    </SkeletonLane>
+                  ))}
+                </SkeletonGrid>
               </>
-            ) : (
+            ) : cacheSlot === 'followup' ? (
               <>
-                <SkeletonBar className="rs-skeleton rs-skel-eyebrow" $width="124px" $height="13px" $radius="999px" />
-                <SkeletonBar className="rs-skeleton rs-skel-title" $width="240px" $height="30px" />
+                <SkeletonCardBox>
+                  <SkeletonBar className="rs-skeleton" $width="42%" $height="14px" />
+                  <SkeletonBar className="rs-skeleton" $width="100%" $height="38px" $radius="10px" />
+                </SkeletonCardBox>
+                <SkeletonGrid className="rs-skel-grid" $columns={3}>
+                  {[0, 1, 2].map((kpi) => (
+                    <SkeletonCardBox key={kpi}>
+                      <SkeletonBar className="rs-skeleton" $width="56px" $height="30px" />
+                      <SkeletonBar className="rs-skeleton" $width="64%" $height="13px" />
+                    </SkeletonCardBox>
+                  ))}
+                </SkeletonGrid>
+                <SkeletonCardBox>
+                  <SkeletonBar className="rs-skeleton" $width="210px" $height="18px" />
+                  <SkeletonBar className="rs-skeleton" $width="58%" $height="13px" />
+                </SkeletonCardBox>
               </>
-            )}
-          </SkeletonHead>
-          {cacheSlot === 'board' ? (
-            <>
-              <SkeletonBar className="rs-skeleton" $width="100%" $height="68px" $radius="16px" />
-              <SkeletonGrid className="rs-skel-grid" $columns={3}>
-                {[0, 1, 2].map((col) => (
-                  <SkeletonLane key={col}>
-                    <SkeletonBar className="rs-skeleton" $width="52%" $height="15px" />
-                    <SkeletonCardBox>
-                      <SkeletonBar className="rs-skeleton" $width="86%" $height="15px" />
-                      <SkeletonBar className="rs-skeleton" $width="60%" $height="12px" />
-                      <SkeletonBar className="rs-skeleton" $width="44%" $height="26px" $radius="8px" />
-                    </SkeletonCardBox>
-                    <SkeletonCardBox>
-                      <SkeletonBar className="rs-skeleton" $width="78%" $height="15px" />
-                      <SkeletonBar className="rs-skeleton" $width="54%" $height="12px" />
-                    </SkeletonCardBox>
-                  </SkeletonLane>
-                ))}
-              </SkeletonGrid>
-            </>
-          ) : cacheSlot === 'followup' ? (
-            <>
-              <SkeletonGrid className="rs-skel-grid" $columns={3}>
-                {[0, 1, 2].map((kpi) => (
-                  <SkeletonCardBox key={kpi}>
-                    <SkeletonBar className="rs-skeleton" $width="56px" $height="30px" />
-                    <SkeletonBar className="rs-skeleton" $width="64%" $height="13px" />
+            ) : cacheSlot === 'protocol' ? (
+              <SkeletonGrid className="rs-skel-grid" $asymmetric>
+                <SkeletonCardBox>
+                  <SkeletonBar className="rs-skeleton" $width="46%" $height="20px" />
+                  <SkeletonBar className="rs-skeleton" $width="78%" $height="14px" />
+                  <SkeletonBar className="rs-skeleton" $width="100%" $height="58px" $radius="12px" />
+                  <SkeletonBar className="rs-skeleton" $width="100%" $height="156px" $radius="12px" />
+                  <SkeletonBar className="rs-skeleton" $width="60%" $height="40px" $radius="10px" />
+                </SkeletonCardBox>
+                <SkeletonStack>
+                  <SkeletonCardBox>
+                    <SkeletonBar className="rs-skeleton" $width="56%" $height="18px" />
+                    <SkeletonBar className="rs-skeleton" $width="100%" $height="54px" $radius="12px" />
                   </SkeletonCardBox>
-                ))}
+                  <SkeletonCardBox>
+                    <SkeletonBar className="rs-skeleton" $width="52%" $height="18px" />
+                    <SkeletonBar className="rs-skeleton" $width="88%" $height="14px" />
+                    <SkeletonBar className="rs-skeleton" $width="82%" $height="14px" />
+                    <SkeletonBar className="rs-skeleton" $width="74%" $height="14px" />
+                  </SkeletonCardBox>
+                </SkeletonStack>
               </SkeletonGrid>
+            ) : (
               <SkeletonGrid className="rs-skel-grid">
-                <SkeletonBar className="rs-skeleton rs-skel-block" $width="100%" $height="150px" $radius="16px" />
-                <SkeletonBar className="rs-skeleton rs-skel-block" $width="100%" $height="150px" $radius="16px" />
+                <SkeletonBar className="rs-skeleton rs-skel-block" $width="100%" $height="120px" $radius="14px" />
+                <SkeletonBar className="rs-skeleton rs-skel-block" $width="100%" $height="120px" $radius="14px" />
               </SkeletonGrid>
-            </>
-          ) : (
-            <SkeletonGrid className="rs-skel-grid">
-              <SkeletonBar className="rs-skeleton rs-skel-block" $width="100%" $height="120px" $radius="14px" />
-              <SkeletonBar className="rs-skeleton rs-skel-block" $width="100%" $height="120px" $radius="14px" />
-            </SkeletonGrid>
-          )}
-          <LoadingLabel className="rs-muted rs-loading-label">Загружаем раздел «{title}»…</LoadingLabel>
+            )}
+            <LoadingLabel className="rs-muted rs-loading-label">Загружаем раздел «{title}»…</LoadingLabel>
+          </LoadingCardInner>
         </LoadingCard>
       )}
       {status === 'error' && (
