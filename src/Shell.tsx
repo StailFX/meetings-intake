@@ -752,12 +752,21 @@ const shellGlobalStyles = css`
   }
 `
 
+const shellEnterKeyframes = keyframes`
+  from { opacity: 0; }
+  to { opacity: 1; }
+`
+
 export const ShellLayout = styled.div`
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
   min-height: 100vh;
   background: ${({ theme }) => resolveTheme(theme).paper};
   color: ${({ theme }) => resolveTheme(theme).ink};
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ${shellEnterKeyframes} 300ms cubic-bezier(0.22, 0.61, 0.26, 1) backwards;
+  }
 
   @media (max-width: 1180px) {
     grid-template-columns: 204px minmax(0, 1fr);
@@ -891,21 +900,21 @@ const CrumbTitle = styled.strong`
   }
 `
 
-export const StageContainer = styled.div<{ $leaving?: boolean }>`
+export const StageContainer = styled.div<{ $leaving?: boolean; $subview?: boolean }>`
   min-height: 240px;
   opacity: ${({ $leaving }) => ($leaving ? 0 : 1)};
   pointer-events: ${({ $leaving }) => ($leaving ? 'none' : 'auto')};
-  transition: opacity 160ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity ${({ $subview }) => ($subview ? '115ms' : '160ms')} cubic-bezier(0.4, 0, 0.2, 1);
 
   @media (prefers-reduced-motion: no-preference) {
     &:not([data-leaving]):not(:has(.rs-remote-wrap)),
     &:not([data-leaving]) .rs-remote-wrap > .rs-remote-outlet:not([data-pending]):not([data-from-loading]) {
-      animation: ${stageEnterKeyframes} 440ms ${SETTLE_EASE} backwards;
+      animation: ${stageEnterKeyframes} ${({ $subview }) => ($subview ? '320ms' : '440ms')} ${SETTLE_EASE} backwards;
     }
 
     &:not([data-leaving]) :is(.ri-pagehead, .rs-pagehead, .ra-heading),
     &:not([data-leaving]) .rs-remote-wrap > .rs-remote-outlet:not([data-pending]):not([data-from-loading]) header:has(h1) {
-      animation: ${headRiseKeyframes} 460ms ${SETTLE_EASE} backwards;
+      animation: ${headRiseKeyframes} ${({ $subview }) => ($subview ? '340ms' : '460ms')} ${SETTLE_EASE} backwards;
     }
   }
 
@@ -1118,6 +1127,21 @@ function parseRoute(pathname: string): ParsedRoute {
     return { section: 'sources', route: clean }
   }
   return { section: 'protocol', route: '/protocols' }
+}
+
+function viewTransitionKey(route: ParsedRoute): string {
+  switch (route.section) {
+    case 'meetings':
+      return route.meetingId ? 'meetings:detail' : 'meetings:list'
+    case 'agenda':
+      return route.id ? 'agenda:detail' : 'agenda:list'
+    case 'sources':
+      return route.meetingId ? 'sources:detail' : 'sources:list'
+    case 'board':
+      return route.route.startsWith('/board/tasks/') ? 'board:detail' : 'board:list'
+    default:
+      return route.section
+  }
 }
 
 function NavIcon({ path }: { path: string }) {
@@ -1351,6 +1375,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
 
   const [displayedPath, setDisplayedPath] = useState(locationPath)
   const [stageLeaving, setStageLeaving] = useState(false)
+  const [subviewTransition, setSubviewTransition] = useState(false)
   const displayedUrl = new URL(displayedPath, location.origin)
   const displayedHome = displayedUrl.pathname === '/'
   const displayedAccess = displayedUrl.pathname === '/login' || displayedUrl.pathname === '/register'
@@ -1461,6 +1486,8 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
 
   const parsedId = parsed.section === 'agenda' ? parsed.id : undefined
   const parsedMeetingId = 'meetingId' in parsed ? parsed.meetingId : undefined
+  const nextViewKey = viewTransitionKey(parsed)
+  const displayedViewKey = viewTransitionKey(displayedParsed)
   const parsedRef = useRef(parsed)
   parsedRef.current = parsed
 
@@ -1471,8 +1498,10 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
     }
     const reduced = typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const sameSection = parsed.section === displayedParsed.section
-    if (reduced || sameSection || session === 'login') {
+    const sameView = nextViewKey === displayedViewKey
+    if (reduced || sameView || session === 'login') {
       setStageLeaving(false)
+      setSubviewTransition(false)
       setDisplayedPath(locationPath)
       if (!sameSection) window.scrollTo({ top: 0, behavior: 'auto' })
       return
@@ -1495,12 +1524,14 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
     } else if (parsed.section === 'meetings' && writable && !parsedMeetingId && !meetingDraft.meetings) {
       void prewarmMeetings(meetingDraft, !sandbox)
     }
+    const isSubview = sameSection
+    setSubviewTransition(isSubview)
     setStageLeaving(true)
     const timer = window.setTimeout(() => {
       window.scrollTo({ top: 0, behavior: 'auto' })
       setDisplayedPath(locationPath)
       setStageLeaving(false)
-    }, 165)
+    }, isSubview ? 120 : 165)
     return () => window.clearTimeout(timer)
   }, [
     locationPath,
@@ -1509,6 +1540,8 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
     parsed.route,
     parsedId,
     parsedMeetingId,
+    nextViewKey,
+    displayedViewKey,
     displayedParsed.section,
     session,
     account?.role,
@@ -1625,7 +1658,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
       return <>{guestStyles}<Landing onLogin={() => navigate('/login')} onRegister={() => navigate('/register')} /></>
     }
     return <>{guestStyles}<Access
-      key={invite ?? currentUrl.pathname}
+      key={invite ?? 'access'}
       session={session}
       invite={invite}
       retry={retry}
@@ -1740,8 +1773,9 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
             </SandboxBanner>
           )}
           <StageContainer
-            key={displayedParsed.section}
+            key={displayedViewKey}
             $leaving={stageLeaving}
+            $subview={subviewTransition}
             data-leaving={stageLeaving ? '' : undefined}
             className="rs-stage"
           >

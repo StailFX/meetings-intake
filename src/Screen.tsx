@@ -1,4 +1,5 @@
-import { Global, css } from '@emotion/react'
+import { Global, css, keyframes } from '@emotion/react'
+import styled from '@emotion/styled'
 import { ReplicaGlobalStyles } from '@replica/ui'
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { readSessionToken } from './apiClient'
@@ -11,6 +12,40 @@ import { evictFailedSystemChunk } from './systemRetry'
 import { IntakeEmotionProvider } from './theme'
 
 const guestBodyStyle = css`body { margin: 0; }`
+
+const guestEnter = keyframes`
+  from { opacity: 0; }
+  to { opacity: 1; }
+`
+
+const GuestViewport = styled.div<{ $leaving?: boolean }>`
+  min-height: 100vh;
+  min-height: 100svh;
+  background: #082b25;
+
+  > .rs-guest-view {
+    opacity: ${({ $leaving }) => ($leaving ? 0 : 1)};
+    pointer-events: ${({ $leaving }) => ($leaving ? 'none' : 'auto')};
+    transition: opacity 150ms cubic-bezier(0.4, 0, 0.2, 1);
+
+    @media (prefers-reduced-motion: no-preference) {
+      &:not([data-leaving]) {
+        animation: ${guestEnter} 320ms cubic-bezier(0.22, 0.61, 0.26, 1) backwards;
+      }
+    }
+
+    &[data-leaving] {
+      animation: none;
+      opacity: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      opacity: 1;
+      transition: none;
+      animation: none;
+    }
+  }
+`
 
 let workspacePromise: Promise<typeof import('./Shell')> | null = null
 let workspaceShell: ReturnType<typeof lazy<typeof import('./Shell')['default']>> | null = null
@@ -60,6 +95,8 @@ function ScreenContent() {
   const { session, account, setSession, retry } = sessionControl
 
   const [locationPath, setLocationPath] = useState(shellRoute)
+  const [displayedGuestPath, setDisplayedGuestPath] = useState(locationPath)
+  const [guestLeaving, setGuestLeaving] = useState(false)
   const wasWorkspace = useRef(false)
   const livePath = wasWorkspace.current ? shellRoute() : locationPath
   const currentUrl = new URL(livePath, location.origin)
@@ -67,6 +104,41 @@ function ScreenContent() {
   const accessRoute = currentUrl.pathname === '/login' || currentUrl.pathname === '/register'
   const invite = /^\/invite\/([^/]+)\/?$/.exec(currentUrl.pathname)?.[1]
   const needsWorkspace = session === 'legacy' || (Boolean(account) && !invite)
+
+  const displayedGuestUrl = new URL(wasWorkspace.current ? livePath : displayedGuestPath, location.origin)
+  const displayedHome = displayedGuestUrl.pathname === '/'
+  const displayedAccessRoute = displayedGuestUrl.pathname === '/login' || displayedGuestUrl.pathname === '/register'
+  const displayedInvite = /^\/invite\/([^/]+)\/?$/.exec(displayedGuestUrl.pathname)?.[1]
+
+  useEffect(() => {
+    if (needsWorkspace) {
+      setGuestLeaving(false)
+      setDisplayedGuestPath(locationPath)
+      return
+    }
+    if (locationPath === displayedGuestPath) {
+      setGuestLeaving(false)
+      return
+    }
+    const reduced = typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const nextUrl = new URL(locationPath, location.origin)
+    const prevUrl = new URL(displayedGuestPath, location.origin)
+    const nextSurface = session === 'login' && nextUrl.pathname === '/' ? 'landing' : 'access'
+    const prevSurface = session === 'login' && prevUrl.pathname === '/' ? 'landing' : 'access'
+    // Keep Access mounted and let it morph in-place between /login and /register.
+    if (reduced || nextSurface === prevSurface || session !== 'login') {
+      setGuestLeaving(false)
+      setDisplayedGuestPath(locationPath)
+      return
+    }
+    setGuestLeaving(true)
+    const timer = window.setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: 'auto' })
+      setDisplayedGuestPath(locationPath)
+      setGuestLeaving(false)
+    }, 150)
+    return () => window.clearTimeout(timer)
+  }, [locationPath, displayedGuestPath, needsWorkspace, session])
   const [shellReady, setShellReady] = useState(false)
   const markShellReady = useCallback(() => setShellReady(true), [])
 
@@ -118,7 +190,9 @@ function ScreenContent() {
 
   useEffect(() => {
     if (wasWorkspace.current && !needsWorkspace) {
-      setLocationPath(shellRoute())
+      const next = shellRoute()
+      setLocationPath(next)
+      setDisplayedGuestPath(next)
     }
     wasWorkspace.current = needsWorkspace
   }, [needsWorkspace])
@@ -156,8 +230,12 @@ function ScreenContent() {
       pushShellRoute(path)
     }
     setLocationPath(path)
-    window.scrollTo({ top: 0, behavior: 'auto' })
-  }, [hashMode])
+    const nextIsAccess = url.pathname === '/login' || url.pathname === '/register'
+    const currIsAccess = new URL(locationPath, window.location.origin).pathname === '/login' || new URL(locationPath, window.location.origin).pathname === '/register'
+    if (nextIsAccess && currIsAccess) return
+    const reduced = typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduced) window.scrollTo({ top: 0, behavior: 'auto' })
+  }, [hashMode, locationPath])
 
   const curtainOverlay = curtain.phase !== 'hidden' ? (
     <SessionProgress
@@ -194,11 +272,15 @@ function ScreenContent() {
       </>
     )
   }
-  if (session === 'login' && home) {
+  if (session === 'login' && displayedHome) {
     return (
       <>
         {guestStyles}
-        <Landing onLogin={() => navigate('/login')} onRegister={() => navigate('/register')} />
+        <GuestViewport $leaving={guestLeaving}>
+          <div key="landing" className="rs-guest-view" data-leaving={guestLeaving ? '' : undefined}>
+            <Landing onLogin={() => navigate('/login')} onRegister={() => navigate('/register')} />
+          </div>
+        </GuestViewport>
         {curtainOverlay}
       </>
     )
@@ -206,23 +288,27 @@ function ScreenContent() {
   return (
     <>
       {guestStyles}
-      <Access
-        key={invite ?? currentUrl.pathname}
-        session={session}
-        loadingTone={computedTone}
-        invite={invite}
-        retry={retry}
-        guestEmail={accessRoute ? guestEmail : undefined}
-        initialRegister={currentUrl.pathname === '/register'}
-        navigateGuest={accessRoute ? navigate : undefined}
-        onSuccess={next => {
-          if (invite || accessRoute) {
-            window.history.replaceState(window.history.state, '', routeHref('/meetings'))
-            setLocationPath('/meetings')
-          }
-          setSession(next)
-        }}
-      />
+      <GuestViewport $leaving={guestLeaving}>
+        <div key="access" className="rs-guest-view" data-leaving={guestLeaving ? '' : undefined}>
+          <Access
+            key={displayedInvite ?? 'access'}
+            session={session}
+            loadingTone={computedTone}
+            invite={displayedInvite}
+            retry={retry}
+            guestEmail={displayedAccessRoute ? guestEmail : undefined}
+            initialRegister={displayedGuestUrl.pathname === '/register'}
+            navigateGuest={displayedAccessRoute ? navigate : undefined}
+            onSuccess={next => {
+              if (displayedInvite || displayedAccessRoute) {
+                window.history.replaceState(window.history.state, '', routeHref('/meetings'))
+                setLocationPath('/meetings')
+              }
+              setSession(next)
+            }}
+          />
+        </div>
+      </GuestViewport>
       {curtainOverlay}
     </>
   )
