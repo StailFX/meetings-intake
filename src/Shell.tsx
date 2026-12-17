@@ -1434,6 +1434,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
             apiBaseUrl,
             sandbox: Boolean(sandbox),
             embedded: true,
+            registryOnly: true,
             flags: forwardedFlags,
             navigate,
             onChanged: services.notify,
