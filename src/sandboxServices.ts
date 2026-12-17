@@ -82,6 +82,7 @@ export function createSandboxServices(): ApiServices {
     },
     async listTasks() { return [] },
     async getTask() { return null },
+    createTask: unavailable,
     updateTask: unavailable,
     async listQuestions() { return [] },
     setQuestionStatus: unavailable,

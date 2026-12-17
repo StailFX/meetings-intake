@@ -18,6 +18,19 @@ export type MeetingSummary = {
   questionCount: number
 }
 
+export type TaskActivityItem = {
+  at: string
+  actor: string
+  type: string
+  detail?: string
+}
+
+export type ExternalRef = {
+  provider?: string | null
+  key?: string | null
+  url?: string | null
+}
+
 export type TaskItem = {
   id: string
   meetingId: string
@@ -25,9 +38,15 @@ export type TaskItem = {
   runId?: string
   title: string
   assignee?: string | null
+  assigneeUserId?: string | null
   proposedBy?: string
   dueDate?: string | null
   quote?: string | null
+  notes?: string | null
+  rejectionReason?: string | null
+  archived?: boolean
+  externalRef?: ExternalRef | null
+  activity?: TaskActivityItem[]
   status: 'todo' | 'in_progress' | 'done'
   assignmentState?: 'pending' | 'accepted' | 'rejected'
   revision: number
@@ -537,11 +556,41 @@ export function createApiServices(getActor: () => string, apiBaseUrl?: string) {
         throw error
       }
     },
+    async createTask(command: {
+      requestId: string
+      title: string
+      assignee?: string | null
+      assigneeUserId?: string | null
+      dueDate?: string | null
+      notes?: string | null
+      meetingId?: string | null
+      meetingTitle?: string | null
+      segmentId?: string | null
+      quote?: string | null
+      externalRef?: ExternalRef | null
+    }): Promise<TaskItem> {
+      const created = await request<TaskItem>('/tasks', {
+        ...command,
+        actor: getActor(),
+      })
+      notifyEntity('task')
+      return created
+    },
     async updateTask(command: {
       taskId: string
       expectedRevision: number
       requestId: string
-      patch: { assignmentState?: 'accepted' | 'rejected'; status?: 'todo' | 'in_progress' | 'done' }
+      patch: {
+        assignmentState?: 'accepted' | 'rejected'
+        rejectionReason?: string | null
+        status?: 'todo' | 'in_progress' | 'done'
+        assigneeUserId?: string
+        title?: string
+        dueDate?: string | null
+        notes?: string | null
+        archived?: boolean
+        externalRef?: ExternalRef | null
+      }
     }): Promise<TaskItem> {
       const updated = await request<TaskItem>('/tasks/' + encodeURIComponent(command.taskId), {
         requestId: command.requestId,
