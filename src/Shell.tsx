@@ -899,7 +899,7 @@ export const StageContainer = styled.div<{ $leaving?: boolean }>`
 
   @media (prefers-reduced-motion: no-preference) {
     &:not([data-leaving]):not(:has(.rs-remote-wrap)),
-    &:not([data-leaving]) .rs-remote-wrap > .rs-remote-outlet:not([data-pending]) {
+    &:not([data-leaving]) .rs-remote-wrap > .rs-remote-outlet:not([data-pending]):not([data-from-loading]) {
       animation: ${stageEnterKeyframes} 440ms ${SETTLE_EASE} backwards;
     }
 
