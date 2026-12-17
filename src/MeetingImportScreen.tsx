@@ -14,6 +14,27 @@ import { replicaTheme, resolveTheme, shimmerKeyframes, viewEnterKeyframes } from
 export type MeetingDraft = {
   current?: { title: string; meetingDate: string; timeZone: string; participants: string; text: string }
   meetings?: MeetingSummary[]
+  loadedAt?: number
+  pending?: Promise<MeetingSummary[]>
+  byId?: Map<string, SavedMeeting>
+}
+
+export function prewarmMeetings(draft: MeetingDraft, shared: boolean): Promise<MeetingSummary[]> {
+  if (draft.pending) return draft.pending
+  const access = shared ? sharedMeetings : localMeetings
+  const promise = access
+    .list()
+    .then((items) => {
+      draft.meetings = items
+      draft.loadedAt = Date.now()
+      return items
+    })
+    .finally(() => {
+      if (draft.pending === promise) draft.pending = undefined
+    })
+  draft.pending = promise
+  void promise.catch(() => {})
+  return promise
 }
 
 type ImportRoute = { draft?: MeetingDraft; aiParse?: boolean; initialSource?: 'audio'; meetingId?: string; segmentId?: string; shared?: boolean; embedded?: boolean; navigate?: (path: string) => void }
@@ -101,6 +122,18 @@ const importGlobalStyles = css`
     color: var(--ri-muted);
     font-size: 14px;
     font-variant-numeric: tabular-nums;
+  }
+
+  .replica-import .ri-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 
   .replica-import .ri-back {
@@ -867,7 +900,7 @@ function MeetingList({ meetings, navigate }: { meetings: MeetingSummary[] | null
         <ImportSkeletonBar className="ri-skeleton ri-skel-row" />
         <ImportSkeletonBar className="ri-skeleton ri-skel-row" />
         <ImportSkeletonBar className="ri-skeleton ri-skel-row" />
-        <span className="ri-muted">Загрузка встреч…</span>
+        <span className="ri-sr-only">Загрузка встреч…</span>
       </div>
     )
   }
@@ -981,7 +1014,7 @@ function runProgressPercent(progress: RunProgressState | null): number | undefin
   }
 }
 
-function SavedMeetingView({ meeting: initial, access, navigate, aiParse }: { aiParse: boolean; meeting: SavedMeeting; access: MeetingAccess; navigate?: (path: string) => void }) {
+function SavedMeetingView({ meeting: initial, access, navigate, aiParse, onUpdated }: { aiParse: boolean; meeting: SavedMeeting; access: MeetingAccess; navigate?: (path: string) => void; onUpdated?: (meeting: SavedMeeting) => void }) {
   const [editing, setEditing] = useState(false)
   const rosterRequest = useRef<{ input: string; id: string }>()
   const [meeting, setMeeting] = useState(initial)
@@ -1045,7 +1078,9 @@ function SavedMeetingView({ meeting: initial, access, navigate, aiParse }: { aiP
       const input = { title, meetingDate, timeZone, participants, transcript }
       const key = JSON.stringify([meeting.revision, participants])
       if (rosterRequest.current?.input !== key) rosterRequest.current = { input: key, id: crypto.randomUUID() }
-      setMeeting(await access.save(input, rosterRequest.current.id, id, meeting.revision))
+      const updated = await access.save(input, rosterRequest.current.id, id, meeting.revision)
+      setMeeting(updated)
+      onUpdated?.(updated)
     } catch (issue) { setError(message(issue)) }
     finally { setBusy(false) }
   }
@@ -1056,7 +1091,7 @@ function SavedMeetingView({ meeting: initial, access, navigate, aiParse }: { aiP
       <p className="ri-muted">Прежние ссылки на реплики сохранятся.</p>
     </header>
     <MeetingForm access={access} previous={meeting} onCancel={() => setEditing(false)} onSaved={(saved) => {
-      setMeeting(saved); setParticipantInput(saved.participants.join(', ')); setProtocol(undefined); setError(''); setEditing(false)
+      setMeeting(saved); onUpdated?.(saved); setParticipantInput(saved.participants.join(', ')); setProtocol(undefined); setError(''); setEditing(false)
     }} />
   </>
   return <>
@@ -1356,10 +1391,27 @@ function MeetingIndex({ access, navigate, initialSource, draft }: { draft?: Meet
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
+    if (
+      attempt === 0 &&
+      draft?.meetings &&
+      !draft.pending &&
+      draft.loadedAt &&
+      Date.now() - draft.loadedAt < 2000
+    ) {
+      return
+    }
     let stale = false
-    access.list().then((items) => {
+    const promise = attempt === 0 && draft?.pending
+      ? draft.pending
+      : access.list().then((items) => {
+          if (draft) {
+            draft.meetings = items
+            draft.loadedAt = Date.now()
+          }
+          return items
+        })
+    promise.then((items) => {
       if (stale) return
-      if (draft) draft.meetings = items
       setMeetings(items)
     })
       .catch((issue) => { if (!stale) setError(message(issue)) })
@@ -1374,9 +1426,19 @@ function MeetingIndex({ access, navigate, initialSource, draft }: { draft?: Meet
     <div className="ri-workspace-grid">
       <div className="ri-form-col">
         <MeetingForm draft={draft} initialSource={initialSource} access={access} onImported={access === sharedMeetings ? id => {
-          if (draft) draft.current = undefined
+          if (draft) {
+            draft.current = undefined
+            draft.loadedAt = undefined
+          }
           openMeeting(id)
-        } : undefined} onSaved={meeting => openMeeting(meeting.id)} />
+        } : undefined} onSaved={meeting => {
+          if (draft) {
+            draft.loadedAt = undefined
+            draft.byId ??= new Map()
+            draft.byId.set(`${meeting.id}:`, meeting)
+          }
+          openMeeting(meeting.id)
+        }} />
       </div>
       <aside className="ri-list-col" aria-label="Сохранённые встречи">
         <ImportCard className="ri-card ri-saved-card">
@@ -1397,37 +1459,73 @@ function MeetingIndex({ access, navigate, initialSource, draft }: { draft?: Meet
   </>
 }
 
-function SavedRoute({ meetingId, segmentId, access, navigate, aiParse }: { aiParse: boolean; meetingId: string; segmentId?: string; access: MeetingAccess; navigate?: (path: string) => void }) {
-  const [saved, setSaved] = useState<SavedMeeting>()
+function SavedRoute({ meetingId, segmentId, access, navigate, aiParse, draft }: { aiParse: boolean; meetingId: string; segmentId?: string; access: MeetingAccess; navigate?: (path: string) => void; draft?: MeetingDraft }) {
+  const revision = segmentId?.split(':')[0]
+  const detailKey = `${meetingId}:${revision ?? ''}`
+  const [saved, setSaved] = useState<SavedMeeting | undefined>(() => {
+    const cached = draft?.byId?.get(detailKey)
+    if (!cached) return undefined
+    if (segmentId && !cached.transcript.segments.some((s) => s.id === segmentId)) return undefined
+    return cached
+  })
   const [error, setError] = useState('')
   useEffect(() => {
     let stale = false
     async function load() {
       try {
-        const revision = segmentId?.split(':')[0]
         const meeting = await access.get(meetingId, revision)
         if (!meeting) throw new Error('Встреча не найдена.')
         if (segmentId && !meeting.transcript.segments.some((s) => s.id === segmentId)) throw new Error('Реплика не найдена.')
-        if (!stale) setSaved(meeting)
-      } catch (issue) { if (!stale) setError(message(issue)) }
+        if (!stale) {
+          if (draft) {
+            draft.byId ??= new Map()
+            draft.byId.set(detailKey, meeting)
+          }
+          setSaved(meeting)
+        }
+      } catch (issue) {
+        if (!stale) {
+          draft?.byId?.delete(detailKey)
+          setSaved(undefined)
+          setError(message(issue))
+        }
+      }
     }
     void load()
     return () => { stale = true }
-  }, [meetingId, segmentId, access])
+  }, [meetingId, segmentId, revision, detailKey, access, draft])
 
   if (error) return <><p className="ri-back"><a href={routeHref('/meetings')} onClick={spaClick('/meetings', navigate)}>← Все встречи</a></p><p role="alert">{error}</p></>
   if (!saved) {
     return (
-      <div role="status" className="ri-card ri-skeleton-stack" aria-busy="true">
-        <ImportSkeletonBar className="ri-skeleton ri-skel-title" />
-        <ImportSkeletonBar className="ri-skeleton ri-skel-sub" />
-        <ImportSkeletonBar className="ri-skeleton ri-skel-row" />
-        <ImportSkeletonBar className="ri-skeleton ri-skel-row" />
-        <span className="ri-muted">Загрузка встречи…</span>
-      </div>
+      <>
+        <p className="ri-back"><a href={routeHref('/meetings')} onClick={spaClick('/meetings', navigate)}>← Все встречи</a></p>
+        <div role="status" className="ri-card ri-skeleton-stack" aria-busy="true">
+          <ImportSkeletonBar className="ri-skeleton ri-skel-title" />
+          <ImportSkeletonBar className="ri-skeleton ri-skel-sub" />
+          <ImportSkeletonBar className="ri-skeleton ri-skel-row" />
+          <ImportSkeletonBar className="ri-skeleton ri-skel-row" />
+          <span className="ri-sr-only">Загрузка встречи…</span>
+        </div>
+      </>
     )
   }
-  if (!segmentId) return <SavedMeetingView aiParse={aiParse} meeting={saved} access={access} navigate={navigate} />
+  if (!segmentId) return (
+    <SavedMeetingView
+      aiParse={aiParse}
+      meeting={saved}
+      access={access}
+      navigate={navigate}
+      onUpdated={(updated) => {
+        if (draft) {
+          draft.loadedAt = undefined
+          draft.byId ??= new Map()
+          draft.byId.set(detailKey, updated)
+        }
+        setSaved(updated)
+      }}
+    />
+  )
   const segments = saved.transcript.segments
   const segment = segments.find((s) => s.id === segmentId)
   if (!segment) return <p role="alert">Реплика не найдена.</p>
@@ -1457,6 +1555,7 @@ export default function MeetingImportScreen({ initialSource, draft, aiParse = tr
         <SavedRoute
           aiParse={aiParse}
           access={access}
+          draft={draft}
           key={JSON.stringify([meetingId, segmentId, shared])}
           meetingId={meetingId}
           segmentId={segmentId}

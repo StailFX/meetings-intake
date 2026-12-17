@@ -3,16 +3,15 @@ import { Global, css, keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Provider, ReactReduxContext } from 'react-redux'
-import MeetingImportScreen, { type MeetingDraft } from './MeetingImportScreen'
+import MeetingImportScreen, { prewarmMeetings, type MeetingDraft } from './MeetingImportScreen'
 import { ConfirmationContext, useConfirmAction } from './ConfirmAction'
 import { AudioGuard } from './AudioImport'
-import type { Agenda } from './agendaModel'
-import AgendaScreen from './AgendaScreen'
+import AgendaScreen, { prewarmAgendas, type AgendaCache } from './AgendaScreen'
 import { Access, Team, UserMenu, prewarmTeamMembers, useSession, type SessionControl, type TeamCache } from './Team'
 import { Landing } from './Landing'
-import { apiJson, expireTeamSession, createApiServices, type SourceListItem } from './apiClient'
+import { apiJson, expireTeamSession, createApiServices } from './apiClient'
 import { RemoteSlot, createRemoteWarmCache, prewarmRemoteSlot } from './RemoteSlot'
-import { SourcesScreen } from './SourcesScreen'
+import { SourcesScreen, prewarmSources, type SourcesCache } from './SourcesScreen'
 import { ShellErrorBoundary } from './ShellErrorBoundary'
 import { createSandboxServices } from './sandboxServices'
 import { pushShellRoute, shellIndex, shellRoute } from './shellRouting'
@@ -905,7 +904,7 @@ export const StageContainer = styled.div<{ $leaving?: boolean }>`
     }
 
     &:not([data-leaving]) :is(.ri-pagehead, .rs-pagehead, .ra-heading),
-    &:not([data-leaving]) .rs-remote-wrap > .rs-remote-outlet:not([data-pending]) header:has(h1) {
+    &:not([data-leaving]) .rs-remote-wrap > .rs-remote-outlet:not([data-pending]):not([data-from-loading]) header:has(h1) {
       animation: ${headRiseKeyframes} 460ms ${SETTLE_EASE} backwards;
     }
   }
@@ -1176,8 +1175,8 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
   ])
   // Only keep unsaved draft and warm caches while this exact identity owns the shell.
   const meetingDraft = useMemo<MeetingDraft>(() => ({}), [session, sessionScopeKey])
-  const agendaCache = useMemo<{ agendas?: Agenda[] }>(() => ({}), [session, sessionScopeKey])
-  const sourcesCache = useMemo<{ meetings?: SourceListItem[] }>(() => ({}), [session, sessionScopeKey])
+  const agendaCache = useMemo<AgendaCache>(() => ({}), [session, sessionScopeKey])
+  const sourcesCache = useMemo<SourcesCache>(() => ({}), [session, sessionScopeKey])
   const teamCache = useMemo<TeamCache>(() => ({}), [session, sessionScopeKey])
   const remoteWarmCache = useMemo(() => createRemoteWarmCache(), [session, sessionScopeKey])
   useEffect(() => () => remoteWarmCache.dispose(), [remoteWarmCache])
@@ -1460,6 +1459,11 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
   const buildRemoteConfigRef = useRef(buildRemoteConfig)
   buildRemoteConfigRef.current = buildRemoteConfig
 
+  const parsedId = parsed.section === 'agenda' ? parsed.id : undefined
+  const parsedMeetingId = 'meetingId' in parsed ? parsed.meetingId : undefined
+  const parsedRef = useRef(parsed)
+  parsedRef.current = parsed
+
   useEffect(() => {
     if (locationPath === displayedPath) {
       setStageLeaving(false)
@@ -1473,12 +1477,23 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
       if (!sameSection) window.scrollTo({ top: 0, behavior: 'auto' })
       return
     }
-    // Start importing and mounting the clicked remote section in parallel with the outgoing fade.
-    const nextRemote = buildRemoteConfigRef.current(parsed)
+    // Start importing and mounting the clicked remote section or fetching local tab data
+    // in parallel with the outgoing fade.
+    const nextRemote = buildRemoteConfigRef.current(parsedRef.current)
     if (nextRemote) {
       prewarmRemoteSlot(remoteWarmCache, nextRemote)
     } else if (parsed.section === 'team' && account?.role === 'owner' && !teamCache.members) {
       void prewarmTeamMembers(teamCache)
+    } else if (parsed.section === 'agenda' && writable && flags.agenda && !parsedId && !agendaCache.agendas) {
+      void prewarmAgendas(agendaCache, services)
+    } else if (
+      (parsed.section === 'sources' || (parsed.section === 'meetings' && !writable)) &&
+      !parsedMeetingId &&
+      !sourcesCache.meetings
+    ) {
+      void prewarmSources(sourcesCache, services)
+    } else if (parsed.section === 'meetings' && writable && !parsedMeetingId && !meetingDraft.meetings) {
+      void prewarmMeetings(meetingDraft, !sandbox)
     }
     setStageLeaving(true)
     const timer = window.setTimeout(() => {
@@ -1492,11 +1507,19 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
     displayedPath,
     parsed.section,
     parsed.route,
+    parsedId,
+    parsedMeetingId,
     displayedParsed.section,
     session,
     account?.role,
+    writable,
+    flags.agenda,
+    services,
     remoteWarmCache,
     teamCache,
+    agendaCache,
+    sourcesCache,
+    meetingDraft,
   ])
 
   const activeNavRef = useRef<HTMLAnchorElement>(null)
