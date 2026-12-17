@@ -86,7 +86,7 @@ export function resolveLoadingTone(): LoadingTone {
   try {
     const raw = typeof window !== 'undefined' ? shellRoute() : '/'
     const path = raw.split('?')[0].replace(/\/+$/, '') || '/'
-    if (path === '/' || path === '/login' || path === '/register' || /^\/invite\/[^/]+$/.test(path)) {
+    if (path === '/' || path === '/login' || path === '/register' || /^\/invite\/[^/]+$/.test(path) || /^\/reset-password\/[^/]+$/.test(path)) {
       return 'dark'
     }
   } catch {
@@ -499,6 +499,13 @@ const Center = styled.main`
     box-shadow: 0 10px 22px -12px rgba(16, 63, 54, 0.55);
   }
 
+  .access-help-note {
+    margin: -4px 0 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: ${theme.muted};
+  }
+
   .access-footer {
     border-top: 1px solid rgba(16, 63, 54, 0.1);
     padding-top: 16px;
@@ -713,30 +720,31 @@ export function useSession(enabled: boolean, apiBaseUrl: string): SessionControl
   return { session, account, setSession, retry: () => setAttempt(n => n + 1) }
 }
 
-export function Access({ session, retry, invite, onSuccess, initialRegister = false, guestEmail, navigateGuest, loadingTone }: {
-  session: Session; retry: () => void; invite?: string; onSuccess: (account: Identity) => void
+export function Access({ session, retry, invite, resetToken, onSuccess, initialRegister = false, guestEmail, navigateGuest, loadingTone }: {
+  session: Session; retry: () => void; invite?: string; resetToken?: string; onSuccess: (account: Identity) => void
   guestEmail?: { current: string }
   initialRegister?: boolean; navigateGuest?: (route: '/' | '/login' | '/register') => void
   loadingTone?: LoadingTone
 }) {
   const [fields, setFields] = useState<Record<string, string>>({})
-  const [register, setRegister] = useState(initialRegister)
+  const [register, setRegister] = useState(Boolean(initialRegister) && !invite && !resetToken)
   const [swapped, setSwapped] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const cardRef = useRef<HTMLElement>(null)
   const settledHeightRef = useRef<number | null>(null)
   const morphingRef = useRef(false)
   const previousForm = useRef(register)
-  const syncedInitialRef = useRef(initialRegister)
+  const syncedInitialRef = useRef(Boolean(initialRegister) && !invite && !resetToken)
 
   useEffect(() => {
-    if (syncedInitialRef.current === initialRegister) return
-    syncedInitialRef.current = initialRegister
-    setRegister(initialRegister)
+    const next = Boolean(initialRegister) && !invite && !resetToken
+    if (syncedInitialRef.current === next) return
+    syncedInitialRef.current = next
+    setRegister(next)
     setError('')
     setFields({})
     setSwapped(true)
-  }, [initialRegister])
+  }, [initialRegister, invite, resetToken])
 
   useEffect(() => {
     const card = cardRef.current
@@ -784,7 +792,7 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
   }, [register])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const title = invite ? 'Принять приглашение' : register ? 'Регистрация команды' : 'Вход'
+  const title = resetToken ? 'Новый пароль' : invite ? 'Принять приглашение' : register ? 'Регистрация команды' : 'Вход'
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -797,12 +805,12 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
     if (!body.email) issues.email = 'Введите email.'
     else if (!emailPattern.test(body.email)) issues.email = 'Проверьте адрес электронной почты.'
     if (!body.password) issues.password = 'Введите пароль.'
-    else if (register && body.password.length < 10) issues.password = 'В пароле должно быть не менее 10 символов.'
+    else if ((register || resetToken) && body.password.length < 10) issues.password = 'В пароле должно быть не менее 10 символов.'
     setFields(issues)
     setError('')
     const first = Object.keys(issues)[0]
     if (first) {
-      if (!register && !body.email && !body.password) setError('Введите email и пароль.')
+      if (!register && !resetToken && !body.email && !body.password) setError('Введите email и пароль.')
       event.currentTarget.querySelector<HTMLInputElement>(`input[name="${first}"]`)?.focus()
       return
     }
@@ -810,7 +818,14 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
     setBusy(true)
     setError('')
     try {
-      onSuccess(await signIn(invite ? `/invites/${encodeURIComponent(invite)}/accept` : register ? '/auth/register' : '/auth/login', body))
+      const endpoint = resetToken
+        ? `/auth/reset-password/${encodeURIComponent(resetToken)}` as const
+        : invite
+          ? `/invites/${encodeURIComponent(invite)}/accept` as const
+          : register
+            ? '/auth/register' as const
+            : '/auth/login' as const
+      onSuccess(await signIn(endpoint, body))
     } catch (err) {
       setError(message(err))
     } finally {
@@ -885,17 +900,19 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
             </div>
             {session !== 'error' && (
               <div
-                key={invite ? 'invite' : register ? 'register' : 'login'}
+                key={resetToken ? 'reset' : invite ? 'invite' : register ? 'register' : 'login'}
                 className="access-head-swap"
                 data-swapped={swapped ? 'true' : undefined}
               >
                 <h1 ref={heading} tabIndex={-1}>{title}</h1>
                 <p className="access-subtitle">
-                  {invite
-                    ? 'Если у вас уже есть аккаунт, введите свой email и пароль. Для нового аккаунта укажите также имя.'
-                    : register
-                      ? 'Создайте пространство для встреч и поручений. Пригласить коллег можно позже.'
-                      : 'Войдите в рабочее пространство вашей команды.'}
+                  {resetToken
+                    ? 'Введите email вашего аккаунта и задайте новый пароль не короче 10 символов.'
+                    : invite
+                      ? 'Если у вас уже есть аккаунт, введите свой email и пароль. Для нового аккаунта укажите также имя.'
+                      : register
+                        ? 'Создайте пространство для встреч и поручений. Пригласить коллег можно позже.'
+                        : 'Войдите в рабочее пространство вашей команды.'}
                 </p>
               </div>
             )}
@@ -918,7 +935,7 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
                   setError('')
                 }}
               >
-                {(register || invite) && (
+                {(register || invite) && !resetToken && (
                   <div className="access-extra-fields" data-swapped={swapped ? 'true' : undefined}>
                     {register && (
                       <TextField
@@ -956,18 +973,23 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
                 <PasswordField
                   name="password"
                   error={fields.password}
-                  label="Пароль"
+                  label={resetToken ? 'Новый пароль' : 'Пароль'}
                   required
                   maxLength={256}
-                  hint={register || invite ? 'Для нового аккаунта — не менее 10 символов' : undefined}
-                  autoComplete={register ? 'new-password' : 'current-password'}
+                  hint={resetToken ? 'Не менее 10 символов' : register || invite ? 'Для нового аккаунта — не менее 10 символов' : undefined}
+                  autoComplete={register || resetToken ? 'new-password' : 'current-password'}
                 />
                 {error && <p className="access-alert" role="alert">{error}</p>}
                 <Button type="submit" className="access-submit" loading={busy}>
-                  {invite ? title : register ? 'Создать команду' : 'Войти'}
+                  {resetToken ? 'Сохранить пароль и войти' : invite ? title : register ? 'Создать команду' : 'Войти'}
                 </Button>
+                {!register && !invite && !resetToken && (
+                  <p className="access-help-note">
+                    Забыли пароль? Владелец команды может выпустить одноразовую ссылку для сброса в разделе «Команда».
+                  </p>
+                )}
               </form>
-              {!invite && (
+              {!invite && !resetToken && (
                 <div
                   key={register ? 'register-foot' : 'login-foot'}
                   className="access-footer"

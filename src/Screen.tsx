@@ -103,12 +103,14 @@ function ScreenContent() {
   const home = currentUrl.pathname === '/'
   const accessRoute = currentUrl.pathname === '/login' || currentUrl.pathname === '/register'
   const invite = /^\/invite\/([^/]+)\/?$/.exec(currentUrl.pathname)?.[1]
-  const needsWorkspace = session === 'legacy' || (Boolean(account) && !invite)
+  const resetToken = /^\/reset-password\/([^/]+)\/?$/.exec(currentUrl.pathname)?.[1]
+  const needsWorkspace = session === 'legacy' || (Boolean(account) && !invite && !resetToken)
 
   const displayedGuestUrl = new URL(wasWorkspace.current ? livePath : displayedGuestPath, location.origin)
   const displayedHome = displayedGuestUrl.pathname === '/'
   const displayedAccessRoute = displayedGuestUrl.pathname === '/login' || displayedGuestUrl.pathname === '/register'
   const displayedInvite = /^\/invite\/([^/]+)\/?$/.exec(displayedGuestUrl.pathname)?.[1]
+  const displayedResetToken = /^\/reset-password\/([^/]+)\/?$/.exec(displayedGuestUrl.pathname)?.[1]
 
   useEffect(() => {
     if (needsWorkspace) {
@@ -149,7 +151,7 @@ function ScreenContent() {
   const isLoading = session === 'loading' || (needsWorkspace && !shellReady)
   const computedTone: LoadingTone = needsWorkspace
     ? 'light'
-    : (home || accessRoute || Boolean(invite)) && !readSessionToken()
+    : (home || accessRoute || Boolean(invite) || Boolean(resetToken)) && !readSessionToken()
       ? 'dark'
       : 'light'
   const [curtain, setCurtain] = useState<{ phase: 'visible' | 'leaving' | 'hidden'; tone: LoadingTone; caption?: string }>(() => ({
@@ -291,16 +293,17 @@ function ScreenContent() {
       <GuestViewport $leaving={guestLeaving}>
         <div key="access" className="rs-guest-view" data-leaving={guestLeaving ? '' : undefined}>
           <Access
-            key={displayedInvite ?? 'access'}
+            key={displayedInvite ?? displayedResetToken ?? 'access'}
             session={session}
             loadingTone={computedTone}
             invite={displayedInvite}
+            resetToken={displayedResetToken}
             retry={retry}
             guestEmail={displayedAccessRoute ? guestEmail : undefined}
             initialRegister={displayedGuestUrl.pathname === '/register'}
             navigateGuest={displayedAccessRoute ? navigate : undefined}
             onSuccess={next => {
-              if (displayedInvite || displayedAccessRoute) {
+              if (displayedInvite || displayedResetToken || displayedAccessRoute) {
                 window.history.replaceState(window.history.state, '', routeHref('/meetings'))
                 setLocationPath('/meetings')
               }
