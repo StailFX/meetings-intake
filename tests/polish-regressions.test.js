@@ -115,8 +115,12 @@ describe('Shell navigation, skip link, motion tokens and RemoteSlot skeleton', (
     expect(shellSrc).toContain('prewarmAgendas')
     expect(shellSrc).toContain('prewarmSources')
     expect(shellSrc).toContain('prewarmMeetings')
+    expect(shellSrc).toContain('viewTransitionKey')
     expect(shellSrc).not.toContain('startViewTransition')
     expect(shellSrc).not.toContain('::view-transition-old(replica-section)')
+    const screenSrc = fs.readFileSync(path.join(__dirname, '../src/Screen.tsx'), 'utf8')
+    expect(screenSrc).toContain("key={displayedInvite ?? 'access'}")
+    expect(screenSrc).toContain('GuestViewport')
   })
 
   test('createRemoteWarmCache evicts and disposes mounted remotes cleanly on session reset', () => {

@@ -1,7 +1,7 @@
 import { keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
 import { Button, ButtonBase, PasswordField, ReplicaMark, TextField, tokens } from '@replica/ui'
-import { useEffect, useId, useRef, useState, type FormEvent, type HTMLAttributes } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type HTMLAttributes } from 'react'
 import { expireTeamSession, getIdentity, readSessionToken, signIn, subscribeUnauthorized, type Identity } from './apiClient'
 import { sandbox } from './releaseRuntime'
 import { shellRoute } from './shellRouting'
@@ -53,6 +53,16 @@ const accessEnter = keyframes`
   from {
     opacity: 0;
     transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+`
+const accessSwap = keyframes`
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -413,6 +423,25 @@ const Center = styled.main`
     gap: 8px;
   }
 
+  .access-head-swap {
+    display: grid;
+    gap: 8px;
+  }
+
+  .access-extra-fields {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .access-head-swap[data-swapped='true'],
+    .access-extra-fields[data-swapped='true'],
+    .access-footer[data-swapped='true'] {
+      animation: ${accessSwap} 340ms cubic-bezier(0.22, 0.61, 0.26, 1) backwards;
+    }
+  }
+
   .access-card-brand {
     display: inline-flex;
     align-items: center;
@@ -692,13 +721,66 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
 }) {
   const [fields, setFields] = useState<Record<string, string>>({})
   const [register, setRegister] = useState(initialRegister)
+  const [swapped, setSwapped] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
+  const cardRef = useRef<HTMLElement>(null)
+  const settledHeightRef = useRef<number | null>(null)
+  const morphingRef = useRef(false)
   const previousForm = useRef(register)
+  const syncedInitialRef = useRef(initialRegister)
+
   useEffect(() => {
+    if (syncedInitialRef.current === initialRegister) return
+    syncedInitialRef.current = initialRegister
+    setRegister(initialRegister)
+    setError('')
+    setFields({})
+    setSwapped(true)
+  }, [initialRegister])
+
+  useEffect(() => {
+    const card = cardRef.current
+    if (!card || typeof ResizeObserver === 'undefined') return
+    const updateHeight = () => {
+      if (!morphingRef.current) {
+        settledHeightRef.current = card.offsetHeight
+      }
+    }
+    updateHeight()
+    const observer = new ResizeObserver(updateHeight)
+    observer.observe(card)
+    return () => observer.disconnect()
+  }, [session])
+
+  useLayoutEffect(() => {
     if (previousForm.current === register) return
     previousForm.current = register
     heading.current?.focus({ preventScroll: true })
     heading.current?.closest('main')?.scrollIntoView({ block: 'start', behavior: 'instant' })
+
+    const card = cardRef.current
+    const from = settledHeightRef.current
+    const reduced = typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!card || from === null || reduced || window.innerHeight < 460 || typeof card.animate !== 'function') return
+    const to = card.offsetHeight
+    if (Math.abs(to - from) < 2) return
+
+    morphingRef.current = true
+    card.style.overflow = 'hidden'
+    const anim = card.animate(
+      [{ height: `${from}px` }, { height: `${to}px` }],
+      { duration: 380, easing: 'cubic-bezier(0.22, 0.61, 0.26, 1)' },
+    )
+    const cleanup = () => {
+      morphingRef.current = false
+      card.style.overflow = ''
+      settledHeightRef.current = card.offsetHeight
+    }
+    anim.onfinish = cleanup
+    anim.oncancel = cleanup
+    return () => {
+      anim.cancel()
+    }
   }, [register])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -795,14 +877,18 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
             </li>
           </ol>
         </div>
-        <Panel className="access-card">
+        <Panel ref={cardRef} className="access-card">
           <div className="access-card-head">
             <div className="access-card-brand">
               <ReplicaMark size={30} />
               <span>Реплика</span>
             </div>
             {session !== 'error' && (
-              <>
+              <div
+                key={invite ? 'invite' : register ? 'register' : 'login'}
+                className="access-head-swap"
+                data-swapped={swapped ? 'true' : undefined}
+              >
                 <h1 ref={heading} tabIndex={-1}>{title}</h1>
                 <p className="access-subtitle">
                   {invite
@@ -811,7 +897,7 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
                       ? 'Создайте пространство для встреч и поручений. Пригласить коллег можно позже.'
                       : 'Войдите в рабочее пространство вашей команды.'}
                 </p>
-              </>
+              </div>
             )}
           </div>
           {session === 'error' ? (
@@ -832,27 +918,29 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
                   setError('')
                 }}
               >
-                {register && (
-                  <TextField
-                    name="teamName"
-                    error={fields.teamName}
-                    label="Название команды"
-                    placeholder="Например, Команда продукта"
-                    required
-                    maxLength={150}
-                    autoComplete="organization"
-                  />
-                )}
                 {(register || invite) && (
-                  <TextField
-                    name="name"
-                    error={fields.name}
-                    label="Имя"
-                    placeholder="Как к вам обращаться"
-                    required={register}
-                    maxLength={150}
-                    autoComplete="name"
-                  />
+                  <div className="access-extra-fields" data-swapped={swapped ? 'true' : undefined}>
+                    {register && (
+                      <TextField
+                        name="teamName"
+                        error={fields.teamName}
+                        label="Название команды"
+                        placeholder="Например, Команда продукта"
+                        required
+                        maxLength={150}
+                        autoComplete="organization"
+                      />
+                    )}
+                    <TextField
+                      name="name"
+                      error={fields.name}
+                      label="Имя"
+                      placeholder="Как к вам обращаться"
+                      required={register}
+                      maxLength={150}
+                      autoComplete="name"
+                    />
+                  </div>
                 )}
                 <TextField
                   name="email"
@@ -880,17 +968,27 @@ export function Access({ session, retry, invite, onSuccess, initialRegister = fa
                 </Button>
               </form>
               {!invite && (
-                <div className="access-footer">
+                <div
+                  key={register ? 'register-foot' : 'login-foot'}
+                  className="access-footer"
+                  data-swapped={swapped ? 'true' : undefined}
+                >
                   <span>{register ? 'Уже есть команда?' : 'Впервые в Реплике?'}</span>
                   <ButtonBase
                     type="button"
                     className="access-switch-btn"
                     disabled={busy}
                     onClick={() => {
-                      if (navigateGuest) return navigateGuest(register ? '/login' : '/register')
+                      if (cardRef.current && !morphingRef.current) {
+                        settledHeightRef.current = cardRef.current.offsetHeight
+                      }
+                      const next = !register
+                      syncedInitialRef.current = next
                       setError('')
                       setFields({})
-                      setRegister(!register)
+                      setSwapped(true)
+                      setRegister(next)
+                      if (navigateGuest) navigateGuest(next ? '/register' : '/login')
                     }}
                   >
                     {register ? 'У меня есть аккаунт' : 'Регистрация команды'}

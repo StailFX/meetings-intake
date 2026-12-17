@@ -1,3 +1,4 @@
+import { keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
 import { Button, ButtonBase, ConfirmDialog, Select, TextField } from '@replica/ui'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
@@ -26,6 +27,17 @@ const TeamLayout = styled.section`
   }
 `
 
+const menuPop = keyframes`
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+`
+
 const Profile = styled.div`
   position: relative;
   min-width: 0;
@@ -40,7 +52,10 @@ const Profile = styled.div`
   > button .rs-avatar { display: inline-flex; }
   > div { position: absolute; z-index: 4; right: 0; top: 100%; background: white; color: #173c31;
     padding: 16px; width: min(205px, 65vw); display: grid; gap: 8px; overflow-wrap: anywhere;
-    border-radius: 16px; box-shadow: 0 8px 26px #102e2826; }
+    border-radius: 16px; box-shadow: 0 8px 26px #102e2826; transform-origin: top right; }
+  @media (prefers-reduced-motion: no-preference) {
+    > div { animation: ${menuPop} 180ms cubic-bezier(0.22, 0.61, 0.26, 1) backwards; }
+  }
 `
 
 export function UserMenu({ account, logout, mobile }: { account: Identity; logout: () => void; mobile?: boolean }) {
