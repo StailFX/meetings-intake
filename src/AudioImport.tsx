@@ -15,9 +15,12 @@ export function timecode(ms: number) {
 type Props = {
   children?: ReactNode
   meeting: api.MeetingFields
+  resumeJobId?: string
   onSaved: (id: string) => void
   onActive: (active: boolean) => void
   onSaving: (busy: boolean) => void
+  onJobChange?: () => void
+  onResumeCleared?: () => void
 }
 
 function matchParticipant(name: string | undefined, participants: readonly string[]): string | undefined {
@@ -26,7 +29,7 @@ function matchParticipant(name: string | undefined, participants: readonly strin
   return participants.find(participant => participant.trim().toLocaleLowerCase('ru') === key)
 }
 
-export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: Props) {
+export function AudioImport({ children, meeting, resumeJobId, onSaved, onSaving, onActive, onJobChange, onResumeCleared }: Props) {
   const [file, setFile] = useState<File>()
   const [job, setJob] = useState<api.Job>()
   const [progress, setProgress] = useState(0)
@@ -44,7 +47,7 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
   const recorder = useRef<MediaRecorder>()
   const timer = useRef<number>()
 
-  const active = !!file || elapsed !== undefined
+  const active = !!file || !!job || elapsed !== undefined
   useEffect(() => { onActive(active) }, [active, onActive])
 
   const guard = useContext(AudioGuard)
@@ -101,8 +104,18 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
 
   function acceptJob(next: api.Job) {
     setJob(next)
+    onJobChange?.()
     if (next.status === 'failed') failed(new Error('Не удалось распознать речь. Проверьте запись.'), 'upload')
   }
+
+  useEffect(() => {
+    if (!resumeJobId || resumeJobId === currentJob.current?.jobId) return
+    setFile(undefined)
+    setEdits({})
+    setSpeakers({})
+    setOffset(0)
+    void poll(resumeJobId)
+  }, [resumeJobId])
 
   async function poll(id: string) {
     setPolling(true)
@@ -227,6 +240,8 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
       setEdits({})
       setSpeakers({})
       setOffset(0)
+      onResumeCleared?.()
+      onJobChange?.()
     } catch (issue) { if (!signal.aborted) failed(issue, 'cancel') }
     finally { if (!signal.aborted) setCancelling(false) }
   }
@@ -253,6 +268,8 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
       const id = await api.save(job.jobId, { ...meeting, speakerMap, textMap }, signal)
       if (!signal.aborted) {
         release.current?.()
+        onResumeCleared?.()
+        onJobChange?.()
         onSaved(id)
       }
     } catch (issue) { if (!signal.aborted) failed(issue, 'save') }
@@ -286,7 +303,7 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
   const cancelButton = <Button variant="secondary" type="button" disabled={cancelling} onClick={() => void cancel()}>Отменить</Button>
   return <div className="ri-stack">
     {dialog}
-    {!file && elapsed === undefined && <>
+    {!file && !job && elapsed === undefined && <>
       <p>Выберите файл или запишите встречу. Распознавание начнётся автоматически.</p>
       <FileDropzone label="Аудиофайл" accept=".wav,.mp3,.m4a,.ogg,.webm,.flac" maxSize={limit}
         hint="WAV, MP3, M4A, OGG, WEBM или FLAC · до 100 МБ и 3 часов"
@@ -301,8 +318,8 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
     {file && <div className="ri-actions">
       <Button variant="secondary" type="button" onClick={() => download(file)}>Скачать запись</Button>
     </div>}
-    {file && !segments.length && <span className="ri-file-name">{file.name}</span>}
-    {!error && (cancelling || elapsed === -1 || (file && !segments.length)) && (
+    {(file || job) && !segments.length && <span className="ri-file-name">{file?.name ?? job?.fileName ?? 'Аудиозапись'}</span>}
+    {!error && (cancelling || elapsed === -1 || ((file || job) && !segments.length)) && (
       <div role="status">
         <ProgressBar label={stage} value={percent} height={14} tone="pine" />
       </div>
@@ -310,7 +327,7 @@ export function AudioImport({ children, meeting, onSaved, onSaving, onActive }: 
     {!!segments.length && !cancelling && <div className="ri-ready">
       <div role="status">
         <strong>Расшифровка готова</strong>
-        <span className="ri-ready-name">{file?.name}</span>
+        <span className="ri-ready-name">{file?.name ?? job?.fileName ?? ''}</span>
       </div>
       <div className="ri-actions">
         <Button type="button" variant="secondary" onClick={() => {

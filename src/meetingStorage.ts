@@ -3,11 +3,20 @@ import type { ParsedTranscript } from './transcriptImport'
 const databaseName = 'replica-meetings-preview'
 const tables = ['meetings', 'revisions', 'receipts']
 
+export type LatestRunInfo = {
+  runId: string
+  phase: string
+  actionCount: number
+  publishedCount: number
+  sourceRevisionId?: string | null
+}
+
 export type MeetingInput = {
   title: string
   meetingDate: string
   timeZone: string
   participants: string[]
+  agendaId?: string | null
   transcript: ParsedTranscript
 }
 
@@ -17,6 +26,8 @@ export type SavedMeeting = MeetingInput & {
   revision: number
   createdAt: string
   updatedAt: string
+  archived?: boolean
+  latestRun?: LatestRunInfo
 }
 
 type MeetingPointer = Pick<SavedMeeting, 'id' | 'sourceRevisionId' | 'revision' | 'createdAt'>

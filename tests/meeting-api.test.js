@@ -423,3 +423,27 @@ test('does not retry non-idempotent POST requests without requestId on NetworkEr
   )
   expect(global.fetch).toHaveBeenCalledTimes(2)
 })
+
+test('sharedMeetings.patchMetadata sends PATCH and returns updated meeting with latestRun', async () => {
+  const updated = {
+    ...row,
+    title: 'Новое название',
+    archived: true,
+    latestRun: { runId: 'r1', phase: 'review', actionCount: 2, publishedCount: 0, sourceRevisionId: row.sourceRevisionId },
+  }
+  global.fetch.mockResolvedValueOnce(Response.json(updated))
+  const res = await api.sharedMeetings.patchMetadata(row.id, { title: 'Новое название', archived: true })
+  expect(res).toEqual(updated)
+  const [url, init] = global.fetch.mock.calls[1]
+  expect(url).toBe('/api/meetings/' + row.id)
+  expect(init.method).toBe('PATCH')
+  expect(JSON.parse(init.body)).toEqual({ title: 'Новое название', archived: true })
+})
+
+test('sharedMeetings.remove sends DELETE to /meetings/:id', async () => {
+  global.fetch.mockResolvedValueOnce(Response.json({ deleted: true }))
+  await api.sharedMeetings.remove(row.id)
+  const [url, init] = global.fetch.mock.calls[1]
+  expect(url).toBe('/api/meetings/' + row.id)
+  expect(init.method).toBe('DELETE')
+})

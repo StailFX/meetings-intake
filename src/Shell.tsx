@@ -1524,7 +1524,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
       !sourcesCache.meetings
     ) {
       void prewarmSources(sourcesCache, services)
-    } else if (parsed.section === 'meetings' && writable && !parsedMeetingId && !meetingDraft.meetings) {
+    } else if (parsed.section === 'meetings' && writable && !parsedMeetingId && (!meetingDraft.meetings || !meetingDraft.loadedAt)) {
       void prewarmMeetings(meetingDraft, !sandbox)
     }
     const isSubview = sameSection
@@ -1875,7 +1875,19 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                       aiParse={flags.aiParse}
                       embedded
                       shared={!sandbox}
+                      teamMode={Boolean(account)}
+                      canInvite={account?.role === 'owner'}
                       initialSource={!sandbox && displayedUrl.searchParams.get('source') === 'audio' ? 'audio' : undefined}
+                      prefill={
+                        displayedUrl.searchParams.get('agendaId') || displayedUrl.searchParams.get('title')
+                          ? {
+                              agendaId: displayedUrl.searchParams.get('agendaId') ?? undefined,
+                              title: displayedUrl.searchParams.get('title') ?? undefined,
+                              meetingDate: displayedUrl.searchParams.get('date') ?? undefined,
+                              participants: displayedUrl.searchParams.get('participants') ?? undefined,
+                            }
+                          : undefined
+                      }
                       meetingId={displayedParsed.meetingId}
                       navigate={navigate}
                     />
