@@ -5,6 +5,7 @@ import { Icon } from './Icons'
 import { Stage } from './DemoStyles'
 import { DemoTask } from './DemoTask'
 import { VoicePlayer, type VoicePlayerHandle } from './VoicePlayer'
+import { meetingDate, meetingDateShort } from './dates'
 import { scenarios } from './scenarios'
 import type { initialState, reducer } from './demoState'
 
@@ -138,7 +139,7 @@ export const MeetingDemo = forwardRef<DemoHandle, Props>(function MeetingDemo({ 
       <div className="recording">
         <div className="row meeting">
           <h2>Планёрка о запуске</h2>
-          <time dateTime="2026-12-15">15 дек 2026</time>
+          <time dateTime={meetingDate}>{meetingDateShort}</time>
           <IconButton title="Сначала" aria-label="Сначала" onClick={() => change()}><Icon name="reset" size={18}/></IconButton>
         </div>
         {scene.audio

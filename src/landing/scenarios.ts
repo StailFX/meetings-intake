@@ -1,3 +1,5 @@
+import { meetingDate, nextWeekday } from './dates'
+
 type Part = {
   kind: 'name' | 'date' | 'action' | 'plain'
   text: string
@@ -24,7 +26,7 @@ export const scenarios = [
     name: 'Анна',
     genitive: 'Анны',
     task: 'Подготовить смету на запуск',
-    date: '2026-12-16',
+    date: nextWeekday(meetingDate, 3),
     audio: 'estimate',
     parts: [
       { kind: 'name', text: 'Анна' },
@@ -40,7 +42,7 @@ export const scenarios = [
     name: 'Олег',
     genitive: 'Олега',
     task: 'Отправить макет афиши',
-    date: '2026-12-17',
+    date: nextWeekday(meetingDate, 4),
     audio: 'poster',
     parts: [
       { kind: 'name', text: 'Олег' },
@@ -56,7 +58,7 @@ export const scenarios = [
     name: 'Лена',
     genitive: 'Лены',
     task: 'Опубликовать анонс',
-    date: '2026-12-18',
+    date: nextWeekday(meetingDate, 5),
     audio: 'launch',
     parts: [
       { kind: 'name', text: 'Лена' },
