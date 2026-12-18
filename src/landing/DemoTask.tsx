@@ -2,6 +2,7 @@ import { Button, ButtonBase, DatePicker } from '@replica/ui'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { scrollToContent } from './useLandingMotion'
 import { Icon } from './Icons'
+import { meetingDate } from './dates'
 import { formatDate, steps, type initialState, type reducer, type Step } from './demoState'
 import { scenarios } from './scenarios'
 
@@ -101,7 +102,7 @@ export function DemoTask({ state, dispatch, interrupt, onRegister, onSummary, on
       <span data-field="name" className="person"><span className="avatar" aria-hidden="true">{scene.name[0]}</span>{scene.name}</span>
       <div data-field="date" onClickCapture={interrupt} onKeyDownCapture={interrupt}>
         {draft ? <DatePicker className="date" label="Срок" hideLabel placeholder="Указать срок"
-          today="2026-12-15" todayLabel="День встречи" min="2026-12-15" value={date}
+          today={meetingDate} todayLabel="День встречи" min={meetingDate} value={date}
           onChange={value => dispatch({ type: 'setDate', date: value })} /> :
           date && <span className="deadline"><Icon name="calendar" size={17}/>{formatDate(date)}</span>}
       </div>

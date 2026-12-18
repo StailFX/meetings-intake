@@ -1,17 +1,28 @@
 const { loadTsx } = require('./load-tsx.cjs')
+const { addDays, meetingDate, nextWeekday } = loadTsx('landing/dates.ts')
 const { scenarios } = loadTsx('landing/scenarios.ts')
 const { initialState, reducer } = loadTsx('landing/demoState.ts')
 
 const advance = (state) => reducer(state, { type: 'advance', from: state.step })
 const setDate = (state, date) => reducer(state, { type: 'setDate', date })
 
+const wedDate = nextWeekday(meetingDate, 3)
+const thuDate = nextWeekday(meetingDate, 4)
+const friDate = nextWeekday(meetingDate, 5)
+const beforeMeeting = addDays(meetingDate, -1)
+const laterDate = addDays(meetingDate, 5)
+
 test('quote segments follow speech order and match the three recordings and one text example', () => {
   expect(scenarios.map(({ label, quote, date, audio }) => [label, quote, date, audio])).toEqual([
-    ['Смета', 'Анна, к среде подготовь смету на запуск.', '2026-12-16', 'estimate'],
-    ['Афиша', 'Олег, пришли макет афиши в четверг.', '2026-12-17', 'poster'],
-    ['Анонс', 'Лена, в пятницу опубликуй анонс.', '2026-12-18', 'launch'],
+    ['Смета', 'Анна, к среде подготовь смету на запуск.', wedDate, 'estimate'],
+    ['Афиша', 'Олег, пришли макет афиши в четверг.', thuDate, 'poster'],
+    ['Анонс', 'Лена, в пятницу опубликуй анонс.', friDate, 'launch'],
     ['Без срока', 'Олег, запроси у клиента исходники баннеров.', null, null],
   ])
+  expect(new Date(`${wedDate}T00:00:00Z`).getUTCDay()).toBe(3)
+  expect(new Date(`${thuDate}T00:00:00Z`).getUTCDay()).toBe(4)
+  expect(new Date(`${friDate}T00:00:00Z`).getUTCDay()).toBe(5)
+  expect(nextWeekday('2026-12-18', 3)).toBe('2026-12-23')
   for (const { parts, quote, name } of scenarios) {
     expect(parts.map(part => part.text).join('')).toBe(quote)
     expect(parts[0]).toEqual({ kind: 'name', text: name })
@@ -21,14 +32,14 @@ test('quote segments follow speech order and match the three recordings and one 
 })
 
 test('an edited date stays local through publication, completion, reopening and undo', () => {
-  expect(initialState).toEqual({ index: 0, date: '2026-12-16', step: 'draft', history: [] })
-  const draft = setDate(initialState, '2026-12-17')
+  expect(initialState).toEqual({ index: 0, date: wedDate, step: 'draft', history: [] })
+  const draft = setDate(initialState, thuDate)
   let state = draft
   for (const step of ['pending', 'todo', 'in_progress', 'done', 'in_progress']) {
     const previous = state
     state = advance(previous)
     expect(state.step).toBe(step)
-    expect(state.date).toBe('2026-12-17')
+    expect(state.date).toBe(thuDate)
     expect(setDate(state, null)).toBe(state)
     expect(reducer(state, { type: 'advance', from: previous.step })).toBe(state)
     expect(reducer(state, { type: 'back' })).toEqual(previous)
@@ -36,7 +47,7 @@ test('an edited date stays local through publication, completion, reopening and 
   for (let i = 0; i < 5; i++) state = reducer(state, { type: 'back' })
   expect(state).toEqual(draft)
   expect(reducer(state, { type: 'back' })).toBe(state)
-  expect(scenarios[0].date).toBe('2026-12-16')
+  expect(scenarios[0].date).toBe(wedDate)
 })
 
 test('publication requires a date even if the scenario originally had one', () => {
@@ -45,11 +56,11 @@ test('publication requires a date even if the scenario originally had one', () =
   expect(advance(cleared)).toBe(cleared)
   const undated = reducer(initialState, { type: 'select', index: 3 })
   expect(advance(undated)).toBe(undated)
-  expect(advance(setDate(undated, '2026-12-15')).step).toBe('pending')
+  expect(advance(setDate(undated, meetingDate)).step).toBe('pending')
 })
 
 test('only real calendar dates from the meeting day onward are accepted', () => {
-  for (const date of ['2026-12-14', '2027-02-29', '2027-13-01', '2027-1-2', '2027-01-02T00:00Z', '']) {
+  for (const date of [beforeMeeting, '2027-02-29', '2027-13-01', '2027-1-2', '2027-01-02T00:00Z', '']) {
     expect(setDate(initialState, date)).toBe(initialState)
   }
   expect(setDate(initialState, '2028-02-29').date).toBe('2028-02-29')
@@ -57,8 +68,8 @@ test('only real calendar dates from the meeting day onward are accepted', () => 
 
 test('reset restores the selected scenario and only changing scenarios discards progress on selection', () => {
   const poster = reducer(advance(initialState), { type: 'select', index: 1 })
-  expect(poster).toEqual({ index: 1, date: '2026-12-17', step: 'draft', history: [] })
-  const published = advance(setDate(poster, '2026-12-20'))
+  expect(poster).toEqual({ index: 1, date: thuDate, step: 'draft', history: [] })
+  const published = advance(setDate(poster, laterDate))
   for (const index of [1, -1, 4, 0.5]) {
     expect(reducer(published, { type: 'select', index })).toBe(published)
   }

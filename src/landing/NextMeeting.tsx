@@ -1,4 +1,5 @@
 import { Button } from '@replica/ui'
+import { meetingDate, meetingDayMonth, nextMeetingDate, nextMeetingDayMonth } from './dates'
 import { Icon } from './Icons'
 import { meeting, question } from './workspaceExample'
 
@@ -14,7 +15,7 @@ export function NextMeeting({ showAgenda, minutes }: { showAgenda: () => void; m
       <ol className="timeline">
         <li>
           <span className="milestone"><Icon name="wave" size={26}/></span>
-          <div><time dateTime="2026-12-15">15 декабря</time><strong>{meeting}</strong></div>
+          <div><time dateTime={meetingDate}>{meetingDayMonth}</time><strong>{meeting}</strong></div>
         </li>
         <li>
           <span className="milestone"><Icon name="question" size={26}/></span>
@@ -22,7 +23,7 @@ export function NextMeeting({ showAgenda, minutes }: { showAgenda: () => void; m
         </li>
         <li>
           <span className="milestone"><Icon name="calendar" size={26}/></span>
-          <div><time dateTime="2026-12-18">18 декабря</time><strong>{minutes} минут в повестке</strong></div>
+          <div><time dateTime={nextMeetingDate}>{nextMeetingDayMonth}</time><strong>{minutes} минут в повестке</strong></div>
         </li>
       </ol>
     </div>

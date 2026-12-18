@@ -1,3 +1,4 @@
+import { formatDayMonth, meetingDate } from './dates'
 import { scenarios } from './scenarios'
 
 export type Step = 'draft' | 'pending' | 'todo' | 'in_progress' | 'done'
@@ -29,7 +30,7 @@ function draft(index: number): State {
 }
 
 function validDate(date: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < '2026-12-15') return false
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < meetingDate) return false
   const day = new Date(date)
   return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === date
 }
@@ -66,7 +67,5 @@ export const steps = {
 }
 
 export function formatDate(value: string) {
-  return new Date(value).toLocaleDateString('ru-RU', {
-    day: 'numeric', month: 'long', year: value.startsWith('2026') ? undefined : 'numeric', timeZone: 'UTC',
-  })
+  return formatDayMonth(value)
 }

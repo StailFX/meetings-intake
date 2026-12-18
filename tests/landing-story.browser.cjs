@@ -24,8 +24,19 @@ async function exercise(browser, viewport) {
     const publish = await action('Опубликовать в примере').boundingBox()
     assert.ok(publish.y >= 0 && publish.y + publish.height <= viewport.height)
   }
+  const now = new Date()
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+  const addDaysIso = (n) => {
+    const d = new Date(local.getTime())
+    d.setUTCDate(d.getUTCDate() + n)
+    return d.toISOString().slice(0, 10)
+  }
+  const wedDelta = (3 - local.getUTCDay() + 7) % 7 || 7
+  const wedIso = addDaysIso(wedDelta)
+  const thuIso = addDaysIso(wedDelta + 1)
+  const ruDayMonth = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' })
   const digest = await open('Сводка')
-  for (const detail of ['Илья', 'Собрать список гостей', 'Вера', 'Проверить страницу запуска', '17 декабря']) {
+  for (const detail of ['Илья', 'Собрать список гостей', 'Вера', 'Проверить страницу запуска', ruDayMonth(addDaysIso(2))]) {
     assert.ok(digest.includes(detail), 'Missing team context in summary: ' + detail)
   }
   const tabTop = () => overview.getByRole('tablist').evaluate(node => node.offsetTop)
@@ -33,12 +44,12 @@ async function exercise(browser, viewport) {
   const before = await open('Протокол')
   if (!mobile) assert.equal(await tabTop(), anchor, 'tabs must stay in place')
   assert.match(before, estimate)
-  assert.match(before, /16 декабря/)
-  await demo.getByRole('button', { name: /Срок.*16 декабря/ }).click()
-  await page.getByRole('gridcell', { name: /^17 декабря 2026/ }).click()
+  assert.match(before, new RegExp(ruDayMonth(wedIso)))
+  await demo.getByRole('button', { name: new RegExp(`Срок.*${ruDayMonth(wedIso)}`) }).click()
+  await page.locator(`[role="gridcell"][data-date="${thuIso}"]`).click()
   const edited = await open('Протокол')
   assert.match(edited, estimate)
-  assert.match(edited, /17 декабря/)
+  assert.match(edited, new RegExp(ruDayMonth(thuIso)))
   assert.match(await open('Реплики'), /Анна, к среде подготовь смету на запуск/)
 
   for (const step of ['Опубликовать в примере', 'Принять поручение', 'Начать', 'Завершить']) {

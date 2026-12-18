@@ -4,6 +4,7 @@ import { meeting, question, underway, views, waiting, type Example, type View } 
 import { Agenda, type AgendaSettings } from './AgendaExample'
 import { Showcase } from './ShowcaseStyles'
 import { scrollToContent } from './useLandingMotion'
+import { meetingDayMonth } from './dates'
 import { Icon } from './Icons'
 
 function Owner({ name }: { name: string }) {
@@ -57,7 +58,7 @@ function Digest({ example, onReturn, open }: WorkspaceProps) {
 
 function Board(props: WorkspaceProps) {
   return <>
-    <div className="sheet-heading"><h3>Доска поручений</h3><span>15 декабря</span></div>
+    <div className="sheet-heading"><h3>Доска поручений</h3><span>{meetingDayMonth}</span></div>
     <CurrentTask {...props} />
     <div className="board-rows">
       {([['Ожидают ответа', waiting], ['В работе', underway]] as const).map(([status, task]) =>
@@ -85,7 +86,7 @@ function Protocol({ example }: WorkspaceProps) {
 
 function Transcript({ example }: WorkspaceProps) {
   return <>
-    <div className="sheet-heading"><h3>Реплики встречи</h3><span>15 декабря</span></div>
+    <div className="sheet-heading"><h3>Реплики встречи</h3><span>{meetingDayMonth}</span></div>
     <div className="dialogue">
       {['Когда выйдет анонс?', example.quote, 'И ещё один вопрос. ' + question].map((line, i) =>
         <div key={line}>
@@ -102,7 +103,7 @@ function Workspace({ view, ...props }: WorkspaceProps & { view: View }) {
   return <div className="workspace">
     <div className="sheet-bar"><ReplicaMark inverted size={24}/><b>Команда запуска</b><span>Пример</span></div>
     <div className="sheet-body">
-      <div className="meeting-label">{meeting} · 15 декабря</div>
+      <div className="meeting-label">{meeting} · {meetingDayMonth}</div>
       <Screen {...props} />
     </div>
   </div>
