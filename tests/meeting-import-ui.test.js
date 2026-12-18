@@ -370,3 +370,83 @@ test('participantNames deduplicates names case-insensitively', () => {
   const mod = loadTsx('MeetingImportScreen.tsx', { './apiClient': apiStub })
   expect(mod.participantNames('Анна, АННА,  анна , Олег')).toEqual(['Анна', 'Олег'])
 })
+
+test('MeetingImportScreen renders agenda backlink on prefilled form, saved meeting, and 402 plan-limit CTA', () => {
+  const prevWindow = global.window
+  const prevLocation = global.location
+  const loc = { pathname: '/meetings', search: '', hash: '', origin: 'https://replica.readmepls.ru', hostname: 'replica.readmepls.ru' }
+  global.window = { location: loc }
+  global.location = loc
+  try {
+    const { IntakeEmotionProvider } = loadTsx('theme.tsx')
+    const { default: MeetingImportScreen } = loadTsx('MeetingImportScreen.tsx', { './apiClient': apiStub })
+
+    // 1. Prefilled form from agenda shows agenda banner + backlink button
+    const formHtml = renderToStaticMarkup(
+      React.createElement(
+        IntakeEmotionProvider,
+        null,
+        React.createElement(MeetingImportScreen, {
+          embedded: true,
+          shared: true,
+          teamMode: true,
+          prefill: { agendaId: 'ag-42', title: 'Планёрка по повестке', meetingDate: '2026-12-23', participants: 'Анна' },
+          navigate: () => {},
+        }),
+      ),
+    )
+    expect(formHtml).toContain('Встреча создаётся по сохранённой повестке')
+    expect(formHtml).toContain('Открыть повестку ↗')
+
+    // 2. Saved meeting with agendaId + pendingError (402) renders both agenda link and Настроить тариф button
+    const saved = {
+      id: 'm-ag',
+      revision: 1,
+      sourceRevisionId: 'rev-1',
+      title: 'Планёрка по повестке',
+      meetingDate: '2026-12-23',
+      timeZone: 'Europe/Moscow',
+      participants: ['Анна'],
+      agendaId: 'ag-42',
+      createdAt: '2026-12-18T00:00:00Z',
+      updatedAt: '2026-12-18T00:00:00Z',
+      transcript: {
+        schemaVersion: 1,
+        normalizerVersion: 1,
+        sourceKind: 'text',
+        timingOrigin: null,
+        original: 'Анна: Обсудим бюджет.',
+        words: [],
+        segments: [{ id: 'rev-1:s1', ordinal: 0, rawText: 'Анна: Обсудим бюджет.', speakerId: 'Анна', startMs: null, endMs: null }],
+      },
+    }
+    const draft = {
+      byId: new Map([['m-ag:', saved]]),
+      pendingError: {
+        meetingId: 'm-ag',
+        text: 'Лимит авторазборов тарифа Free (3 в месяц) исчерпан.',
+        planLimit: true,
+      },
+    }
+    const savedHtml = renderToStaticMarkup(
+      React.createElement(
+        IntakeEmotionProvider,
+        null,
+        React.createElement(MeetingImportScreen, {
+          embedded: true,
+          shared: true,
+          teamMode: true,
+          meetingId: 'm-ag',
+          draft,
+          navigate: () => {},
+        }),
+      ),
+    )
+    expect(savedHtml).toContain('Открыть повестку ↗')
+    expect(savedHtml).toContain('Лимит авторазборов тарифа Free (3 в месяц) исчерпан.')
+    expect(savedHtml).toContain('Настроить тариф')
+  } finally {
+    global.window = prevWindow
+    global.location = prevLocation
+  }
+})

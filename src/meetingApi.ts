@@ -125,8 +125,9 @@ async function streamProtocolRun(
     const detail = isRecord(errPayload) && typeof errPayload.detail === 'string'
       ? errPayload.detail
       : `Ошибка запроса (${response.status}).`
-    const error = new Error(detail) as Error & { status?: number }
+    const error = new Error(detail) as Error & { status?: number; code?: string }
     error.status = response.status
+    if (isRecord(errPayload) && typeof errPayload.code === 'string') error.code = errPayload.code
     throw error
   }
   const contentType = response.headers?.get?.('content-type')?.toLowerCase() ?? ''
