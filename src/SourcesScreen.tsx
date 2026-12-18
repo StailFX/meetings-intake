@@ -1,7 +1,7 @@
-import { ActionPill, Button, ButtonBase } from '@replica/ui'
+import { ActionPill, Button, ButtonBase, DatePicker, Dialog, SearchField, Select, TextArea, TextField } from '@replica/ui'
 import styled from '@emotion/styled'
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
-import type { ApiServices, SourceListItem, SourcePayload } from './apiClient'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { newRequestId, type ApiServices, type SourceListItem, type SourcePayload, type SourceSearchResult } from './apiClient'
 import { routeHref } from './releaseRuntime'
 import { formatTime, uniqueQuoteRange, verifyEvidence, type QuoteRange } from './sourceEvidence'
 import { resolveTheme, shimmerKeyframes, viewEnterKeyframes, waveBreatheKeyframes } from './theme'
@@ -135,6 +135,120 @@ export const SourcesSurface = styled.section`
   }
   .rs-back-row .rs-link-btn { min-height: 44px; }
   .rs-back-row a { min-height: 44px; }
+  .rs-search-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .rs-search-bar > *:first-of-type { flex: 1 1 260px; min-width: 0; }
+  .rs-filter-pill {
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 7px 12px;
+    border-radius: 999px;
+    border: 1px solid #d1ddd0;
+    background: #ffffff;
+    color: #294139;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .rs-filter-pill[aria-pressed='true'] {
+    background: #13463c;
+    border-color: #13463c;
+    color: #f6faf6;
+  }
+  .rs-filter-pill:focus-visible { outline: 2px solid #2b7548; outline-offset: 2px; }
+  .rs-seg-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .rs-seg-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: #eaf4e6;
+    color: #1b5737;
+    border: 1px solid #c9e1bf;
+  }
+  .rs-seg-badge[data-kind='question'] {
+    background: #fff5e8;
+    color: #874709;
+    border-color: #f1d4aa;
+  }
+  .rs-seg-badge[data-kind='decision'] {
+    background: #eef3f7;
+    color: #264860;
+    border-color: #cbdbe7;
+  }
+  .rs-seg-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px dashed rgba(16, 63, 54, 0.1);
+  }
+  .rs-search-results {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+  }
+  .rs-search-hit {
+    background: #ffffff;
+    border: 1px solid rgba(16, 63, 54, 0.12);
+    border-radius: 14px;
+    padding: 16px 18px;
+    display: grid;
+    gap: 8px;
+  }
+  .rs-search-hit-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .rs-decision-item {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f6f9f4;
+    border: 1px solid #dfe9dd;
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: #1c3a32;
+  }
+  .rs-form-stack {
+    display: grid;
+    gap: 12px;
+  }
+  .rs-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .rs-quote-preview {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f5f8f4;
+    border-left: 3px solid #2b7548;
+    font-size: 13px;
+    color: #2d453c;
+  }
   @media (max-width: 600px) {
     .rs-meeting-grid { gap: 16px; }
     .rs-pagehead > button { width: 100%; }
@@ -321,6 +435,7 @@ export function prewarmSources(cache: SourcesCache, services: ApiServices): Prom
 export function SourcesScreen({
   listPath,
   writable,
+  canContribute,
   followupEnabled,
   meetingId,
   segmentId,
@@ -331,6 +446,7 @@ export function SourcesScreen({
 }: {
   listPath: '/meetings' | '/sources'
   writable: boolean
+  canContribute?: boolean
   followupEnabled: boolean
   meetingId?: string
   segmentId?: string
@@ -339,6 +455,7 @@ export function SourcesScreen({
   navigate: (path: string) => void
   cache?: SourcesCache
 }) {
+  const canCreate = canContribute ?? writable
   const returnTo = readReturnRoute(search)
 
   function link(path: string) {
@@ -362,6 +479,20 @@ export function SourcesScreen({
   const [meetings, setMeetings] = useState<SourceListItem[] | null>(() => (!meetingId ? cache?.meetings ?? null : null))
   const [payload, setSource] = useState<SourcePayload | null>(() => (detailCacheKey ? cache?.byMeeting?.get(detailCacheKey) ?? null : null))
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [globalQuery, setGlobalQuery] = useState('')
+  const [globalHits, setGlobalHits] = useState<SourceSearchResult[] | null>(null)
+  const [searchingGlobal, setSearchingGlobal] = useState(false)
+  const [localQuery, setLocalQuery] = useState('')
+  const [speakerFilter, setSpeakerFilter] = useState('')
+  const [onlyLinked, setOnlyLinked] = useState(false)
+  const [taskModalSeg, setTaskModalSeg] = useState<{ id: string; text: string; speaker?: string | null } | null>(null)
+  const [taskTitle, setTaskTitle] = useState('')
+  const [taskAssignee, setTaskAssignee] = useState('')
+  const [taskDueDate, setTaskDueDate] = useState<string | null>(null)
+  const [questionModalSeg, setQuestionModalSeg] = useState<{ id: string; text: string } | null>(null)
+  const [questionText, setQuestionText] = useState('')
+  const [savingAction, setSavingAction] = useState(false)
   const activeRef = useRef<HTMLElement>(null)
 
   const generation = useRef(0)
@@ -429,15 +560,170 @@ export function SourcesScreen({
 
   useEffect(() => {
     void load(false, true)
-    const unsub = services.subscribe('run', () => {
+    const refresh = () => {
       if (cache) {
         cache.loadedAt = undefined
         cache.byMeeting?.clear()
       }
       void load(true, false)
-    })
-    return () => { generation.current++; unsub() }
+    }
+    const unsubRun = services.subscribe('run', refresh)
+    const unsubTask = services.subscribe('task', refresh)
+    const unsubQuestion = services.subscribe('question', refresh)
+    return () => { generation.current++; unsubRun(); unsubTask(); unsubQuestion() }
   }, [cache, load, services])
+
+  useEffect(() => {
+    if (meetingId) return
+    const trimmed = globalQuery.trim()
+    if (!trimmed) {
+      setGlobalHits(null)
+      setSearchingGlobal(false)
+      return
+    }
+    let cancelled = false
+    setSearchingGlobal(true)
+    const timer = window.setTimeout(() => {
+      void services
+        .searchSources(trimmed)
+        .then((hits) => {
+          if (!cancelled) {
+            setGlobalHits(hits)
+            setSearchingGlobal(false)
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setGlobalHits([])
+            setSearchingGlobal(false)
+          }
+        })
+    }, 240)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [globalQuery, meetingId, services])
+
+  const segmentLinksMap = useMemo(() => {
+    if (!source) return {}
+    if (source.segmentLinks) return source.segmentLinks
+    const derived: Record<string, { tasks: number; questions: number; decisions: number }> = {}
+    for (const t of source.linkedTasks) {
+      const sid = t.source?.segmentId
+      if (!sid) continue
+      derived[sid] ??= { tasks: 0, questions: 0, decisions: 0 }
+      derived[sid].tasks += 1
+    }
+    for (const q of source.linkedQuestions) {
+      const sid = q.source?.segmentId
+      if (!sid) continue
+      derived[sid] ??= { tasks: 0, questions: 0, decisions: 0 }
+      derived[sid].questions += 1
+    }
+    for (const d of source.linkedDecisions ?? []) {
+      if (!d.segmentId) continue
+      derived[d.segmentId] ??= { tasks: 0, questions: 0, decisions: 0 }
+      derived[d.segmentId].decisions += 1
+    }
+    return derived
+  }, [source])
+
+  const speakerOptions = useMemo(() => {
+    if (!source) return []
+    const names = new Set<string>()
+    for (const seg of source.segments) {
+      if (seg.speaker?.trim()) names.add(seg.speaker.trim())
+    }
+    return [...names]
+  }, [source])
+
+  const visibleSegments = useMemo(() => {
+    if (!source) return []
+    const needle = localQuery.trim().toLocaleLowerCase('ru')
+    return source.segments
+      .map((seg, idx) => ({ seg, idx }))
+      .filter(({ seg }) => {
+        if (speakerFilter && (seg.speaker?.trim() || '') !== speakerFilter) return false
+        if (onlyLinked) {
+          const counts = segmentLinksMap[seg.id]
+          if (!counts || counts.tasks + counts.questions + counts.decisions === 0) return false
+        }
+        if (needle) {
+          const hay = `${seg.speaker ?? ''} ${seg.text}`.toLocaleLowerCase('ru')
+          if (!hay.includes(needle)) return false
+        }
+        return true
+      })
+  }, [localQuery, onlyLinked, segmentLinksMap, source, speakerFilter])
+
+  async function copySegmentLink(segId: string) {
+    if (!source) return
+    const path = `/sources/${encodeURIComponent(source.meeting.id)}/segments/${encodeURIComponent(segId)}`
+    const full = new URL(routeHref(path), window.location.origin).href
+    try {
+      await navigator.clipboard.writeText(full)
+      setNotice('Ссылка на цитату скопирована.')
+    } catch {
+      setError('Не удалось скопировать ссылку в буфер обмена.')
+    }
+  }
+
+  async function submitTaskFromSegment(event: React.FormEvent) {
+    event.preventDefault()
+    if (!source || !taskModalSeg || savingAction || !taskTitle.trim()) return
+    setSavingAction(true)
+    setError('')
+    try {
+      await services.createTask({
+        requestId: newRequestId(),
+        title: taskTitle.trim(),
+        assignee: taskAssignee.trim() || null,
+        dueDate: taskDueDate || null,
+        meetingId: source.meeting.id,
+        meetingTitle: source.meeting.title,
+        segmentId: taskModalSeg.id,
+        quote: taskModalSeg.text,
+      })
+      setTaskModalSeg(null)
+      setTaskTitle('')
+      setTaskAssignee('')
+      setTaskDueDate(null)
+      setNotice('Поручение создано и привязано к реплике.')
+      if (cache) cache.byMeeting?.clear()
+      await load(true, false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось создать поручение.')
+    } finally {
+      setSavingAction(false)
+    }
+  }
+
+  async function submitQuestionFromSegment(event: React.FormEvent) {
+    event.preventDefault()
+    if (!source || !questionModalSeg || savingAction || !questionText.trim()) return
+    setSavingAction(true)
+    setError('')
+    try {
+      await services.createQuestion({
+        requestId: newRequestId(),
+        meetingId: source.meeting.id,
+        meetingTitle: source.meeting.title,
+        segmentId: questionModalSeg.id,
+        quote: questionModalSeg.text,
+        text: questionText.trim(),
+      })
+      setQuestionModalSeg(null)
+      setQuestionText('')
+      setNotice('Открытый вопрос добавлен в сводку.')
+      if (cache) cache.byMeeting?.clear()
+      await load(true, false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось добавить вопрос.')
+    } finally {
+      setSavingAction(false)
+    }
+  }
 
   useEffect(() => {
     if (!positionKey) {
@@ -519,6 +805,49 @@ export function SourcesScreen({
         )}
 
         {meetings && meetings.length > 0 && (
+          <div className="rs-search-bar">
+            <SearchField
+              label="Поиск по всем расшифровкам"
+              hideLabel
+              placeholder="Поиск фразы или спикера по всем расшифровкам…"
+              value={globalQuery}
+              onValueChange={setGlobalQuery}
+            />
+          </div>
+        )}
+
+        {globalQuery.trim() ? (
+          searchingGlobal ? (
+            <div className="rs-card" role="status">Ищем по расшифровкам…</div>
+          ) : globalHits && globalHits.length > 0 ? (
+            <ul className="rs-search-results" aria-label="Результаты поиска по расшифровкам">
+              {globalHits.map((hit) => (
+                <li key={`${hit.meetingId}:${hit.segmentId}`} className="rs-search-hit">
+                  <div className="rs-search-hit-head">
+                    <strong>{hit.meetingTitle}</strong>
+                    <span className="rs-muted rs-num">{formatDate(hit.meetingDate)}</span>
+                  </div>
+                  <p className="rs-segment-text" style={{ margin: 0 }}>
+                    {hit.speaker && <strong>{hit.speaker}: </strong>}
+                    {hit.text}
+                  </p>
+                  <div>
+                    <ActionPill
+                      {...link(`/sources/${encodeURIComponent(hit.meetingId)}/segments/${encodeURIComponent(hit.segmentId)}`)}
+                      trailing={<Chevron />}
+                    >
+                      К реплике
+                    </ActionPill>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="rs-card rs-empty-box">
+              <p className="rs-muted">По запросу «{globalQuery.trim()}» реплик не найдено.</p>
+            </div>
+          )
+        ) : meetings && meetings.length > 0 && (
           <ul className="rs-meeting-grid" data-animate={!hadInitialMeetings ? '' : undefined}>
             {meetings.map((meeting) => (
               <SourcesMeetingCard key={meeting.id} className="rs-card rs-meeting-card">
@@ -618,15 +947,56 @@ export function SourcesScreen({
             </div>
           </SourcesHero>
 
+          {notice && (
+            <div className="rs-card" role="status" style={{ marginBottom: 16, padding: '12px 16px', background: '#eff7e8', borderColor: '#cce3be', color: '#173c2b' }}>
+              {notice}
+            </div>
+          )}
+
           <div className="rs-source-layout">
             <section className="rs-card" aria-label="Транскрипт встречи">
               <div className="rs-box-head">
                 <h2>Транскрипт</h2>
-                <span className="rs-count rs-num">{pluralizeRu(source.segments.length, 'реплика', 'реплики', 'реплик')}</span>
+                <span className="rs-count rs-num">{pluralizeRu(visibleSegments.length, 'реплика', 'реплики', 'реплик')}</span>
               </div>
+              {source.segments.length > 0 && (
+                <div className="rs-search-bar" style={{ marginTop: 10 }}>
+                  <SearchField
+                    label="Поиск в этой расшифровке"
+                    hideLabel
+                    placeholder="Поиск по тексту реплик…"
+                    value={localQuery}
+                    onValueChange={setLocalQuery}
+                  />
+                  {speakerOptions.length > 0 && (
+                    <Select
+                      aria-label="Спикер"
+                      size="sm"
+                      value={speakerFilter}
+                      onChange={setSpeakerFilter}
+                      options={[
+                        { value: '', label: 'Все спикеры' },
+                        ...speakerOptions.map((name) => ({ value: name, label: name })),
+                      ]}
+                    />
+                  )}
+                  <ButtonBase
+                    type="button"
+                    className="rs-filter-pill"
+                    aria-pressed={onlyLinked}
+                    onClick={() => setOnlyLinked((v) => !v)}
+                  >
+                    Только со связями
+                  </ButtonBase>
+                </div>
+              )}
+              {visibleSegments.length === 0 && (
+                <p className="rs-muted">По выбранному фильтру реплик не найдено.</p>
+              )}
               <ol className="rs-segments" data-long={!segmentId && source.segments.length > 100 ? "" : undefined}>
-                {source.segments.map((seg, idx) => {
+                {visibleSegments.map(({ seg, idx }) => {
                   const isSelected = seg.id === source.segmentId
+                  const counts = segmentLinksMap[seg.id]
                   const linkedRange = isSelected && !evidence.range
                     ? [...source.linkedTasks, ...source.linkedQuestions]
                       .filter((item) => item.source?.segmentId === seg.id && item.meetingId === source.meeting.id)
@@ -662,6 +1032,63 @@ export function SourcesScreen({
                           )}
                         </div>
                         <p className="rs-segment-text">{renderHighlighted(seg.text, isSelected ? evidence.range ?? linkedRange : undefined)}</p>
+                        {counts && counts.tasks + counts.questions + counts.decisions > 0 && (
+                          <div className="rs-seg-badges">
+                            {counts.tasks > 0 && (
+                              <span className="rs-seg-badge" data-kind="task">
+                                {pluralizeRu(counts.tasks, 'поручение', 'поручения', 'поручений')}
+                              </span>
+                            )}
+                            {counts.questions > 0 && (
+                              <span className="rs-seg-badge" data-kind="question">
+                                {pluralizeRu(counts.questions, 'вопрос', 'вопроса', 'вопросов')}
+                              </span>
+                            )}
+                            {counts.decisions > 0 && (
+                              <span className="rs-seg-badge" data-kind="decision">
+                                {pluralizeRu(counts.decisions, 'решение', 'решения', 'решений')}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        <div className="rs-seg-tools">
+                          {canCreate && (
+                            <>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setTaskModalSeg({ id: seg.id, text: seg.text, speaker: seg.speaker })
+                                  setTaskTitle('')
+                                  setTaskAssignee(seg.speaker || '')
+                                  setTaskDueDate(null)
+                                }}
+                              >
+                                + Поручение
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setQuestionModalSeg({ id: seg.id, text: seg.text })
+                                  setQuestionText('')
+                                }}
+                              >
+                                + Вопрос
+                              </Button>
+                            </>
+                          )}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => void copySegmentLink(seg.id)}
+                          >
+                            Скопировать ссылку
+                          </Button>
+                        </div>
                       </SourceSegmentArticle>
                     </li>
                   )
@@ -672,9 +1099,9 @@ export function SourcesScreen({
             <aside className="rs-source-aside">
               <section className="rs-card">
                 <h2>{source.segmentId ? 'Связано с репликой' : 'Связано со встречей'}</h2>
-                {source.linkedTasks.length === 0 && source.linkedQuestions.length === 0 && (
+                {source.linkedTasks.length === 0 && source.linkedQuestions.length === 0 && (source.linkedDecisions?.length ?? 0) === 0 && (
                   <p className="rs-muted">
-                    {source.segmentId ? 'К этой реплике пока нет поручений или вопросов.' : 'У этой встречи пока нет поручений или вопросов.'}
+                    {source.segmentId ? 'К этой реплике пока нет поручений, решений или вопросов.' : 'У этой встречи пока нет поручений, решений или вопросов.'}
                   </p>
                 )}
 
@@ -697,13 +1124,31 @@ export function SourcesScreen({
                   </div>
                 )}
 
+                {(source.linkedDecisions?.length ?? 0) > 0 && (
+                  <div className="rs-linked-group">
+                    <h3>Решения</h3>
+                    <ul className="rs-linked-list" style={{ display: 'grid', gap: 8 }}>
+                      {source.linkedDecisions!.map((decision) => (
+                        <li key={decision.id} className="rs-decision-item">
+                          {decision.text}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
                 {source.linkedQuestions.length > 0 && (
                   <div className="rs-linked-group">
                     <h3>Вопросы</h3>
                     <ul className="rs-linked-list">
                       {source.linkedQuestions.map((q) => (
                         <li key={q.id}>
-                          <a className="rs-related" {...(followupEnabled ? link('/followup') : {})}>
+                          <a
+                            className="rs-related"
+                            {...(followupEnabled
+                              ? link(q.status === 'open' ? `/followup?questionId=${encodeURIComponent(q.id)}` : '/followup')
+                              : {})}
+                          >
                             <strong>{q.text}</strong>
                             <span className="rs-muted">{q.status === 'open' ? 'Открыт' : 'Закрыт'}</span>
                             {followupEnabled && <Chevron />}
@@ -730,6 +1175,90 @@ export function SourcesScreen({
               </section>
             </aside>
           </div>
+          {taskModalSeg && (
+            <Dialog
+              open
+              onClose={() => { if (!savingAction) setTaskModalSeg(null) }}
+              title="Создать поручение из реплики"
+            >
+              <form className="rs-form-stack" onSubmit={(e) => void submitTaskFromSegment(e)}>
+                <blockquote className="rs-quote-preview">«{taskModalSeg.text}»</blockquote>
+                <TextField
+                  label="Формулировка поручения"
+                  required
+                  disabled={savingAction}
+                  value={taskTitle}
+                  placeholder="Например, подготовить обновлённую смету"
+                  onValueChange={setTaskTitle}
+                />
+                {source.meeting.participants.length > 0 ? (
+                  <Select
+                    label="Исполнитель"
+                    disabled={savingAction}
+                    value={taskAssignee}
+                    onChange={setTaskAssignee}
+                    options={[
+                      { value: '', label: 'Без исполнителя' },
+                      ...source.meeting.participants.map((p) => ({ value: p, label: p })),
+                    ]}
+                  />
+                ) : (
+                  <TextField
+                    label="Исполнитель"
+                    disabled={savingAction}
+                    value={taskAssignee}
+                    placeholder="Имя исполнителя (необязательно)"
+                    onValueChange={setTaskAssignee}
+                  />
+                )}
+                <DatePicker
+                  label="Срок"
+                  disabled={savingAction}
+                  value={taskDueDate}
+                  onChange={setTaskDueDate}
+                  clearable
+                />
+                <div className="rs-form-actions">
+                  <Button type="button" variant="secondary" disabled={savingAction} onClick={() => setTaskModalSeg(null)}>
+                    Отмена
+                  </Button>
+                  <Button type="submit" variant="primary" loading={savingAction} disabled={!taskTitle.trim()}>
+                    Создать поручение
+                  </Button>
+                </div>
+              </form>
+            </Dialog>
+          )}
+          {questionModalSeg && (
+            <Dialog
+              open
+              onClose={() => { if (!savingAction) setQuestionModalSeg(null) }}
+              title="Добавить открытый вопрос из реплики"
+            >
+              <form className="rs-form-stack" onSubmit={(e) => void submitQuestionFromSegment(e)}>
+                <blockquote className="rs-quote-preview">«{questionModalSeg.text}»</blockquote>
+                <TextArea
+                  label="Формулировка вопроса"
+                  required
+                  disabled={savingAction}
+                  minRows={2}
+                  maxRows={5}
+                  autosize
+                  value={questionText}
+                  placeholder="Что нужно уточнить на следующей встрече?"
+                  onValueChange={setQuestionText}
+                />
+                <div className="rs-form-actions">
+                  <Button type="button" variant="secondary" disabled={savingAction} onClick={() => setQuestionModalSeg(null)}>
+                    Отмена
+                  </Button>
+                  <Button type="submit" variant="primary" loading={savingAction} disabled={!questionText.trim()}>
+                    Добавить вопрос
+                  </Button>
+                </div>
+              </form>
+            </Dialog>
+          )}
         </>
       )}
     </SourcesSurface>

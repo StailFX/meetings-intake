@@ -84,6 +84,8 @@ export function createSandboxServices(): ApiServices {
     async getTask() { return null },
     createTask: unavailable,
     updateTask: unavailable,
+    createQuestion: unavailable,
+    async searchSources() { return [] },
     async listQuestions() { return [] },
     setQuestionStatus: unavailable,
     listAgendas: () => agendas.listAgendas(teamId),

@@ -70,6 +70,29 @@ export type SourceListItem = Omit<MeetingSummary, 'runId' | 'mode'> & {
   mode: MeetingSummary['mode'] | null
 }
 
+export type SourceDecision = {
+  id: string
+  text: string
+  segmentId: string
+}
+
+export type SegmentLinkCounts = {
+  tasks: number
+  questions: number
+  decisions: number
+}
+
+export type SourceSearchResult = {
+  meetingId: string
+  meetingTitle: string
+  meetingDate: string
+  segmentId: string
+  speaker?: string | null
+  text: string
+  startMs?: number | null
+  endMs?: number | null
+}
+
 export type SourcePayload = {
   meeting: {
     id: string
@@ -85,6 +108,8 @@ export type SourcePayload = {
   segments: { id: string; text: string; speaker?: string | null; startMs?: number | null; endMs?: number | null }[]
   linkedTasks: TaskItem[]
   linkedQuestions: QuestionItem[]
+  linkedDecisions?: SourceDecision[]
+  segmentLinks?: Record<string, SegmentLinkCounts>
 }
 
 export type AgendaSuggestRef = {
@@ -621,6 +646,26 @@ export function createApiServices(getActor: () => string, apiBaseUrl?: string) {
       )
       notifyEntity('question')
       return updated
+    },
+    async createQuestion(command: {
+      requestId: string
+      meetingId: string
+      meetingTitle?: string
+      segmentId?: string
+      quote?: string
+      text: string
+    }): Promise<QuestionItem> {
+      const created = await request<QuestionItem>('/questions', command)
+      notifyEntity('question')
+      return created
+    },
+    async searchSources(query: string): Promise<SourceSearchResult[]> {
+      const trimmed = query.trim()
+      if (!trimmed) return []
+      const data = await request<{ results: SourceSearchResult[] }>(
+        '/sources/search?' + new URLSearchParams({ q: trimmed }).toString(),
+      )
+      return Array.isArray(data.results) ? data.results : []
     },
     async getSource(meetingId: string, segmentId?: string | null): Promise<SourcePayload> {
       const base = '/sources/' + encodeURIComponent(meetingId)
