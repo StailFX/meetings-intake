@@ -9,7 +9,7 @@ import { AudioGuard } from './AudioImport'
 import AgendaScreen, { prewarmAgendas, type AgendaCache } from './AgendaScreen'
 import { Access, Team, UserMenu, prewarmTeamMembers, useSession, type SessionControl, type TeamCache } from './Team'
 import { Landing } from './Landing'
-import { apiJson, expireTeamSession, createApiServices, switchTeam, type Identity } from './apiClient'
+import { apiJson, expireTeamSession, createApiServices, getTeamBilling, switchTeam, type Identity } from './apiClient'
 import { RemoteSlot, createRemoteWarmCache, prewarmRemoteSlot } from './RemoteSlot'
 import { SourcesScreen, prewarmSources, type SourcesCache } from './SourcesScreen'
 import { ShellErrorBoundary } from './ShellErrorBoundary'
@@ -227,6 +227,49 @@ const shellGlobalStyles = css`
     height: 18px;
     flex-shrink: 0;
     opacity: 0.92;
+  }
+
+  .rs-side-plan {
+    display: grid;
+    gap: 5px;
+    margin-top: 14px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e4f2e8;
+    text-decoration: none;
+    font-size: 12px;
+    transition: background-color 160ms ease, border-color 160ms ease;
+  }
+
+  .rs-side-plan:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(216, 246, 162, 0.4);
+  }
+
+  .rs-side-plan-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-weight: 640;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rs-side-plan-bar {
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+  }
+
+  .rs-side-plan-bar > i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--rs-lime);
+    transition: width 220ms var(--rs-ease);
   }
 
   .rs-side-foot {
@@ -662,6 +705,7 @@ const shellGlobalStyles = css`
       height: 30px;
     }
     .rs-space,
+    .rs-side-plan,
     .rs-side-foot {
       display: none;
     }
@@ -1417,8 +1461,50 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
     [account, onUnauthorized],
   )
 
+  const billing = useMemo(
+    () =>
+      account?.team.plan
+        ? {
+            plan: account.team.plan,
+            monthlyRunsUsed: account.team.monthlyRunsUsed ?? 0,
+            monthlyRunsLimit: account.team.monthlyRunsLimit ?? (account.team.plan === 'free' ? 3 : 30),
+          }
+        : undefined,
+    [account?.team.plan, account?.team.monthlyRunsUsed, account?.team.monthlyRunsLimit],
+  )
+
+  const accountRef = useRef(account)
+  accountRef.current = account
+
+  useEffect(() => {
+    if (!account || sandbox) return
+    const teamId = account.team.id
+    return services.subscribe('run', () => {
+      void getTeamBilling(apiBaseUrl).then(fresh => {
+        const current = accountRef.current
+        if (!fresh || !current || current.team.id !== teamId) return
+        if (
+          current.team.plan === fresh.plan &&
+          current.team.monthlyRunsUsed === fresh.monthlyRunsUsed &&
+          current.team.monthlyRunsLimit === fresh.monthlyRunsLimit
+        ) {
+          return
+        }
+        setSession({
+          ...current,
+          team: {
+            ...current.team,
+            plan: fresh.plan,
+            monthlyRunsUsed: fresh.monthlyRunsUsed,
+            monthlyRunsLimit: fresh.monthlyRunsLimit,
+          },
+        })
+      })
+    })
+  }, [account, apiBaseUrl, services, setSession])
+
   const buildRemoteConfig = useCallback(
-    (target: ParsedRoute) => {
+    (target: ParsedRoute, search = '') => {
       const basePath = hashMode ? routeHref('') : '/'
       const teamScope = account?.team.id ?? 'legacy'
       if (target.section === 'protocol' && !sandbox) {
@@ -1463,14 +1549,18 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
         }
       }
       if (target.section === 'followup' && flags.followup) {
+        const followupRoute = search ? `${target.route}${search}` : target.route
         return {
           cacheSlot: 'followup' as const,
           url: moduleUrls.followup,
           title: 'Сводка',
-          mountKey: `followup:${teamScope}`,
+          mountKey: `followup:${teamScope}:${billing?.plan ?? 'default'}${search}`,
           context: {
             ...hostAuth,
             basePath,
+            route: followupRoute,
+            actor,
+            ...(billing ? { billing } : {}),
             apiBaseUrl,
             sandbox: Boolean(sandbox),
             embedded: true,
@@ -1482,7 +1572,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
       }
       return null
     },
-    [account?.team.id, actor, apiBaseUrl, flags.followup, forwardedFlags, hashMode, hostAuth, moduleUrls, navigate, services],
+    [account?.team.id, actor, apiBaseUrl, billing, flags.followup, forwardedFlags, hashMode, hostAuth, moduleUrls, navigate, services],
   )
 
   const buildRemoteConfigRef = useRef(buildRemoteConfig)
@@ -1512,7 +1602,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
     }
     // Start importing and mounting the clicked remote section or fetching local tab data
     // in parallel with the outgoing fade.
-    const nextRemote = buildRemoteConfigRef.current(parsedRef.current)
+    const nextRemote = buildRemoteConfigRef.current(parsedRef.current, currentUrl.search)
     if (nextRemote) {
       prewarmRemoteSlot(remoteWarmCache, nextRemote)
     } else if (parsed.section === 'team' && canViewTeam && !teamCache.members) {
@@ -1625,7 +1715,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
 
   const brandHome = '/meetings'
   const audioPath = '/meetings?source=audio'
-  const displayedRemote = buildRemoteConfig(displayedParsed)
+  const displayedRemote = buildRemoteConfig(displayedParsed, displayedUrl.search)
 
   const [switchingTeam, setSwitchingTeam] = useState(false)
 
@@ -1798,6 +1888,27 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
             })}
           </nav>
 
+          {!sandbox && billing && canViewTeam && (
+            <a
+              className="rs-side-plan"
+              href={routeHref('/team')}
+              onClick={(event) => onNavClick(event, '/team')}
+              title="Тариф и лимиты авторазборов команды"
+            >
+              <span className="rs-side-plan-row">
+                <span>{billing.plan === 'team' ? 'Team' : 'Free'}</span>
+                <span>{billing.monthlyRunsUsed} / {billing.monthlyRunsLimit}</span>
+              </span>
+              <span className="rs-side-plan-bar" aria-hidden="true">
+                <i
+                  style={{
+                    width: `${Math.min(100, Math.round((100 * billing.monthlyRunsUsed) / Math.max(1, billing.monthlyRunsLimit)))}%`,
+                  }}
+                />
+              </span>
+            </a>
+          )}
+
           {!sandbox && writable && (
             <div
               className="rs-side-foot"
@@ -1947,6 +2058,8 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                   id={displayedParsed.id}
                   host={{
                     questionId: displayedParsed.id === 'new' ? displayedUrl.searchParams.get('questionId') : null,
+                    taskId: displayedParsed.id === 'new' ? displayedUrl.searchParams.get('taskId') : null,
+                    teamMode: Boolean(account),
                     embedded: true,
                     aiParseEnabled: flags.aiParse,
                     navigate,

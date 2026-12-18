@@ -88,6 +88,7 @@ export function createSandboxServices(): ApiServices {
     async searchSources() { return [] },
     async listQuestions() { return [] },
     setQuestionStatus: unavailable,
+    async getLatestDigest() { return null },
     listAgendas: () => agendas.listAgendas(teamId),
     getAgenda: id => agendas.getAgenda(teamId, id),
     async suggestAgenda(command) {
@@ -97,6 +98,15 @@ export function createSandboxServices(): ApiServices {
       const saved = await agendas.saveAgenda({ ...draft, teamId }, expectedRevision)
       notifyEntity('agenda')
       return saved
+    },
+    async patchAgenda(id, patch) {
+      const updated = await agendas.patchAgenda(teamId, id, patch)
+      notifyEntity('agenda')
+      return updated
+    },
+    async deleteAgenda(id) {
+      await agendas.deleteAgenda(teamId, id)
+      notifyEntity('agenda')
     },
     seedDemo: unavailable,
     subscribe: subscribeEntity,

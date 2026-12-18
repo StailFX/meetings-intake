@@ -75,3 +75,30 @@ export async function saveAgenda(draft: Agenda, expectedRevision: number) {
     }
   })
 }
+
+export async function patchAgenda(teamId: string, id: string, patch: { archived?: boolean }) {
+  return transaction<Agenda>('readwrite', (store, result, fail) => {
+    const request = store.get([teamId, id])
+    request.onsuccess = () => {
+      const stored = request.result as Agenda | undefined
+      if (!stored) {
+        fail(new Error('Эта повестка не найдена.'))
+        return
+      }
+      const updated: Agenda = {
+        ...stored,
+        ...(typeof patch.archived === 'boolean' ? { archived: patch.archived } : {}),
+        revision: (stored.revision ?? 0) + 1,
+      }
+      store.put(updated)
+      result(updated)
+    }
+  })
+}
+
+export async function deleteAgenda(teamId: string, id: string) {
+  return transaction<void>('readwrite', (store, result) => {
+    const request = store.delete([teamId, id])
+    request.onsuccess = () => result(undefined)
+  })
+}

@@ -1,20 +1,24 @@
 import { keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
-import { Button, ButtonBase, Dialog, PasswordField, Select, TextField } from '@replica/ui'
+import { Button, ButtonBase, Dialog, PasswordField, ProgressBar, Select, TextField } from '@replica/ui'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   apiJson,
   changePassword,
   createTeam,
+  getTeamBilling,
   notifyEntity,
   renameTeam,
   updateProfile,
+  updateTeamPlan,
   type CreatedInvite,
   type Identity,
   type InviteStatus,
   type PasswordResetLink,
   type Role,
+  type TeamBilling,
   type TeamInvite,
+  type TeamPlan,
   type User,
 } from './apiClient'
 import { Access, Panel, emailPattern, message, useSession, type Session, type SessionControl } from './GuestAccess'
@@ -186,6 +190,84 @@ const TeamLayout = styled.section`
     align-items: center;
     gap: 10px;
   }
+  .tm-plan-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+  }
+  .tm-plan-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: #e6f4ea;
+    color: #196444;
+  }
+  .tm-plan-badge[data-plan='free'] {
+    background: #eef1ef;
+    color: #465b53;
+  }
+  .tm-plan-usage {
+    display: grid;
+    gap: 8px;
+  }
+  .tm-plan-quota {
+    margin: 0;
+    font-size: 14px;
+    color: ${theme.ink};
+    font-variant-numeric: tabular-nums;
+  }
+  .tm-plan-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .tm-plan-card {
+    display: grid;
+    gap: 6px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    border: 1.5px solid ${theme.border};
+    background: #fafcf9;
+    text-align: left;
+    align-content: start;
+    transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+  }
+  .tm-plan-card[data-active='true'] {
+    border-color: ${theme.pine};
+    background: #f2f8f1;
+    box-shadow: 0 6px 18px -12px rgba(16, 63, 54, 0.32);
+  }
+  .tm-plan-card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .tm-plan-card-head strong {
+    font-size: 16px;
+    color: ${theme.ink};
+  }
+  .tm-plan-price {
+    font-size: 13px;
+    font-weight: 650;
+    color: ${theme.pine};
+  }
+  .tm-plan-desc {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: ${theme.muted};
+  }
+  .tm-plan-action {
+    margin-top: 6px;
+    justify-self: start;
+  }
   @media (max-width: 780px) {
     .tm-member-row {
       grid-template-columns: minmax(0, 1fr) auto;
@@ -198,7 +280,8 @@ const TeamLayout = styled.section`
   @media (max-width: 680px) {
     gap: 16px;
     .tm-invite-form,
-    .tm-rename-form {
+    .tm-rename-form,
+    .tm-plan-cards {
       grid-template-columns: minmax(0, 1fr);
     }
   }
@@ -756,6 +839,16 @@ export function Team({
   const [resetDialog, setResetDialog] = useState<{ userName: string; email: string; url: string; expiresAt: string } | null>(null)
   const [resetCopied, setResetCopied] = useState('')
 
+  const initialPlan: TeamPlan = account.team.plan === 'free' ? 'free' : 'team'
+  const [billing, setBilling] = useState<TeamBilling>(() => ({
+    plan: initialPlan,
+    monthlyRunsUsed: account.team.monthlyRunsUsed ?? 0,
+    monthlyRunsLimit: account.team.monthlyRunsLimit ?? (initialPlan === 'free' ? 3 : 30),
+  }))
+  const [planBusy, setPlanBusy] = useState(false)
+  const [planError, setPlanError] = useState('')
+  const [planStatus, setPlanStatus] = useState('')
+
   const alive = useRef(true)
 
   useEffect(() => {
@@ -766,6 +859,21 @@ export function Team({
   useEffect(() => {
     setTeamNameInput(account.team.name)
   }, [account.team.name])
+
+  useEffect(() => {
+    const nextPlan: TeamPlan = account.team.plan === 'free' ? 'free' : 'team'
+    setBilling(prev => ({
+      plan: account.team.plan ?? prev.plan,
+      monthlyRunsUsed: account.team.monthlyRunsUsed ?? prev.monthlyRunsUsed,
+      monthlyRunsLimit: account.team.monthlyRunsLimit ?? (nextPlan === 'free' ? 3 : 30),
+    }))
+  }, [account.team.plan, account.team.monthlyRunsUsed, account.team.monthlyRunsLimit])
+
+  useEffect(() => {
+    void getTeamBilling().then(data => {
+      if (alive.current && data) setBilling(data)
+    })
+  }, [account.team.id])
 
   const loadInvites = useCallback(() => {
     if (!isOwner) return
@@ -903,6 +1011,30 @@ export function Team({
         expiresAt: data.expiresAt,
       })
     })
+  }
+
+  async function changePlan(nextPlan: TeamPlan) {
+    if (!isOwner || planBusy || billing.plan === nextPlan) return
+    setPlanBusy(true)
+    setPlanError('')
+    setPlanStatus('')
+    try {
+      const updated = await updateTeamPlan(nextPlan)
+      if (!alive.current) return
+      const resolvedPlan: TeamPlan = updated.team.plan === 'free' ? 'free' : 'team'
+      setBilling({
+        plan: resolvedPlan,
+        monthlyRunsUsed: updated.team.monthlyRunsUsed ?? billing.monthlyRunsUsed,
+        monthlyRunsLimit: updated.team.monthlyRunsLimit ?? (resolvedPlan === 'free' ? 3 : 30),
+      })
+      const label = resolvedPlan === 'team' ? 'Team' : 'Free'
+      setPlanStatus(`Тариф переключён на ${label}.`)
+      onAccountUpdated?.(updated, `Тариф команды изменён на ${label}`)
+    } catch (err) {
+      if (alive.current) setPlanError(message(err))
+    } finally {
+      if (alive.current) setPlanBusy(false)
+    }
   }
 
   async function saveTeamName(event: FormEvent<HTMLFormElement>) {
@@ -1117,6 +1249,77 @@ export function Team({
           ))}
         </MembersSkeleton>
       )}
+    </Panel>
+
+    <Panel aria-labelledby="tm-plan-title">
+      <div className="tm-plan-head">
+        <h2 id="tm-plan-title">Тариф и лимиты</h2>
+        <span className="tm-plan-badge" data-plan={billing.plan}>
+          {billing.plan === 'team' ? 'Тариф Team' : 'Тариф Free'}
+        </span>
+      </div>
+      <div className="tm-plan-usage">
+        <p className="tm-plan-quota">
+          Использовано авторазборов в этом месяце: <strong>{billing.monthlyRunsUsed}</strong> из {billing.monthlyRunsLimit}
+        </p>
+        <ProgressBar
+          label="Квота авторазборов"
+          value={billing.monthlyRunsUsed}
+          max={Math.max(1, billing.monthlyRunsLimit)}
+          valueText={`${billing.monthlyRunsUsed} из ${billing.monthlyRunsLimit}`}
+          height={12}
+          tone="auto"
+        />
+      </div>
+      <div className="tm-plan-cards" role="group" aria-label="Выбор тарифа команды">
+        {(
+          [
+            {
+              id: 'free' as const,
+              name: 'Free',
+              price: '0 ₽',
+              desc: '3 авторазбора текста в месяц и сводка по одной выбранной встрече.',
+            },
+            {
+              id: 'team' as const,
+              name: 'Team',
+              price: '1 490 ₽ / мес',
+              desc: '30 авторазборов текста в месяц и общая сводка по всем встречам команды.',
+            },
+          ] as const
+        ).map(tier => {
+          const active = billing.plan === tier.id
+          return (
+            <div key={tier.id} className="tm-plan-card" data-active={active ? 'true' : undefined}>
+              <div className="tm-plan-card-head">
+                <strong>{tier.name}</strong>
+                <span className="tm-plan-price">{tier.price}</span>
+              </div>
+              <p className="tm-plan-desc">{tier.desc}</p>
+              {isOwner && (
+                <div className="tm-plan-action">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={active ? 'secondary' : 'primary'}
+                    aria-pressed={active}
+                    disabled={active || planBusy}
+                    loading={planBusy && !active}
+                    onClick={() => void changePlan(tier.id)}
+                  >
+                    {active ? 'Текущий тариф' : `Переключить на ${tier.name}`}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      {!isOwner && (
+        <p className="tm-readonly-note">Изменять тариф может только владелец команды.</p>
+      )}
+      {planStatus && <p className="tm-dialog-ok" role="status">{planStatus}</p>}
+      {planError && <p className="tm-dialog-err" role="alert">{planError}</p>}
     </Panel>
 
     {pendingRemoval && (

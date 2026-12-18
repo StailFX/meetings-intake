@@ -1,15 +1,16 @@
-import { Button, DatePicker, ProgressBar, SearchField, TextArea, TextField } from '@replica/ui'
+import { Button, ButtonBase, DatePicker, Dialog, ProgressBar, SearchField, TextArea, TextField } from '@replica/ui'
 import { Global, css } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { routeHref, type RouteLocation } from './releaseRuntime'
-import type { AgendaSuggestCommand, AgendaSuggestion } from './apiClient'
+import { apiJson, type AgendaSuggestCommand, type AgendaSuggestion } from './apiClient'
 import board from '../fixtures/team_board_sample.json'
 import {
   agendaText,
   formatDate,
   isPositiveMinutes,
   linkedQuestion,
+  linkedTask,
   listAgendaSources,
   moveTopic,
   sourceKey,
@@ -21,8 +22,10 @@ import {
 } from './agendaModel'
 import {
   AgendaConflict,
+  deleteAgenda as deleteLocalAgenda,
   getAgenda as getLocalAgenda,
   listAgendas as listLocalAgendas,
+  patchAgenda as patchLocalAgenda,
   saveAgenda as saveLocalAgenda,
 } from './agendaStorage'
 import {
@@ -361,6 +364,103 @@ const agendaGlobalStyles = css`
   .replica-agenda .ra-saved > :is(.ra-list, .ra-skeleton-stack) {
     width: 100%;
     margin: 0;
+  }
+
+  .replica-agenda .ra-saved-head {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+  }
+
+  .replica-agenda .ra-group-title {
+    margin: 4px 0 -8px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ra-muted);
+  }
+
+  .replica-agenda .ra-filter-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .replica-agenda .ra-filter-pill {
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--ra-border);
+    background: #f5f8f3;
+    color: var(--ra-muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+  }
+
+  .replica-agenda .ra-filter-pill[aria-pressed='true'] {
+    background: var(--ra-pine);
+    border-color: var(--ra-pine);
+    color: #ffffff;
+  }
+
+  .replica-agenda .ra-lead-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+  }
+
+  .replica-agenda .ra-lead-chip {
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--ra-border);
+    background: #ffffff;
+    color: var(--ra-pine);
+    font-size: 12px;
+    font-weight: 560;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+
+  .replica-agenda .ra-lead-chip[aria-pressed='true'] {
+    background: #e4efe5;
+    border-color: var(--ra-pine);
+    font-weight: 660;
+  }
+
+  .replica-agenda .ra-archived-badge {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 8px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 650;
+    background: #edf1ef;
+    color: #465b53;
+    vertical-align: middle;
+  }
+
+  .replica-agenda .ra-summary-divider {
+    width: 100%;
+    height: 1px;
+    background: var(--ra-border);
+    margin: 4px 0;
+  }
+
+  .replica-agenda .ra-danger-btn {
+    color: #a52922;
+    border-color: rgba(185, 56, 44, 0.28);
+  }
+
+  .replica-agenda .ra-danger-btn:hover:not(:disabled) {
+    background: #fdeceb;
+    border-color: rgba(185, 56, 44, 0.45);
   }
 
   .replica-agenda :is(.ra-list, .ra-hero, .ra-source) {
@@ -758,6 +858,8 @@ export type AgendaHostServices = {
   listAgendas: () => Promise<Agenda[]>
   getAgenda: (id: string) => Promise<Agenda | undefined>
   saveAgenda: (draft: Agenda, expectedRevision: number) => Promise<Agenda>
+  patchAgenda?: (id: string, patch: { archived?: boolean }) => Promise<Agenda>
+  deleteAgenda?: (id: string) => Promise<void>
   suggestAgenda?: (command: AgendaSuggestCommand) => Promise<AgendaSuggestion>
   listMeetings: () => Promise<{ id: string; title: string }[]>
   listTasks: () => Promise<({ id: string; meetingId: string; title: string; assignee?: string | null; status: string } & MeetingItemSource)[]>
@@ -789,6 +891,8 @@ export function prewarmAgendas(cache: AgendaCache, services?: AgendaHostServices
 
 export type AgendaHostContext = {
   questionId?: string | null
+  taskId?: string | null
+  teamMode?: boolean
   embedded?: boolean
   aiParseEnabled?: boolean
   navigate?: (path: string) => void
@@ -886,6 +990,7 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
   const hadInitialAgendas = useRef(Boolean(host?.cache?.agendas)).current
   const [agendas, setAgendas] = useState<Agenda[] | null>(() => host?.cache?.agendas ?? null)
   const [error, setError] = useState('')
+  const [showArchived, setShowArchived] = useState(false)
   const services = host?.services
   const cache = host?.cache
 
@@ -931,6 +1036,49 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
     }
   }, [cache, load, services])
 
+  const today = dateToday()
+  const activeAgendas = (agendas ?? []).filter((item) => !item.archived)
+  const upcomingAgendas = activeAgendas
+    .filter((item) => item.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date))
+  const pastAgendas = activeAgendas
+    .filter((item) => item.date < today)
+    .sort((a, b) => b.date.localeCompare(a.date))
+  const archivedAgendas = (agendas ?? [])
+    .filter((item) => Boolean(item.archived))
+    .sort((a, b) => b.date.localeCompare(a.date))
+
+  const hasSplit = upcomingAgendas.length > 0 && pastAgendas.length > 0
+
+  const renderAgendaRows = (rows: Agenda[], animate = false) => (
+    <ul className="ra-list" data-animate={animate ? '' : undefined}>
+      {rows.map((agenda) => (
+        <li key={agenda.id}>
+          <SpaLink className="ra-agenda-link" href={agendaLink(agenda.id)} navigate={host?.navigate}>
+            <time className="ra-date ra-num" dateTime={agenda.date} aria-label={formatDate(agenda.date)}>
+              <b>{Number(agenda.date.slice(8, 10))}</b>
+              {MONTHS[Number(agenda.date.slice(5, 7)) - 1]}
+              {agenda.date.slice(0, 4) !== today.slice(0, 4) && <span>{agenda.date.slice(0, 4)}</span>}
+            </time>
+            <strong>
+              {agenda.title}
+              {agenda.archived && <span className="ra-archived-badge">Архив</span>}
+            </strong>
+            <span className="ra-duration ra-num">
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
+              </svg>
+              {totalMinutes(agenda.items)} мин
+            </span>
+            <svg className="ra-chevron" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m9 6 6 6-6 6" />
+            </svg>
+          </SpaLink>
+        </li>
+      ))}
+    </ul>
+  )
+
   return (
     <>
       <div className="ra-heading">
@@ -944,7 +1092,29 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
         </SpaLink>
       </div>
       <AgendaBox className="ra-box ra-saved">
-        <h2>Сохранённые повестки</h2>
+        <div className="ra-saved-head">
+          <h2>Сохранённые повестки</h2>
+          {archivedAgendas.length > 0 && (
+            <div className="ra-filter-pills" role="group" aria-label="Фильтр повесток">
+              <ButtonBase
+                type="button"
+                className="ra-filter-pill"
+                aria-pressed={!showArchived}
+                onClick={() => setShowArchived(false)}
+              >
+                Активные ({activeAgendas.length})
+              </ButtonBase>
+              <ButtonBase
+                type="button"
+                className="ra-filter-pill"
+                aria-pressed={showArchived}
+                onClick={() => setShowArchived(true)}
+              >
+                Архив ({archivedAgendas.length})
+              </ButtonBase>
+            </div>
+          )}
+        </div>
         {error && (
           <p role="alert">
             {error}{' '}
@@ -964,30 +1134,29 @@ function AgendaList({ host }: { host?: AgendaHostContext }) {
           <strong>Пока нет сохранённых повесток.</strong>
           <p>Создайте первую повестку, добавьте темы и укажите время для каждой.</p>
         </div>}
-        {agendas && agendas.length > 0 && (
-          <ul className="ra-list" data-animate={!hadInitialAgendas ? '' : undefined}>
-            {agendas.map((agenda) => (
-              <li key={agenda.id}>
-                <SpaLink className="ra-agenda-link" href={agendaLink(agenda.id)} navigate={host?.navigate}>
-                  <time className="ra-date ra-num" dateTime={agenda.date} aria-label={formatDate(agenda.date)}>
-                    <b>{Number(agenda.date.slice(8, 10))}</b>
-                    {MONTHS[Number(agenda.date.slice(5, 7)) - 1]}
-                    {agenda.date.slice(0, 4) !== dateToday().slice(0, 4) && <span>{agenda.date.slice(0, 4)}</span>}
-                  </time>
-                  <strong>{agenda.title}</strong>
-                  <span className="ra-duration ra-num">
-                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                      <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
-                    </svg>
-                    {totalMinutes(agenda.items)} мин
-                  </span>
-                  <svg className="ra-chevron" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="m9 6 6 6-6 6" />
-                  </svg>
-                </SpaLink>
-              </li>
-            ))}
-          </ul>
+        {!error && agendas && agendas.length > 0 && showArchived && (
+          archivedAgendas.length > 0
+            ? renderAgendaRows(archivedAgendas, false)
+            : <p>В архиве пока нет повесток.</p>
+        )}
+        {!error && agendas && agendas.length > 0 && !showArchived && (
+          activeAgendas.length === 0 ? (
+            <p>Активных повесток нет — посмотрите архив или создайте новую.</p>
+          ) : hasSplit ? (
+            <>
+              <h3 className="ra-group-title">Предстоящие</h3>
+              {renderAgendaRows(upcomingAgendas, !hadInitialAgendas)}
+              <h3 className="ra-group-title">Прошедшие</h3>
+              {renderAgendaRows(pastAgendas, false)}
+            </>
+          ) : upcomingAgendas.length > 0 ? (
+            renderAgendaRows(upcomingAgendas, !hadInitialAgendas)
+          ) : (
+            <>
+              <h3 className="ra-group-title">Прошедшие</h3>
+              {renderAgendaRows(pastAgendas, !hadInitialAgendas)}
+            </>
+          )
         )}
       </AgendaBox>
     </>
@@ -1091,13 +1260,14 @@ type TopicEditorProps = {
   count: number
   reason?: string
   sourceHref?: string
+  teamLeads?: string[]
   meetingNames: Map<string, string>
   update: (patch: Partial<AgendaItem>) => void
   move: (delta: -1 | 1) => void
   remove: () => void
 }
 
-function TopicEditor({ autoFocus, item, index, count, reason, meetingNames, sourceHref, update, move, remove }: TopicEditorProps) {
+function TopicEditor({ autoFocus, item, index, count, reason, teamLeads, meetingNames, sourceHref, update, move, remove }: TopicEditorProps) {
   const title = item.title.trim() || `Тема ${index + 1}`
   return (
     <AgendaTopicItem className="ra-topic">
@@ -1128,6 +1298,24 @@ function TopicEditor({ autoFocus, item, index, count, reason, meetingNames, sour
           value={item.lead} placeholder="Не назначен"
           onValueChange={(lead) => update({ lead })}
         />
+        {teamLeads && teamLeads.length > 0 && (
+          <div className="ra-lead-chips" role="group" aria-label={`Выбрать ведущего для темы ${index + 1}`}>
+            {teamLeads.map((name) => {
+              const selected = item.lead.trim().toLocaleLowerCase('ru') === name.toLocaleLowerCase('ru')
+              return (
+                <ButtonBase
+                  key={name}
+                  type="button"
+                  className="ra-lead-chip"
+                  aria-pressed={selected}
+                  onClick={() => update({ lead: selected ? '' : name })}
+                >
+                  {name}
+                </ButtonBase>
+              )
+            })}
+          </div>
+        )}
         <TextField
           label="Минуты" inputMode="numeric" required
           value={item.minutes}
@@ -1177,8 +1365,11 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
   const [sourceError, setSourceError] = useState(false)
   const [sourceAttempt, setSourceAttempt] = useState(0)
   const [sources, setSources] = useState<AgendaSource[] | null>(() => (services ? null : defaultSources))
-  const needsQuestion = sources === null && !!host?.questionId
+  const needsPrefill = sources === null && (Boolean(host?.questionId) || Boolean(host?.taskId))
   const pendingQuestion = useRef(host?.questionId)
+  const pendingTask = useRef(host?.taskId)
+  const [teamLeads, setTeamLeads] = useState<string[]>([])
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [meetingNames, setMeetingNames] = useState<Map<string, string>>(() =>
     services ? new Map() : defaultMeetingNames,
   )
@@ -1237,6 +1428,12 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
           if (question) addTopic(question)
           else setError('Вопрос уже закрыт или недоступен. Выберите другую тему.')
         }
+        if (pendingTask.current) {
+          const task = linkedTask(available, pendingTask.current)
+          pendingTask.current = null
+          if (task) addTopic(task)
+          else setError('Поручение уже закрыто или недоступно. Выберите другую тему.')
+        }
       } catch {
         if (active && generation === latest) setSourceError(true)
       }
@@ -1252,6 +1449,23 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
       unsubs.forEach((fn) => fn?.())
     }
   }, [services, sourceAttempt])
+
+  useEffect(() => {
+    if (!host?.teamMode) return
+    let active = true
+    void apiJson<{ members?: { name?: string }[] }>('/team/members')
+      .then((data) => {
+        if (!active || !Array.isArray(data?.members)) return
+        const names = [...new Set(data.members.map((m) => (m?.name ?? '').trim()).filter(Boolean))]
+        setTeamLeads(names)
+      })
+      .catch(() => {
+        // Team member suggestions are optional; free-text lead input always remains available.
+      })
+    return () => {
+      active = false
+    }
+  }, [host?.teamMode])
 
   function update(patch: Partial<Agenda>) {
     setStatus('')
@@ -1285,7 +1499,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
   }
 
   async function suggestDraft() {
-    if (busy || suggesting || needsQuestion || !isPositiveMinutes(agenda.budgetMinutes)) return
+    if (busy || suggesting || needsPrefill || !isPositiveMinutes(agenda.budgetMinutes)) return
     const currentBudget = Number(agenda.budgetMinutes)
     const hasItems = agenda.items.length > 0
     const remaining = hasItems ? currentBudget - total : currentBudget
@@ -1375,7 +1589,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || needsQuestion || conflict) return
+    if (busy || needsPrefill || conflict) return
     const validation = validationError(agenda)
     setStatus('')
     setError(validation)
@@ -1438,6 +1652,72 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
     } finally {
       setBusy(false)
     }
+  }
+
+  async function toggleArchive() {
+    if (busy || agenda.revision === 0) return
+    setBusy(true)
+    setError('')
+    setStatus('')
+    const nextArchived = !agenda.archived
+    try {
+      const updated = services?.patchAgenda
+        ? await services.patchAgenda(agenda.id, { archived: nextArchived })
+        : await patchLocalAgenda(agenda.teamId, agenda.id, { archived: nextArchived })
+      setAgenda(updated)
+      if (host?.cache) {
+        if (host.cache.agendas) {
+          host.cache.agendas = host.cache.agendas.map((item) => (item.id === updated.id ? updated : item))
+        }
+        host.cache.loadedAt = undefined
+      }
+      setStatus(nextArchived ? 'Повестка перенесена в архив.' : 'Повестка восстановлена из архива.')
+    } catch {
+      setError('Не удалось обновить статус архива повестки.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function removeAgenda() {
+    if (busy || agenda.revision === 0) return
+    setBusy(true)
+    setError('')
+    try {
+      if (services?.deleteAgenda) {
+        await services.deleteAgenda(agenda.id)
+      } else {
+        await deleteLocalAgenda(agenda.teamId, agenda.id)
+      }
+      if (host?.cache) {
+        if (host.cache.agendas) {
+          host.cache.agendas = host.cache.agendas.filter((item) => item.id !== agenda.id)
+        }
+        host.cache.loadedAt = undefined
+      }
+      setConfirmDelete(false)
+      if (host?.navigate) {
+        host.navigate('/agendas')
+      } else {
+        location.assign(routeHref('/agendas'))
+      }
+    } catch {
+      setError('Не удалось удалить повестку.')
+      setConfirmDelete(false)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function startMeetingFromAgenda() {
+    if (!host?.navigate) return
+    const params = new URLSearchParams()
+    params.set('agendaId', agenda.id)
+    if (agenda.title.trim()) params.set('title', agenda.title.trim())
+    if (/^\d{4}-\d{2}-\d{2}$/.test(agenda.date)) params.set('date', agenda.date)
+    const leads = [...new Set(agenda.items.map((item) => item.lead.trim()).filter(Boolean))]
+    if (leads.length) params.set('participants', leads.join(', '))
+    host.navigate(`/meetings?${params.toString()}`)
   }
 
   async function copy() {
@@ -1505,13 +1785,13 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
           </fieldset>
           <fieldset className="ra-box" disabled={busy}>
             <legend>Порядок обсуждения</legend>
-            {(needsQuestion || picker) && sources === null && !sourceError && (
+            {(needsPrefill || picker) && sources === null && !sourceError && (
               <div role="status" className="ra-skeleton-stack" aria-busy="true">
                 <AgendaSkeletonBar className="ra-skeleton ra-skel-row" />
                 <span className="ra-sr-only">Загружаем вопросы и поручения…</span>
               </div>
             )}
-            {!needsQuestion && agenda.items.length === 0 && (
+            {!needsPrefill && agenda.items.length === 0 && (
               <p>Начните со своей темы, открытого вопроса или поручения с прошлой встречи.</p>
             )}
             <ol className="ra-topics">
@@ -1523,6 +1803,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
                   index={index}
                   count={agenda.items.length}
                   reason={itemReasons[item.id]}
+                  teamLeads={teamLeads}
                   meetingNames={meetingNames}
                   sourceHref={item.ref ? sourceLinks.get(sourceKey(item.ref)) : undefined}
                   update={(patch) =>
@@ -1561,7 +1842,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
                 variant="secondary"
                 className="ra-alt"
                 loading={suggesting}
-                disabled={busy || suggesting || needsQuestion || !isPositiveMinutes(agenda.budgetMinutes)}
+                disabled={busy || suggesting || needsPrefill || !isPositiveMinutes(agenda.budgetMinutes)}
                 onClick={() => void suggestDraft()}
               >
                 Собрать черновик повестки
@@ -1569,7 +1850,7 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
             </div>
             {suggestNotice && <p className="ra-suggest-note" role="status">{suggestNotice}</p>}
             {suggestError && <p className="ra-suggest-note" role="alert">{suggestError}</p>}
-            {(picker || needsQuestion) && sourceError && <p role="alert">Не удалось загрузить вопросы и поручения.{' '}
+            {(picker || needsPrefill) && sourceError && <p role="alert">Не удалось загрузить вопросы и поручения.{' '}
               <Button type="button" variant="secondary" className="ra-alt" onClick={() => setSourceAttempt((attempt) => attempt + 1)}>Повторить</Button>
             </p>}
             {picker && sources && <SourcePicker added={agenda.items} sources={sources} onAdd={addTopic} />}
@@ -1593,10 +1874,15 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
             {!budget ? 'Укажите бюджет времени' : over ? `Превышение на ${over} мин` : `Осталось ${budget - total} мин`}
           </p>
           <div className="ra-summary-actions">
-            <Button type="submit" className="ra-button" loading={busy && !conflict} disabled={busy || conflict || needsQuestion}>
+            <Button type="submit" className="ra-button" loading={busy && !conflict} disabled={busy || conflict || needsPrefill}>
               Сохранить повестку
             </Button>
-            <Button type="button" variant="secondary" className="ra-alt" disabled={needsQuestion} onClick={() => void copy()}>
+            {agenda.revision > 0 && host?.navigate && (
+              <Button type="button" variant="secondary" className="ra-alt" disabled={busy} onClick={startMeetingFromAgenda}>
+                Провести встречу по повестке
+              </Button>
+            )}
+            <Button type="button" variant="secondary" className="ra-alt" disabled={needsPrefill} onClick={() => void copy()}>
               Скопировать повестку
             </Button>
             <Button
@@ -1609,6 +1895,23 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
             >
               {preview ? 'Скрыть предпросмотр' : 'Показать предпросмотр'}
             </Button>
+            {agenda.revision > 0 && (
+              <>
+                <div className="ra-summary-divider" aria-hidden="true" />
+                <Button type="button" variant="secondary" className="ra-alt" disabled={busy} onClick={() => void toggleArchive()}>
+                  {agenda.archived ? 'Восстановить из архива' : 'В архив'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="ra-alt ra-danger-btn"
+                  disabled={busy}
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  Удалить повестку
+                </Button>
+              </>
+            )}
           </div>
           {error && <p role="alert">{error}</p>}
           {conflict && (
@@ -1623,6 +1926,27 @@ function AgendaEditor({ initial, host }: { initial: Agenda; host?: AgendaHostCon
           </div>
         </AgendaSummaryAside>
       </form>
+      {confirmDelete && (
+        <Dialog
+          open
+          role="alertdialog"
+          onClose={() => setConfirmDelete(false)}
+          title={`Удалить повестку «${agenda.title.trim() || 'Без названия'}»?`}
+          description="Повестка будет удалена без возможности восстановления."
+          footer={
+            <>
+              <Button data-autofocus type="button" variant="secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>
+                Отмена
+              </Button>
+              <Button type="button" variant="danger" loading={busy} onClick={() => void removeAgenda()}>
+                Удалить
+              </Button>
+            </>
+          }
+        >
+          <></>
+        </Dialog>
+      )}
     </>
   )
 }
@@ -1693,7 +2017,7 @@ export default function AgendaScreen({ id, host }: { id?: string; host?: AgendaH
   return (
     <Layout embedded={host?.embedded}>
       {id === 'new' ? (
-        <NewAgenda key={host?.questionId} host={host} />
+        <NewAgenda key={`${host?.questionId ?? ''}:${host?.taskId ?? ''}`} host={host} />
       ) : id ? (
         <OpenAgenda key={id} id={id} host={host} />
       ) : (

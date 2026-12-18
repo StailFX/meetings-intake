@@ -19,6 +19,7 @@ export type Agenda = {
   title: string
   date: string
   budgetMinutes: string
+  archived?: boolean
   items: AgendaItem[]
 }
 
@@ -68,6 +69,10 @@ export function listAgendaSources(board: Board): AgendaSource[] {
 
 export function linkedQuestion(sources: AgendaSource[], id: string) {
   return sources.find(({ ref }) => ref.kind === 'question' && ref.id === id)
+}
+
+export function linkedTask(sources: AgendaSource[], id: string) {
+  return sources.find(({ ref }) => ref.kind === 'task' && ref.id === id)
 }
 
 export function moveTopic(items: AgendaItem[], id: string, delta: -1 | 1) {
