@@ -994,7 +994,7 @@ export function Access({ session, retry, invite, resetToken, onSuccess, initialR
                 </Button>
                 {!register && !invite && !resetToken && (
                   <p className="access-help-note">
-                    Забыли пароль? Владелец команды может выпустить одноразовую ссылку для сброса в разделе «Команда».
+                    Используйте email и пароль, с которыми вы зарегистрировались или приняли приглашение.
                   </p>
                 )}
               </form>
