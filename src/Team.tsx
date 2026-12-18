@@ -1,3 +1,4 @@
+import { PasswordRules, passwordError } from './PasswordRules'
 import { keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
 import { Button, ButtonBase, Dialog, PasswordField, ProgressBar, Select, TextField } from '@replica/ui'
@@ -528,8 +529,9 @@ export function UserMenu({
       setPwErr('Введите текущий пароль.')
       return
     }
-    if (newPassword.length < 10) {
-      setPwErr('Новый пароль должен быть не короче 10 символов.')
+    const issue = passwordError(newPassword)
+    if (issue) {
+      setPwErr(issue)
       return
     }
     setPwBusy(true)
@@ -699,7 +701,7 @@ export function UserMenu({
               name="newPassword"
               value={newPassword}
               onChange={e => { setNewPassword(e.target.value); setPwErr(''); setPwMsg('') }}
-              hint="Не менее 10 символов"
+              hint={<PasswordRules value={newPassword} />}
               autoComplete="new-password"
               required
             />

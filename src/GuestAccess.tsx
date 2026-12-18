@@ -1,3 +1,4 @@
+import { PasswordRules, passwordError } from './PasswordRules'
 import { keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
 import { Button, ButtonBase, PasswordField, ReplicaMark, TextField, tokens } from '@replica/ui'
@@ -728,6 +729,8 @@ export function Access({ session, retry, invite, resetToken, onSuccess, initialR
 }) {
   const [fields, setFields] = useState<Record<string, string>>({})
   const [register, setRegister] = useState(Boolean(initialRegister) && !invite && !resetToken)
+  const [password, setPassword] = useState('')
+  useEffect(() => { setPassword('') }, [register, invite, resetToken])
   const [swapped, setSwapped] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const cardRef = useRef<HTMLElement>(null)
@@ -805,7 +808,10 @@ export function Access({ session, retry, invite, resetToken, onSuccess, initialR
     if (!body.email) issues.email = 'Введите email.'
     else if (!emailPattern.test(body.email)) issues.email = 'Проверьте адрес электронной почты.'
     if (!body.password) issues.password = 'Введите пароль.'
-    else if ((register || resetToken) && body.password.length < 10) issues.password = 'В пароле должно быть не менее 10 символов.'
+    else if (register || resetToken) {
+      const issue = passwordError(body.password)
+      if (issue) issues.password = issue
+    }
     setFields(issues)
     setError('')
     const first = Object.keys(issues)[0]
@@ -971,12 +977,15 @@ export function Access({ session, retry, invite, resetToken, onSuccess, initialR
                   autoComplete="username"
                 />
                 <PasswordField
+                  key={resetToken ? 'reset' : invite ? 'invite' : register ? 'register' : 'login'}
                   name="password"
                   error={fields.password}
                   label={resetToken ? 'Новый пароль' : 'Пароль'}
                   required
                   maxLength={256}
-                  hint={resetToken ? 'Не менее 10 символов' : register || invite ? 'Для нового аккаунта — не менее 10 символов' : undefined}
+                  value={password}
+                  onChange={event => setPassword(event.target.value)}
+                  hint={register || resetToken || invite ? <PasswordRules value={password} invite={!!invite} /> : undefined}
                   autoComplete={register || resetToken ? 'new-password' : 'current-password'}
                 />
                 {error && <p className="access-alert" role="alert">{error}</p>}
