@@ -2427,6 +2427,16 @@ function SavedRoute({ meetingId, segmentId, access, navigate, aiParse, teamMode,
     return () => { stale = true }
   }, [meetingId, segmentId, revision, detailKey, access, draft])
 
+  const initialPendingError = useRef(
+    draft?.pendingError?.meetingId === meetingId
+      ? { text: draft.pendingError.text, planLimit: draft.pendingError.planLimit }
+      : undefined,
+  ).current
+  useEffect(() => {
+    if (draft?.pendingError?.meetingId === meetingId) {
+      draft.pendingError = undefined
+    }
+  }, [draft, meetingId])
   if (error) return <><p className="ri-back"><a href={routeHref('/meetings')} onClick={spaClick('/meetings', navigate)}>← Все встречи</a></p><p role="alert">{error}</p></>
   if (!saved) {
     return (
@@ -2442,16 +2452,6 @@ function SavedRoute({ meetingId, segmentId, access, navigate, aiParse, teamMode,
       </>
     )
   }
-  const initialPendingError = useRef(
-    draft?.pendingError?.meetingId === meetingId
-      ? { text: draft.pendingError.text, planLimit: draft.pendingError.planLimit }
-      : undefined,
-  ).current
-  useEffect(() => {
-    if (draft?.pendingError?.meetingId === meetingId) {
-      draft.pendingError = undefined
-    }
-  }, [draft, meetingId])
   if (!segmentId) return (
     <SavedMeetingView
       aiParse={aiParse}
