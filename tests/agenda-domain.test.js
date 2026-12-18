@@ -65,3 +65,10 @@ test('unknown task states are not treated as actionable agenda sources', () => {
   const sources = model.listAgendaSources({ ...board, tasks: [unavailable, ...board.tasks] })
   expect(Array.from(sources, (source) => source.ref.id)).not.toContain('unknown')
 })
+
+test('linkedTask selects actionable tasks and ignores questions or missing IDs', () => {
+  const sources = model.listAgendaSources(board)
+  expect(model.linkedTask(sources, 't1').ref).toEqual({ kind: 'task', id: 't1', meetingId: 'm1' })
+  expect(model.linkedTask(sources, 'q1')).toBeUndefined()
+  expect(model.linkedTask(sources, 'missing')).toBeUndefined()
+})

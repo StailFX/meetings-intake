@@ -61,8 +61,30 @@ export type QuestionItem = {
   text: string
   quote?: string
   status: 'open' | 'closed'
+  answer?: string | null
+  closedAt?: string | null
+  closedBy?: string | null
   revision: number
   source?: { meetingId: string; segmentId: string } | null
+}
+
+export type FollowupDigestBullet = {
+  text: string
+  ref?: { kind: 'task' | 'question'; id: string; meetingId: string } | null
+}
+
+export type FollowupDigestPayload = {
+  scopeTitle: string
+  asOfDate: string
+  headline: string
+  highlights: FollowupDigestBullet[]
+  risks: FollowupDigestBullet[]
+  nextSteps: FollowupDigestBullet[]
+  shareText: string
+  mode: 'live' | 'manual' | 'fallback'
+  fallbackReason?: string
+  savedAt?: string
+  agentMeta?: AgendaSuggestAgentMeta
 }
 
 export type SourceListItem = Omit<MeetingSummary, 'runId' | 'mode'> & {
@@ -153,6 +175,7 @@ export type AgendaSuggestion = {
 export type SyncEntity = 'run' | 'task' | 'question' | 'agenda'
 
 const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('replica-sync-v1')
+;(channel as { unref?: () => void } | undefined)?.unref?.()
 const listeners = new Map<SyncEntity, Set<() => void>>()
 
 function emitLocal(entity: SyncEntity) {
@@ -184,12 +207,24 @@ export const SESSION_TOKEN_KEY = 'replica.session.token.v1'
 
 export const roles = ['owner', 'lead', 'member', 'viewer'] as const
 export type Role = typeof roles[number]
+export type TeamPlan = 'free' | 'team'
+export type TeamBilling = {
+  plan: TeamPlan
+  monthlyRunsUsed: number
+  monthlyRunsLimit: number
+}
 export type User = { id: string; name: string; email: string }
 export type TeamMembership = { id: string; name: string; role: Role }
 export type Identity = {
   mode: 'team'
   user: User
-  team: { id: string; name: string }
+  team: {
+    id: string
+    name: string
+    plan?: TeamPlan
+    monthlyRunsUsed?: number
+    monthlyRunsLimit?: number
+  }
   role: Role
   permissions: string[]
   teams?: TeamMembership[]
@@ -252,10 +287,17 @@ function identity(data: Identity): Identity {
           roles.includes(item.role),
       )
     : undefined
+  const normalizedTeam: Identity['team'] = {
+    id: team.id,
+    name: team.name,
+    ...(team.plan === 'free' || team.plan === 'team' ? { plan: team.plan } : {}),
+    ...(typeof team.monthlyRunsUsed === 'number' ? { monthlyRunsUsed: team.monthlyRunsUsed } : {}),
+    ...(typeof team.monthlyRunsLimit === 'number' ? { monthlyRunsLimit: team.monthlyRunsLimit } : {}),
+  }
   return {
     mode,
     user,
-    team,
+    team: normalizedTeam,
     role,
     permissions,
     ...(normalizedTeams && normalizedTeams.length ? { teams: normalizedTeams } : {}),
@@ -317,6 +359,31 @@ export async function updateProfile(
 
 export async function renameTeam(name: string, apiBaseUrl?: string): Promise<Identity> {
   const data = await apiJson<Identity>('/team', { name }, { apiBaseUrl, method: 'PATCH' })
+  return identity(data)
+}
+
+export async function getTeamBilling(apiBaseUrl?: string): Promise<TeamBilling | null> {
+  try {
+    const data = await apiJson<Partial<TeamBilling>>('/team/billing', undefined, { apiBaseUrl })
+    if (
+      (data?.plan === 'free' || data?.plan === 'team') &&
+      typeof data.monthlyRunsUsed === 'number' &&
+      typeof data.monthlyRunsLimit === 'number'
+    ) {
+      return {
+        plan: data.plan,
+        monthlyRunsUsed: data.monthlyRunsUsed,
+        monthlyRunsLimit: data.monthlyRunsLimit,
+      }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+export async function updateTeamPlan(plan: TeamPlan, apiBaseUrl?: string): Promise<Identity> {
+  const data = await apiJson<Identity>('/team/plan', { plan }, { apiBaseUrl, method: 'PATCH' })
   return identity(data)
 }
 
@@ -635,6 +702,7 @@ export function createApiServices(getActor: () => string, apiBaseUrl?: string) {
       expectedRevision: number
       requestId: string
       status: 'open' | 'closed'
+      answer?: string
     }): Promise<QuestionItem> {
       const updated = await request<QuestionItem>(
         '/questions/' + encodeURIComponent(command.questionId),
@@ -642,10 +710,21 @@ export function createApiServices(getActor: () => string, apiBaseUrl?: string) {
           requestId: command.requestId,
           expectedRevision: command.expectedRevision,
           status: command.status,
+          ...(command.answer !== undefined ? { answer: command.answer } : {}),
         },
       )
       notifyEntity('question')
       return updated
+    },
+    async getLatestDigest(meetingId?: string | null): Promise<FollowupDigestPayload | null> {
+      try {
+        const query = meetingId ? '?' + new URLSearchParams({ meetingId }).toString() : ''
+        const data = await request<{ digest?: FollowupDigestPayload | null }>('/followup/digest/latest' + query)
+        return data?.digest ?? null
+      } catch (error) {
+        if ((error as { status?: number })?.status === 404) return null
+        throw error
+      }
     },
     async createQuestion(command: {
       requestId: string
@@ -713,6 +792,23 @@ export function createApiServices(getActor: () => string, apiBaseUrl?: string) {
         }
         throw error
       }
+    },
+    async patchAgenda(id: string, patch: { archived?: boolean }): Promise<Agenda> {
+      const updated = await apiJson<Agenda>(
+        '/agendas/' + encodeURIComponent(id),
+        patch,
+        { apiBaseUrl, method: 'PATCH' },
+      )
+      notifyEntity('agenda')
+      return updated
+    },
+    async deleteAgenda(id: string): Promise<void> {
+      await apiJson<{ deleted?: boolean }>(
+        '/agendas/' + encodeURIComponent(id),
+        undefined,
+        { apiBaseUrl, method: 'DELETE' },
+      )
+      notifyEntity('agenda')
     },
     async seedDemo(): Promise<void> {
       await request('/demo/seed', {})

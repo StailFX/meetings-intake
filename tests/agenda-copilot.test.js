@@ -410,3 +410,74 @@ test('AgendaScreen handles suggestAgenda failure without losing existing topics 
     global.crypto = prevCrypto
   }
 }))
+
+test('AgendaScreen prefills taskId, starts meeting from saved agenda, and archives via patchAgenda', () => withLocationAsync(pathLoc, async () => {
+  const prevCrypto = global.crypto
+  const prevHistory = global.history
+  let seq = 0
+  global.crypto = { randomUUID: () => `id-${++seq}` }
+  global.history = { replaceState: jest.fn() }
+  try {
+    const runtime = createHookRuntime()
+    const { default: AgendaScreen } = loadTsx('AgendaScreen.tsx', { react: runtime.reactStub })
+    const navigate = jest.fn()
+    const patchAgenda = jest.fn(async (_id, patch) => ({
+      id: 'id-1',
+      teamId: 'demo',
+      revision: 2,
+      title: 'Синхронизация команды',
+      date: '2026-12-23',
+      budgetMinutes: '20',
+      archived: Boolean(patch.archived),
+      items: [{ id: 'id-2', title: 'Подготовить смету', lead: 'Анна', minutes: '5', ref: { kind: 'task', id: 't-over', meetingId: 'm1' } }],
+    }))
+    const services = {
+      listAgendas: async () => [],
+      getAgenda: async () => undefined,
+      saveAgenda: jest.fn(async (draft) => ({ ...draft, revision: 1 })),
+      patchAgenda,
+      deleteAgenda: jest.fn(async () => {}),
+      listMeetings: async () => [{ id: 'm1', title: 'Встреча 1' }],
+      listTasks: async () => [
+        { id: 't-over', meetingId: 'm1', title: 'Подготовить смету', assignee: 'Анна', status: 'todo' },
+      ],
+      listQuestions: async () => [],
+    }
+    const view = runtime.mount(() =>
+      React.createElement(AgendaScreen, {
+        id: 'new',
+        host: { embedded: true, taskId: 't-over', navigate, services },
+      }),
+    )
+    await view.flush()
+
+    // Task topic auto-added from taskId
+    expect(findAll(view.tree, (n) => n.props?.className === 'ra-topic')).toHaveLength(1)
+    expect(textContent(view.tree)).toContain('поручение')
+
+    // Set title & date and save
+    const titleField = findAll(view.tree, (n) => n.type === TextField && n.props.label === 'Название')[0]
+    titleField.props.onValueChange('Синхронизация команды')
+    view.rerender()
+    const form = findAll(view.tree, (n) => n.type === 'form')[0]
+    await form.props.onSubmit({ preventDefault() {} })
+    await view.flush()
+
+    // Start meeting from saved agenda navigates to /meetings with prefill params
+    const startBtn = findAll(view.tree, (n) => n.type === Button && textContent(n) === 'Провести встречу по повестке')[0]
+    expect(startBtn).toBeTruthy()
+    startBtn.props.onClick()
+    expect(navigate).toHaveBeenCalledWith(expect.stringMatching(/^\/meetings\?agendaId=id-1&title=.*&participants=/))
+
+    // Archive button calls patchAgenda
+    const archiveBtn = findAll(view.tree, (n) => n.type === Button && textContent(n) === 'В архив')[0]
+    expect(archiveBtn).toBeTruthy()
+    await archiveBtn.props.onClick()
+    await view.flush()
+    expect(patchAgenda).toHaveBeenCalledWith('id-1', { archived: true })
+    expect(textContent(view.tree)).toContain('Повестка перенесена в архив.')
+  } finally {
+    global.crypto = prevCrypto
+    global.history = prevHistory
+  }
+}))
