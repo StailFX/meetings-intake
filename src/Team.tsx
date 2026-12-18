@@ -1202,7 +1202,17 @@ export function Team({
                 {member.email && <span>{member.email}</span>}
               </div>
               {!isOwner || member.id === account.user.id ? (
-                <p>{labels[member.role]}{member.id === account.user.id ? ' · Вы' : ''}</p>
+                <>
+                  <p>{labels[member.role]}{member.id === account.user.id ? ' · Вы' : ''}</p>
+                  {isOwner && member.id === account.user.id && (
+                    <div className="tm-member-actions">
+                      <Button type="button" variant="secondary" size="sm" disabled={busy}
+                        onClick={() => handleIssuePasswordReset(member)}>
+                        Ссылка для смены пароля
+                      </Button>
+                    </div>
+                  )}
+                </>
               ) : (
                 <>
                   <Select
@@ -1213,17 +1223,6 @@ export function Team({
                     onChange={next => update(member, next)}
                   />
                   <div className="tm-member-actions">
-                    {member.role !== 'owner' && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => handleIssuePasswordReset(member)}
-                      >
-                        Сброс пароля
-                      </Button>
-                    )}
                     <Button variant="danger" disabled={busy} onClick={() => openRemoval(member)}>Удалить</Button>
                   </div>
                 </>
@@ -1377,7 +1376,7 @@ export function Team({
       >
         <DialogStack>
           <p className="tm-dialog-note">
-            Передайте ссылку участнику по защищённому каналу. После установки нового пароля все прежние сессии будут завершены.
+            Никому не передавайте эту ссылку. После установки нового пароля все прежние сессии будут завершены.
           </p>
           <TextField
             label="Ссылка для сброса пароля"
