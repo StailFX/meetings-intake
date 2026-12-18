@@ -1961,6 +1961,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
                   key={displayedUrl.pathname}
                   listPath={displayedParsed.section === 'meetings' ? '/meetings' : '/sources'}
                   writable={writable}
+                  canContribute={!sandbox && (account ? account.role !== 'viewer' : true)}
                   followupEnabled={flags.followup}
                   meetingId={displayedParsed.meetingId}
                   segmentId={displayedParsed.section === 'sources' ? displayedParsed.segmentId : undefined}
