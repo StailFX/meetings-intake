@@ -591,8 +591,9 @@ export async function apiJson<T>(
   const payload = await response.json().catch(() => null)
   if (!response.ok || payload === null) {
     const detail = typeof payload?.detail === 'string' ? payload.detail : `Ошибка запроса (${response.status}).`
-    const error = new Error(detail) as Error & { status?: number }
+    const error = new Error(detail) as Error & { status?: number; code?: string }
     error.status = response.status
+    if (typeof payload?.code === 'string') error.code = payload.code
     throw error
   }
   return payload as T

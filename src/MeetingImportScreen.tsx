@@ -19,6 +19,13 @@ export type MeetingDraft = {
   loadedAt?: number
   pending?: Promise<MeetingSummary[]>
   byId?: Map<string, SavedMeeting>
+  pendingError?: { meetingId: string; text: string; planLimit: boolean }
+}
+
+function isPlanLimitError(issue: unknown): boolean {
+  if (!issue || typeof issue !== 'object') return false
+  const rec = issue as { status?: unknown; code?: unknown }
+  return rec.status === 402 || rec.code === 'plan_limit_exceeded'
 }
 
 export function prewarmMeetings(draft: MeetingDraft, shared: boolean): Promise<MeetingSummary[]> {
@@ -183,6 +190,37 @@ const importGlobalStyles = css`
     display: inline-flex;
     align-items: center;
     min-height: 40px;
+  }
+
+  .replica-import .ri-plan-alert {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #fef4e2;
+    border: 1px solid rgba(200, 132, 29, 0.28);
+    color: #8a560f;
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+
+  .replica-import .ri-agenda-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    margin-bottom: 14px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: #eff6ec;
+    border: 1px solid rgba(16, 63, 54, 0.16);
+    color: var(--ri-pine);
+    font-size: 13.5px;
   }
 
   .replica-import .ri-workspace-grid {
@@ -1371,16 +1409,20 @@ function SavedMeetingView({
   access,
   navigate,
   aiParse,
+  teamMode,
   teamMembers,
+  initialError,
   onUpdated,
   onDeleted,
   onRunCreated,
 }: {
   aiParse: boolean
+  teamMode?: boolean
   meeting: SavedMeeting
   access: MeetingAccess
   navigate?: (path: string) => void
   teamMembers: readonly string[]
+  initialError?: { text: string; planLimit?: boolean }
   onUpdated?: (meeting: SavedMeeting) => void
   onDeleted?: (meetingId: string) => void
   onRunCreated?: () => void
@@ -1407,7 +1449,8 @@ function SavedMeetingView({
       setProtocol('/protocols/' + encodeURIComponent(initial.latestRun.runId))
     }
   }, [initial, access])
-  const [error, setError] = useState('')
+  const [error, setError] = useState(() => initialError?.text ?? '')
+  const [planLimitError, setPlanLimitError] = useState(() => Boolean(initialError?.planLimit))
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<RunProgressState | null>(null)
   const metaZones = useMemo(() => {
@@ -1482,6 +1525,7 @@ function SavedMeetingView({
     if (busy) return
     setBusy(true)
     setError('')
+    setPlanLimitError(false)
     setProtocol(undefined)
     setProgress(null)
     const onProgress = mode === 'live'
@@ -1505,8 +1549,9 @@ function SavedMeetingView({
       )
       setProtocol(href)
       onRunCreated?.()
-    } catch (error) {
-      setError(message(error))
+    } catch (issue) {
+      setError(message(issue))
+      setPlanLimitError(isPlanLimitError(issue))
     } finally {
       setBusy(false)
       setProgress(null)
@@ -1581,34 +1626,50 @@ function SavedMeetingView({
             {meeting.archived && ' · В архиве'}
           </p>
         </div>
-        {!sandbox && access.patchMetadata && (
+        {(meeting.agendaId && navigate) || (!sandbox && access.patchMetadata) ? (
           <div className="ri-inline-actions">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={busy}
-              onClick={() => {
-                setMetaTitle(meeting.title)
-                setMetaDate(meeting.meetingDate)
-                setMetaZone(meeting.timeZone)
-                setParticipantInput(meeting.participants.join(', '))
-                setError('')
-                setEditingMeta(v => !v)
-              }}
-            >
-              {editingMeta ? 'Скрыть метаданные' : 'Редактировать метаданные'}
-            </Button>
-            <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void toggleArchive()}>
-              {meeting.archived ? 'Восстановить из архива' : 'В архив'}
-            </Button>
-            {canDeleteDraft && (
-              <Button type="button" variant="danger" size="sm" disabled={busy} onClick={() => setConfirmDelete(true)}>
-                Удалить черновик
+            {meeting.agendaId && navigate && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={busy}
+                onClick={() => navigate('/agendas/' + encodeURIComponent(meeting.agendaId!))}
+              >
+                Открыть повестку ↗
               </Button>
             )}
+            {!sandbox && access.patchMetadata && (
+              <>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => {
+                    setMetaTitle(meeting.title)
+                    setMetaDate(meeting.meetingDate)
+                    setMetaZone(meeting.timeZone)
+                    setParticipantInput(meeting.participants.join(', '))
+                    setError('')
+                    setPlanLimitError(false)
+                    setEditingMeta(v => !v)
+                  }}
+                >
+                  {editingMeta ? 'Скрыть метаданные' : 'Редактировать метаданные'}
+                </Button>
+                <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void toggleArchive()}>
+                  {meeting.archived ? 'Восстановить из архива' : 'В архив'}
+                </Button>
+                {canDeleteDraft && (
+                  <Button type="button" variant="danger" size="sm" disabled={busy} onClick={() => setConfirmDelete(true)}>
+                    Удалить черновик
+                  </Button>
+                )}
+              </>
+            )}
           </div>
-        )}
+        ) : null}
       </div>
     </header>
     {editingMeta && access.patchMetadata && (
@@ -1709,7 +1770,18 @@ function SavedMeetingView({
         </div>
       )}
       {busy && mode !== 'live' && <p role="status">Подготавливаем протокол…</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        planLimitError && teamMode && navigate ? (
+          <div role="alert" className="ri-plan-alert">
+            <span>{error}</span>
+            <Button type="button" variant="secondary" size="sm" onClick={() => navigate('/team')}>
+              Настроить тариф
+            </Button>
+          </div>
+        ) : (
+          <p role="alert">{error}</p>
+        )
+      )}
       {protocol && (
         <p className="ri-protocol-link">
           <a
@@ -1783,6 +1855,7 @@ function MeetingForm({
   onAnalyzed,
   access,
   previous,
+  navigate,
   onCancel,
 }: {
   draft?: MeetingDraft
@@ -1794,10 +1867,11 @@ function MeetingForm({
   onAudioJobChange?: () => void
   initialSource?: ImportRoute['initialSource']
   onImported?: (id: string) => void
-  onSaved: (meeting: SavedMeeting) => void
+  onSaved: (meeting: SavedMeeting, analyzeError?: { text: string; planLimit: boolean }) => void
   onAnalyzed?: (meeting: SavedMeeting, protocolPath: string) => void
   access: MeetingAccess
   previous?: SavedMeeting
+  navigate?: (path: string) => void
   onCancel?: () => void
 }) {
   const [timeZone, setTimeZone] = useState(previous?.timeZone ?? draft?.current?.timeZone ?? 'Europe/Moscow')
@@ -1950,8 +2024,10 @@ function MeetingForm({
         } catch (analyzeIssue) {
           // Meeting is already saved; open it if auto-analysis failed so work is never lost.
           if (mounted.current) {
-            setError(message(analyzeIssue))
-            onSaved(meeting)
+            const detail = message(analyzeIssue)
+            const planLimit = isPlanLimitError(analyzeIssue)
+            setError(detail)
+            onSaved(meeting, { text: detail, planLimit })
           }
           return
         }
@@ -2008,6 +2084,21 @@ function MeetingForm({
     <ImportFormCard className="ri-card" noValidate onSubmit={submit}>
       <fieldset disabled={busy}>
         <legend>{previous ? 'Обновление встречи' : 'Новая встреча'}</legend>
+        {!previous && prefill?.agendaId && (
+          <div className="ri-agenda-banner" role="note">
+            <span>Встреча создаётся по сохранённой повестке — название, дата и ведущие подставлены.</span>
+            {navigate && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => navigate('/agendas/' + encodeURIComponent(prefill.agendaId!))}
+              >
+                Открыть повестку ↗
+              </Button>
+            )}
+          </div>
+        )}
         <Tabs<'text' | 'file' | 'audio'>
           className="ri-sources" aria-label="Ввод расшифровки" value={source}
           onChange={(value) => { setSource(value); update('transcript') }}
@@ -2196,6 +2287,7 @@ function MeetingIndex({
           aiParse={aiParse}
           teamMembers={teamMembers}
           prefill={prefill}
+          navigate={navigate}
           resumeJobId={resumeJobId}
           onResumeCleared={() => setResumeJobId(undefined)}
           onAudioJobChange={refreshAudioJobs}
@@ -2206,17 +2298,21 @@ function MeetingIndex({
               draft.current = undefined
               draft.meetings = undefined
               draft.loadedAt = undefined
+              draft.pendingError = undefined
             }
             setAttempt(n => n + 1)
             refreshAudioJobs()
             openMeeting(id)
           } : undefined}
-          onSaved={meeting => {
+          onSaved={(meeting, analyzeError) => {
             if (draft) {
               draft.meetings = undefined
               draft.loadedAt = undefined
               draft.byId ??= new Map()
               draft.byId.set(`${meeting.id}:`, meeting)
+              draft.pendingError = analyzeError
+                ? { meetingId: meeting.id, text: analyzeError.text, planLimit: analyzeError.planLimit }
+                : undefined
             }
             setAttempt(n => n + 1)
             openMeeting(meeting.id)
@@ -2226,6 +2322,7 @@ function MeetingIndex({
               draft.meetings = undefined
               draft.loadedAt = undefined
               draft.byId?.delete(`${meeting.id}:`)
+              draft.pendingError = undefined
             }
             setAttempt(n => n + 1)
             if (navigate && protocolPath.startsWith('/')) navigate(protocolPath)
@@ -2345,13 +2442,25 @@ function SavedRoute({ meetingId, segmentId, access, navigate, aiParse, teamMode,
       </>
     )
   }
+  const initialPendingError = useRef(
+    draft?.pendingError?.meetingId === meetingId
+      ? { text: draft.pendingError.text, planLimit: draft.pendingError.planLimit }
+      : undefined,
+  ).current
+  useEffect(() => {
+    if (draft?.pendingError?.meetingId === meetingId) {
+      draft.pendingError = undefined
+    }
+  }, [draft, meetingId])
   if (!segmentId) return (
     <SavedMeetingView
       aiParse={aiParse}
+      teamMode={teamMode}
       meeting={saved}
       access={access}
       teamMembers={teamMembers}
       navigate={navigate}
+      initialError={initialPendingError}
       onUpdated={(updated) => {
         if (draft) {
           draft.meetings = undefined
