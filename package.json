@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite --port 5173 --strictPort",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "test:browser": "node --test --test-concurrency=1 tests/audio-import.browser.cjs tests/remote-ready.browser.cjs tests/tab-motion.browser.cjs",
     "test": "jest --runInBand --coverage",
     "build:prod": "vite build",
     "build": "npm run build:prod",
