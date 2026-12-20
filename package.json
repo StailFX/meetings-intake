@@ -4,19 +4,21 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.18.0"
   },
   "scripts": {
     "dev": "vite --port 5173 --strictPort",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "test:browser": "node --test --test-concurrency=1 tests/audio-import.browser.cjs tests/remote-ready.browser.cjs tests/tab-motion.browser.cjs",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --allowImportingTsExtensions && tsc -p tsconfig.browser.json",
+    "test:browser": "node --test --test-concurrency=1 \"tests/*.browser.mts\"",
     "test": "jest --runInBand --coverage",
     "build:prod": "vite build",
     "build": "npm run build:prod",
     "guard:ui": "replica-ui-guard --app src",
     "pretest": "npm run guard:ui",
     "prebuild:prod": "npm run guard:ui",
-    "test:coverage": "jest --runInBand --coverage"
+    "test:coverage": "jest --runInBand --coverage",
+    "dev:hero": "vite --config vite.hero.config.mjs",
+    "test:browser:hero": "node --test --test-concurrency=1 \"tests/landing-*.browser.mts\""
   },
   "dependencies": {
     "@emotion/cache": "^11.14.0",
@@ -40,6 +42,7 @@
     "playwright": "1.66.0",
     "systemjs": "6.15.1",
     "typescript": "5.9.3",
-    "vite": "7.3.8"
+    "vite": "7.3.8",
+    "@types/node": "26.6.12"
   }
 }
