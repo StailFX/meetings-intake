@@ -69,7 +69,7 @@ async function renderWorkspace(Component: ComponentType, element: HTMLElement, h
   const brojs = Boolean(host) || isBrojsHost(location)
   const local = isSandboxRequested(location)
   let config: VirtualModuleConfig | undefined
-  if ((brojs || local) && window.System) {
+  if (!host && (brojs || local) && window.System) {
     // Fire.app installs this exact public virtual module before mounting the app.
     config = await window.System.import<VirtualModuleConfig>(
       'https://brojs.ru/virtual-module.js',
