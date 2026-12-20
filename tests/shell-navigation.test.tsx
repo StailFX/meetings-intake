@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { randomUUID } from 'node:crypto'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import * as audioApi from '../src/audioApi'
 import Shell from '../src/Shell'
@@ -104,4 +104,59 @@ test.each(['Повторить', 'К списку встреч'])('agenda crash 
     expect(location.pathname).toBe('/meetings')
   }
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test.each([
+  { reduced: false, elapsed: 60 },
+  { reduced: false, elapsed: 125 },
+  { reduced: true, elapsed: 0 },
+  { reduced: false, elapsed: 150, slow: true },
+])('Board survives Back after $elapsed ms (reduced motion $reduced)', async ({ reduced, elapsed, slow }) => {
+  jest.useFakeTimers()
+  const media = window.matchMedia
+  window.matchMedia = query => ({ ...media(query), matches: reduced })
+  const live = new Set<HTMLElement>()
+  const mount = jest.fn((outlet: HTMLElement, { route, navigate }: { route: string; navigate(path: string): void }) => {
+    live.add(outlet)
+    const button = document.createElement('button')
+    button.textContent = route === '/board' ? 'Задача 42' : 'Карточка 42'
+    button.onclick = () => navigate('/board/tasks/42')
+    outlet.append(button)
+    return { unmount: () => { live.delete(outlet) } }
+  })
+  const module = { contractVersion: 1, mount }
+  const load = jest.fn().mockResolvedValue(module)
+  let finish!: () => void
+  if (slow) {
+    load.mockResolvedValueOnce(module).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(module) }))
+  }
+  window.System = { import: load }
+  try {
+    openShell('/board')
+    const task = await screen.findByRole('button', { name: 'Задача 42' })
+    fireEvent.click(task)
+    expect(location.pathname).toBe('/board/tasks/42')
+    await act(() => jest.advanceTimersByTimeAsync(elapsed))
+    if (!slow && (reduced || elapsed >= 120)) screen.getByText('Карточка 42')
+    act(() => {
+      history.replaceState(null, '', '/board')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await act(() => jest.advanceTimersByTimeAsync(200))
+    if (slow) await act(async () => { finish() })
+    const restored = screen.getByRole('button', { name: 'Задача 42' })
+    if (!reduced && elapsed < 120) {
+      expect(restored).toBe(task)
+      expect(mount).toHaveBeenCalledTimes(1)
+    }
+    expect(live.size).toBe(1)
+    fireEvent.click(restored)
+    await act(() => jest.advanceTimersByTimeAsync(200))
+    screen.getByText('Карточка 42')
+    expect(live.size).toBe(1)
+  } finally {
+    window.matchMedia = media
+    delete window.System
+    jest.useRealTimers()
+  }
 })

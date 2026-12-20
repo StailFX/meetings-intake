@@ -1604,7 +1604,9 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
     // in parallel with the outgoing fade.
     const nextRemote = buildRemoteConfigRef.current(parsedRef.current, currentUrl.search)
     if (nextRemote) {
-      prewarmRemoteSlot(remoteWarmCache, nextRemote)
+      // A subview shares the visible slot. Only replace it when the fade commits,
+      // since Back can still cancel the transition and reuse the current DOM.
+      if (!sameSection) prewarmRemoteSlot(remoteWarmCache, nextRemote)
     } else if (parsed.section === 'team' && canViewTeam && !teamCache.members) {
       void prewarmTeamMembers(teamCache)
     } else if (parsed.section === 'agenda' && writable && flags.agenda && !parsedId && !agendaCache.agendas) {
