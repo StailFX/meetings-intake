@@ -29,6 +29,9 @@ export function resolveRemoteUrl(url: string, retryToken = 0): string {
       'build',
       retryToken > 0 ? `${DEVELOP_SESSION_BUILD}.${retryToken}` : DEVELOP_SESSION_BUILD,
     )
+  } else if (retryToken > 0) {
+    // SystemJS may refuse to delete an in-flight import.
+    remote.searchParams.set('retry', `${DEVELOP_SESSION_BUILD}.${retryToken}`)
   }
   return remote.href
 }
@@ -261,6 +264,14 @@ export type RemoteWarmCache = {
   dispose(): void
 }
 
+async function unmountQuietly(handle: MountedRemote) {
+  try {
+    await handle.unmount()
+  } catch {
+    // A broken remote must not interrupt disposal of the other slots.
+  }
+}
+
 function disposeWarmEntry(entry: RemoteWarmEntry) {
   entry.attached = false
   entry.listeners?.clear()
@@ -273,7 +284,7 @@ function disposeWarmEntry(entry: RemoteWarmEntry) {
   const current = entry.mounted
   entry.mounted = undefined
   if (current) {
-    void Promise.resolve(current.unmount()).catch(() => {})
+    void unmountQuietly(current)
   }
   entry.outlet.remove()
 }
@@ -457,7 +468,18 @@ function startRemoteEntry({
 
   const resolvedUrl = resolveRemoteUrl(url, retryToken)
 
+  let deadline: number
+  function clearDeadline() {
+    window.clearTimeout(deadline)
+  }
+  function armDeadline() {
+    clearDeadline()
+    deadline = window.setTimeout(() => fail(new Error(`Истекло время загрузки раздела «${title}».`)), 10000)
+  }
+  controller.signal.addEventListener('abort', clearDeadline, { once: true })
+
   async function load() {
+    armDeadline()
     const system = window.System
     if (!system || typeof system.import !== 'function') {
       throw new Error('Не удалось инициализировать загрузчик раздела.')
@@ -485,9 +507,10 @@ function startRemoteEntry({
         mountContext.onChanged = (...args: unknown[]) => entry.callbacks.onChanged?.(...args)
       }
     }
+    armDeadline()
     const handle = await mod.mount(outlet, mountContext)
     if (controller.signal.aborted) {
-      await handle?.unmount?.()
+      await unmountQuietly(handle)
       return
     }
     entry.mounted = handle
@@ -495,23 +518,15 @@ function startRemoteEntry({
     // Keep just one loader visible until the initial data or an error arrives.
     const signal = controller.signal
     const observer = new MutationObserver(checkContent)
-    const timeout = window.setTimeout(reveal, 10000)
+    armDeadline()
     function dispose() {
       observer.disconnect()
-      window.clearTimeout(timeout)
+      clearDeadline()
       signal.removeEventListener('abort', dispose)
     }
     function reveal() {
       dispose()
       if (signal.aborted) return
-      if (!outlet.hasChildNodes()) {
-        entry.error = 'Раздел не показал содержимое. Попробуйте загрузить его ещё раз.'
-        if (canWarm && warmCache!.entries.get(cacheSlot!) === entry) {
-          warmCache!.entries.delete(cacheSlot!)
-        }
-        notifyEntry(entry)
-        return
-      }
       entry.ready = true
       if (!entry.attached) {
         entry.activity.active = false
@@ -528,7 +543,7 @@ function startRemoteEntry({
     checkContent()
   }
 
-  void load().catch((err: unknown) => {
+  function fail(err: unknown) {
     if (controller.signal.aborted) return
     try {
       const key = window.System?.resolve?.(resolvedUrl) ?? resolvedUrl
@@ -541,8 +556,10 @@ function startRemoteEntry({
       warmCache!.entries.delete(cacheSlot!)
     }
     notifyEntry(entry)
-  })
+    disposeWarmEntry(entry)
+  }
 
+  void load().catch(fail)
   return entry
 }
 
