@@ -31,6 +31,31 @@ function pluralizeRu(count: number, one: string, few: string, many: string) {
   return `${count} ${many}`
 }
 
+const DialogForm = styled.form`
+  display: grid;
+  gap: 12px;
+  min-width: min(100%, 420px);
+`
+
+const DialogActions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+`
+
+const DialogQuote = styled.blockquote`
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f5f8f4;
+  border-left: 3px solid #2b7548;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: #2d453c;
+`
+
 const returnLabels = {
   followup: 'сводке',
   board: 'доске',
@@ -228,26 +253,6 @@ export const SourcesSurface = styled.section`
     font-size: 13.5px;
     line-height: 1.45;
     color: #1c3a32;
-  }
-  .rs-form-stack {
-    display: grid;
-    gap: 12px;
-  }
-  .rs-form-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 4px;
-  }
-  .rs-quote-preview {
-    margin: 0;
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: #f5f8f4;
-    border-left: 3px solid #2b7548;
-    font-size: 13px;
-    color: #2d453c;
   }
   @media (max-width: 600px) {
     .rs-meeting-grid { gap: 16px; }
@@ -1181,8 +1186,8 @@ export function SourcesScreen({
               onClose={() => { if (!savingAction) setTaskModalSeg(null) }}
               title="Создать поручение из реплики"
             >
-              <form className="rs-form-stack" onSubmit={(e) => void submitTaskFromSegment(e)}>
-                <blockquote className="rs-quote-preview">«{taskModalSeg.text}»</blockquote>
+              <DialogForm onSubmit={(e) => void submitTaskFromSegment(e)}>
+                <DialogQuote>«{taskModalSeg.text}»</DialogQuote>
                 <TextField
                   label="Формулировка поручения"
                   required
@@ -1218,15 +1223,15 @@ export function SourcesScreen({
                   onChange={setTaskDueDate}
                   clearable
                 />
-                <div className="rs-form-actions">
+                <DialogActions>
                   <Button type="button" variant="secondary" disabled={savingAction} onClick={() => setTaskModalSeg(null)}>
                     Отмена
                   </Button>
                   <Button type="submit" variant="primary" loading={savingAction} disabled={!taskTitle.trim()}>
                     Создать поручение
                   </Button>
-                </div>
-              </form>
+                </DialogActions>
+              </DialogForm>
             </Dialog>
           )}
           {questionModalSeg && (
@@ -1235,8 +1240,8 @@ export function SourcesScreen({
               onClose={() => { if (!savingAction) setQuestionModalSeg(null) }}
               title="Добавить открытый вопрос из реплики"
             >
-              <form className="rs-form-stack" onSubmit={(e) => void submitQuestionFromSegment(e)}>
-                <blockquote className="rs-quote-preview">«{questionModalSeg.text}»</blockquote>
+              <DialogForm onSubmit={(e) => void submitQuestionFromSegment(e)}>
+                <DialogQuote>«{questionModalSeg.text}»</DialogQuote>
                 <TextArea
                   label="Формулировка вопроса"
                   required
@@ -1248,15 +1253,15 @@ export function SourcesScreen({
                   placeholder="Что нужно уточнить на следующей встрече?"
                   onValueChange={setQuestionText}
                 />
-                <div className="rs-form-actions">
+                <DialogActions>
                   <Button type="button" variant="secondary" disabled={savingAction} onClick={() => setQuestionModalSeg(null)}>
                     Отмена
                   </Button>
                   <Button type="submit" variant="primary" loading={savingAction} disabled={!questionText.trim()}>
                     Добавить вопрос
                   </Button>
-                </div>
-              </form>
+                </DialogActions>
+              </DialogForm>
             </Dialog>
           )}
         </>

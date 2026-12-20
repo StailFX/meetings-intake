@@ -19,6 +19,7 @@ import {
   sandbox,
   brojsHost,
   configuredModuleUrls,
+  configuredApp,
   SERVER_WORKSPACE,
   readRoute,
   routeHref,
@@ -1522,6 +1523,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
             embedded: true,
             registryOnly: true,
             flags: forwardedFlags,
+            appConfig: configuredApp,
             navigate,
             onChanged: services.notify,
             services,
@@ -1543,6 +1545,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
             sandbox: Boolean(sandbox),
             embedded: true,
             flags: forwardedFlags,
+            appConfig: configuredApp,
             navigate,
             services,
           },
@@ -1565,6 +1568,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
             sandbox: Boolean(sandbox),
             embedded: true,
             flags: forwardedFlags,
+            appConfig: configuredApp,
             navigate,
             services,
           },
@@ -1865,7 +1869,7 @@ function ShellContent({ sessionControl }: { sessionControl: SessionControl }) {
             </div>}
           </div>
 
-          <div className="rs-space">Рабочее пространство</div>
+          <div className="rs-space">{account?.team.name || configuredApp.workspaceName || 'Рабочее пространство'}</div>
           <nav className="rs-nav-list" aria-label="Разделы">
             <span className="rs-nav-marker" aria-hidden="true" ref={markerRef} />
             {visibleNavItems.map((item) => {

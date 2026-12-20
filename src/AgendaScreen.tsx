@@ -640,8 +640,10 @@ const agendaGlobalStyles = css`
     grid-column: 2;
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 10px;
   }
+
+  .replica-agenda .ra-topic-actions .ra-delete { margin-inline-start: auto; }
 
   .replica-agenda .ra-topic-actions button {
     min-height: 34px;
