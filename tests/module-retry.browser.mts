@@ -7,7 +7,7 @@ async function testRetry() {
   try {
     const page = await browser.newPage({ baseURL: process.env.F4_TEST_URL || 'http://127.0.0.1:18677' })
     let requests = 0
-    await page.route(/\/modules\/board\/.*index\.js$/, route => {
+    await page.route(url => new URL(url).pathname === '/modules/board/index.js', route => {
       requests++
       return requests === 1 ? route.fulfill({ status: 503 }) : route.continue()
     })
