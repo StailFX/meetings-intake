@@ -16,6 +16,17 @@ afterEach(() => {
   delete window.System
 })
 
+test('host settings reach the current workspace and reset on remount', async () => {
+  const appConfig = { workspaceName: 'Квартал', defaultProvider: 'deterministic' as const }
+  await act(() => mountHosted(outlet, { featureFlags: { landing: false }, appConfig }))
+  expect(runtime.getEffectiveFeatureFlags().landing).toBe(false)
+  expect(runtime.configuredApp).toEqual(appConfig)
+  await act(() => mountHosted(outlet, {}))
+  expect(runtime.getEffectiveFeatureFlags().landing).toBe(true)
+  expect(runtime.configuredApp).toEqual({})
+  expect(load).not.toHaveBeenCalled()
+})
+
 test('hosted releases use the host pin without a second Fire request, even with a query override', async () => {
   history.replaceState(null, '', '/les?boardVersion=v2#/board')
   const moduleUrls = {

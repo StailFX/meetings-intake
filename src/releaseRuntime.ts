@@ -6,11 +6,12 @@ const BROJS_HOSTS = new Set(['ift-1.brojs.ru', 'static.brojs.ru'])
 const SAFE_VERSION_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/
 
 export type RemoteApp = 'protocol' | 'board' | 'followup'
-export type FeatureFlagKey = 'auth' | 'agenda' | 'followup' | 'demoSeed' | 'aiParse' | 'monetization' | 'trackerCopy'
+export type FeatureFlagKey = 'auth' | 'agenda' | 'followup' | 'demoSeed' | 'aiParse' | 'monetization' | 'trackerCopy' | 'landing'
 
 export type FeatureFlags = Record<FeatureFlagKey, boolean>
 
 export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
+  landing: true,
   auth: false,
   agenda: true,
   followup: true,
@@ -273,6 +274,11 @@ export function resolveFeatureFlags(
 ): FeatureFlags {
   const { search, config, brojsGlobal } = sources
   return {
+    landing: resolveBooleanFeature('landing', {
+      search,
+      feature: readVirtualFeature(config, 'meetings-intake', 'landing'),
+      brojsGlobal,
+    }),
     auth: resolveBooleanFeature('auth', {
       search,
       feature: readVirtualFeature(config, 'meetings-intake', 'auth'),
@@ -318,6 +324,7 @@ export function getEffectiveFeatureFlags(search?: string): FeatureFlags {
   const effectiveSearch = search ?? getWindowLocation()?.search
   if (!effectiveSearch) return { ...featureFlags }
   return {
+    landing: resolveQueryBoolean(effectiveSearch, 'landing') ?? featureFlags.landing,
     auth: resolveQueryBoolean(effectiveSearch, 'auth') ?? featureFlags.auth,
     agenda: resolveQueryBoolean(effectiveSearch, 'agenda') ?? featureFlags.agenda,
     followup: resolveQueryBoolean(effectiveSearch, 'followup') ?? featureFlags.followup,
@@ -338,18 +345,32 @@ function moduleUrl(app: RemoteApp, value: unknown): string | undefined {
   return isSafeVersion(version) ? value : undefined
 }
 
+export type AppConfig = {
+  workspaceName?: string
+  defaultTimezone?: string
+  defaultProvider?: 'deterministic' | 'gigachat'
+  freeLimit?: number
+  teamLimit?: number
+  teamPrice?: number
+  upcomingDays?: number
+}
+
+export let configuredApp: Readonly<AppConfig> = {}
+
 export type ReleaseOptions = {
   local?: boolean
   brojs?: boolean
   apiBaseUrl?: unknown
   navigationBase?: unknown
   moduleUrls?: Partial<Record<RemoteApp, unknown>>
+  appConfig?: AppConfig
   featureFlags?: Partial<FeatureFlags>
 }
 
 export type HostedSettings = {
   apiBaseUrl?: string
   moduleUrls?: Partial<Record<RemoteApp, string>>
+  appConfig?: AppConfig
   featureFlags?: Partial<FeatureFlags>
 }
 
@@ -369,12 +390,14 @@ export function withHostedSettings(defaults: ReleaseOptions, host: HostedSetting
     brojs: true,
     apiBaseUrl: sanitizeConfiguredApiBaseUrl(host.apiBaseUrl) ?? defaults.apiBaseUrl,
     moduleUrls,
+    appConfig: { ...defaults.appConfig, ...host.appConfig },
     featureFlags: flags,
   }
 }
 
 export function configureRelease(options: boolean | ReleaseOptions) {
   const settings = typeof options === 'boolean' ? { local: options } : options
+  configuredApp = { ...settings.appConfig }
   sandbox = Boolean(settings.local)
   brojsHost = settings.brojs ?? isBrojsHost()
   configuredApiBaseUrl = sanitizeConfiguredApiBaseUrl(settings.apiBaseUrl)

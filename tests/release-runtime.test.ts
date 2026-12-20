@@ -191,6 +191,7 @@ test('resolveFeatureFlags reads intake and remote-scoped BroJS flags with query 
 
   const flags = runtime.resolveFeatureFlags({ search: '?ff_followup=0', config })
   expect(flags).toEqual({
+    landing: true,
     agenda: false,
     followup: false,
     auth: false,
