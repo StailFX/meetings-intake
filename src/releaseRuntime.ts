@@ -392,8 +392,7 @@ function sanitizeConfiguredModuleUrl(value: unknown): string | undefined {
   }
   try {
     const parsed = new URL(trimmed)
-    if (parsed.protocol !== 'https:') return undefined
-    if (parsed.origin !== CDN) return undefined
+    if (parsed.protocol !== 'https:' || parsed.origin !== CDN) return undefined
     if (!parsed.pathname.endsWith('.js') || parsed.pathname.includes('..')) return undefined
     if (parsed.search || parsed.hash) return undefined
     return `${parsed.origin}${parsed.pathname}`
@@ -405,15 +404,12 @@ function sanitizeConfiguredModuleUrl(value: unknown): string | undefined {
 export type ModuleUrlSources = {
   search?: string
   feature?: unknown
-  configUrl?: unknown
-  getConfigValue?: (key: string) => unknown
   brojsGlobal?: unknown
   fallbackVersion?: string
 }
 
 export function resolveConfiguredModuleUrl(app: RemoteApp, sources: ModuleUrlSources = {}): string {
   const versionKey = REMOTE_VERSION_KEYS[app]
-  const configKey = `meetings-intake.module.${app}`
 
   let queryValue: string | null = null
   if (sources.search) {
@@ -424,27 +420,12 @@ export function resolveConfiguredModuleUrl(app: RemoteApp, sources: ModuleUrlSou
     }
   }
   const safeQueryVersion = requestedRemoteVersion(queryValue, versionKey)
-  if (safeQueryVersion) {
-    return remoteModuleUrl(app, safeQueryVersion)
-  }
+  if (safeQueryVersion) return remoteModuleUrl(app, safeQueryVersion)
 
   const safeFeatureVersion =
     requestedRemoteVersion(sources.feature, versionKey) ??
     requestedRemoteVersion(readBrojsGlobalFeature(sources.brojsGlobal, versionKey), versionKey)
-  if (safeFeatureVersion) {
-    return remoteModuleUrl(app, safeFeatureVersion)
-  }
-
-  const rawConfigUrl =
-    sources.configUrl !== undefined
-      ? sources.configUrl
-      : sources.getConfigValue?.(configKey)
-  const safeConfigUrl =
-    sanitizeConfiguredModuleUrl(rawConfigUrl) ??
-    sanitizeConfiguredModuleUrl(readBrojsGlobalConfig(sources.brojsGlobal, configKey))
-  if (safeConfigUrl) {
-    return safeConfigUrl
-  }
+  if (safeFeatureVersion) return remoteModuleUrl(app, safeFeatureVersion)
 
   return remoteModuleUrl(app, undefined, sources.fallbackVersion ?? DEFAULT_REMOTE_VERSION)
 }

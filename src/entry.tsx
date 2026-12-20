@@ -104,19 +104,16 @@ async function renderWorkspace(Component: ComponentType, element: HTMLElement, h
       protocol: resolveConfiguredModuleUrl('protocol', {
         search: location.search,
         feature: protocolFeature,
-        configUrl: config?.getConfigValue?.('meetings-intake.module.protocol'),
         brojsGlobal,
       }),
       board: resolveConfiguredModuleUrl('board', {
         search: location.search,
         feature: boardFeature,
-        configUrl: config?.getConfigValue?.('meetings-intake.module.board'),
         brojsGlobal,
       }),
       followup: resolveConfiguredModuleUrl('followup', {
         search: location.search,
         feature: followupFeature,
-        configUrl: config?.getConfigValue?.('meetings-intake.module.followup'),
         brojsGlobal,
       }),
     }

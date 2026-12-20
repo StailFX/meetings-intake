@@ -221,46 +221,25 @@ test('resolveConfiguredApiBaseUrl accepts trusted replica origin and relative pa
   })).toBe('https://replica.readmepls.ru/api')
 })
 
-test('resolveConfiguredModuleUrl honors query > feature > getConfigValue > develop CDN and rejects untrusted hosts', () => {
-  const getConfigValue = (key: string) => ({
-    'meetings-intake.module.board': 'https://static.brojs.ru/meetings-board/1.2.0/index.js',
-    'meetings-intake.module.protocol': '/modules/protocol/index.js',
-    'meetings-intake.module.followup': 'https://evil.example/followup.js',
-  } as Record<string, string>)[key]
+test('resolveConfiguredModuleUrl honors query > feature > global feature > develop and rejects unsafe versions', () => {
+  expect(runtime.resolveConfiguredModuleUrl('board', {
+    brojsGlobal: { features: { 'meetings-intake': { boardVersion: 'global-v1' } } },
+  })).toBe('https://static.brojs.ru/meetings-board/global-v1/index.js')
+  expect(runtime.resolveConfiguredModuleUrl('followup')).toBe('https://static.brojs.ru/meetings-followup/develop/index.js')
 
-  // Uses BroJS config URL when no query/feature override
-  expect(runtime.resolveConfiguredModuleUrl('board', { getConfigValue }))
-    .toBe('https://static.brojs.ru/meetings-board/1.2.0/index.js')
-  expect(runtime.resolveConfiguredModuleUrl('protocol', { getConfigValue }))
-    .toBe('/modules/protocol/index.js')
+  expect(runtime.resolveConfiguredModuleUrl('board', {
+    feature: { on: true, key: 'boardVersion', value: 'feature-v1' },
+    brojsGlobal: { features: { 'meetings-intake': { boardVersion: 'global-v1' } } },
+  })).toBe('https://static.brojs.ru/meetings-board/feature-v1/index.js')
 
-  // Rejects untrusted host and falls back to develop CDN
-  expect(runtime.resolveConfiguredModuleUrl('followup', { getConfigValue }))
-    .toBe('https://static.brojs.ru/meetings-followup/develop/index.js')
+  expect(runtime.resolveConfiguredModuleUrl('board', {
+    search: '?boardVersion=query-v2',
+    feature: { on: true, key: 'boardVersion', value: 'feature-v1' },
+    brojsGlobal: { features: { 'meetings-intake': { boardVersion: 'global-v1' } } },
+  })).toBe('https://static.brojs.ru/meetings-board/query-v2/index.js')
 
-  // Rejects non-.js and traversal URLs
-  expect(runtime.resolveConfiguredModuleUrl('board', { configUrl: 'https://static.brojs.ru/meetings-board/develop/index.html' }))
+  expect(runtime.resolveConfiguredModuleUrl('board', { search: '?boardVersion=../evil' }))
     .toBe('https://static.brojs.ru/meetings-board/develop/index.js')
-  expect(runtime.resolveConfiguredModuleUrl('board', { configUrl: '/modules/../evil.js' }))
-    .toBe('https://static.brojs.ru/meetings-board/develop/index.js')
-
-  // Feature override takes precedence over config URL
-  expect(runtime.resolveConfiguredModuleUrl('board', {
-    feature: { on: true, key: 'boardVersion', value: 'f4-v1' },
-    getConfigValue,
-  })).toBe('https://static.brojs.ru/meetings-board/f4-v1/index.js')
-
-  // Query override takes precedence over feature and config URL
-  expect(runtime.resolveConfiguredModuleUrl('board', {
-    search: '?boardVersion=f4-v2',
-    feature: { on: true, key: 'boardVersion', value: 'f4-v1' },
-    getConfigValue,
-  })).toBe('https://static.brojs.ru/meetings-board/f4-v2/index.js')
-
-  // window.__brojs__.config fallback
-  expect(runtime.resolveConfiguredModuleUrl('board', {
-    brojsGlobal: { config: { 'meetings-intake.module.board': 'https://static.brojs.ru/meetings-board/1.3.0/index.js' } },
-  })).toBe('https://static.brojs.ru/meetings-board/1.3.0/index.js')
 })
 
 test('resolveFeatureFlags reads intake and remote-scoped BroJS flags with query override', () => {

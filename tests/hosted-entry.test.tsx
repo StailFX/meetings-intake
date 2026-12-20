@@ -29,12 +29,8 @@ test('hosted releases use the host pin without a second Fire request, even with 
   expect(load).not.toHaveBeenCalled()
 })
 
-test('standalone mounts still resolve their own Fire configuration and query version', async () => {
+test('standalone mounts resolve module URLs from the query version', async () => {
   history.replaceState(null, '', '/?sandbox=1&boardVersion=query-v2')
-  const configured = '/modules/board/fire-v1/index.js'
-  load.mockResolvedValueOnce({
-    getConfigValue: (key: string) => key === 'meetings-intake.module.board' ? configured : undefined,
-  })
   await act(() => mount(() => <div>standalone</div>, outlet))
   expect(runtime.configuredModuleUrls.board).toBe('https://static.brojs.ru/meetings-board/query-v2/index.js')
 })
