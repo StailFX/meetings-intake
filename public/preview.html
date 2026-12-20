@@ -5,20 +5,14 @@
   <div id="app"></div>
   <script src="https://static.brojs.ru/fire.app/1.8.4/index.js"></script>
   <script>
-    const allowedShells = new Set(['develop', 'f4-v3', 'f4-v2', 'f4-v1'])
-    const allowedBoards = new Set(['develop', 'f4-v2', 'f4-v1'])
-    const query = new URLSearchParams(location.search)
-    const ownVersion = location.pathname.split('/')[2]
-    const requested = query.get('shellVersion') || ownVersion
-    const version = allowedShells.has(requested) ? requested : 'f4-v1'
-    const requestedBoard = query.get('boardVersion')
-    const boardVersion = allowedBoards.has(requestedBoard) ? requestedBoard
-      : version === 'develop' ? 'develop' : version === 'f4-v1' ? 'f4-v1' : 'f4-v2'
+    const directory = location.pathname.split('/')[2]
+    const version = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(directory) && !directory.includes('..')
+      ? directory : 'develop'
     fireapp({
       apps: { 'meetings-intake': { name: 'meetings-intake', version } },
       navigations: { 'meetings-intake.main': location.pathname },
       config: { baseUrl: 'https://static.brojs.ru' },
-      features: { 'meetings-intake': { boardVersion } }
+      features: {}
     })
   </script>
 </body>

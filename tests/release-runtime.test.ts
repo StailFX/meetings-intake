@@ -1,9 +1,7 @@
 import * as runtime from '../src/releaseRuntime'
 import fs from 'node:fs'
-import vm from 'node:vm'
-import fixture from '../.tasks/fixtures/brojs_board_feature_sample.json'
+import { JSDOM } from 'jsdom'
 
-const hostFeature = fixture['meetings-intake'].boardVersion
 beforeEach(() => runtime.configureRelease(false))
 
 test('Les overlays only trusted settings and keeps the original hash link and defaults on remount', () => {
@@ -33,57 +31,38 @@ test('Les overlays only trusted settings and keeps the original hash link and de
   expect(runtime.featureFlags.agenda).toBe(true)
 })
 
-test('only safe versioned remote assets can be selected independently', () => {
-  expect(runtime.boardModuleUrl('f4-v2', 'f4-v1')).toBe('https://static.brojs.ru/meetings-board/f4-v2/index.js')
-  expect(runtime.boardModuleUrl('develop', 'f4-v1')).toBe('https://static.brojs.ru/meetings-board/develop/index.js')
-  expect(runtime.boardModuleUrl('https://evil.example/x.js', 'f4-v1')).toContain('/f4-v1/')
-  expect(runtime.boardModuleUrl('../evil', 'f4-v1')).toContain('/f4-v1/')
-  expect(runtime.remoteModuleUrl('protocol', 'develop')).toBe('https://static.brojs.ru/meetings-protocol/develop/index.js')
-  expect(runtime.remoteModuleUrl('followup', { on: true, key: 'followupVersion', value: 'f4-v1' }))
-    .toBe('https://static.brojs.ru/meetings-followup/f4-v1/index.js')
-})
-
-test('develop shell defaults remotes to develop and honors host rollback features', () => {
-  expect(runtime.RELEASE_VERSION).toBe('develop')
-  expect(runtime.DEFAULT_REMOTE_VERSION).toBe('develop')
-  expect(runtime.DEFAULT_BOARD_VERSION).toBe('develop')
-  expect(runtime.boardVersion).toBe('develop')
-  expect(runtime.protocolVersion).toBe('develop')
-  expect(runtime.followupVersion).toBe('develop')
-
-  runtime.configureRelease(true, hostFeature)
-  expect(runtime.boardVersion).toBe('f4-v1')
-  expect(runtime.sandbox).toBe(true)
-
-  runtime.configureRelease({ local: false, brojs: true, boardVersion: 'f4-v2', protocolVersion: 'develop' })
-  expect(runtime.sandbox).toBe(false)
-  expect(runtime.brojsHost).toBe(true)
-  expect(runtime.boardVersion).toBe('f4-v2')
-  expect(runtime.protocolVersion).toBe('develop')
-  expect(runtime.followupVersion).toBe('develop')
-})
-
-test.each(['develop', 'f4-v1', 'f4-v2'])('keeps legacy string and active host feature %s', value => {
-  for (const requested of [value, { on: true, key: 'boardVersion', value }]) {
-    runtime.configureRelease(true, requested)
-    expect(runtime.boardVersion).toBe(value)
-    expect(runtime.boardModuleUrl(requested, 'develop')).toBe(`https://static.brojs.ru/meetings-board/${value}/index.js`)
-  }
-})
-
 test.each([
-  undefined, null, false, '', '../evil', 'https://evil.example/x.js', 'a/b', {}, [],
-  { on: false, key: 'boardVersion', value: 'f4-v1' },
-  { on: 'true', key: 'boardVersion', value: 'f4-v1' },
-  { on: true, key: 'other', value: 'f4-v1' },
-  { on: true, value: 'f4-v1' },
-  { on: true, key: 'boardVersion', value: 'https://evil.example/x.js' },
-  { on: true, key: 'boardVersion', value: '../evil' }
-])('rejects inactive or invalid board feature %p', requested => {
-  runtime.configureRelease(true, 'f4-v1')
-  runtime.configureRelease(true, requested)
-  expect(runtime.boardVersion).toBe('develop')
-  expect(runtime.boardModuleUrl(requested, 'f4-v1')).toBe('https://static.brojs.ru/meetings-board/f4-v1/index.js')
+  'https://other.example/meetings-board/v1/index.js',
+  'http://static.brojs.ru/meetings-board/v1/index.js',
+  'https://static.brojs.ru/meetings-board/v1/index.js?version=2',
+  'https://static.brojs.ru/meetings-board/v1/index.js#other',
+  'https://static.brojs.ru/meetings-board/../index.js',
+  'https://static.brojs.ru/meetings-board/v1/other.js',
+  'https://static.brojs.ru/meetings-board/v1/assets/index.js',
+  'https://static.brojs.ru/meetings-board/v%2F2/index.js',
+  'https://static.brojs.ru/meetings-board/v 2/index.js',
+  'https://static.brojs.ru/meetings-board/index.js',
+  '/modules/protocol/v1/index.js',
+  '/modules/board/v1/bundle.js',
+  '//outside.example/board/index.js',
+  '/modules/board/../index.js',
+  '',
+])('an invalid board address never replaces the working board or breaks followup (%s)', board => {
+  const local = '/modules/board/index.js'
+  const followup = 'https://static.brojs.ru/meetings-followup/v2/index.js'
+  runtime.configureRelease(runtime.withHostedSettings({ moduleUrls: { board: local } }, {
+    moduleUrls: { board, followup },
+  }))
+  expect(runtime.configuredModuleUrls.board).toBe(local)
+  expect(runtime.configuredModuleUrls.followup).toBe(followup)
+})
+
+test('remounting without host settings clears previous addresses and flags', () => {
+  runtime.configureRelease({ moduleUrls: { board: '/modules/board/v1/index.js' }, featureFlags: { agenda: false } })
+  expect(runtime.configuredModuleUrls.board).toBe('/modules/board/v1/index.js')
+  runtime.configureRelease(true)
+  expect(runtime.configuredModuleUrls.board).toBe('https://static.brojs.ru/meetings-board/develop/index.js')
+  expect(runtime.featureFlags.agenda).toBe(true)
 })
 
 test('detects BroJS hosts, live VPS API base URL, and explicit sandbox opt-in', () => {
@@ -104,44 +83,21 @@ test('detects BroJS hosts, live VPS API base URL, and explicit sandbox opt-in', 
   expect(runtime.isSandboxRequested({ search: '?sandbox=0' })).toBe(false)
 })
 
-test('resolves remote versions with query > feature > window.__brojs__ > develop precedence', () => {
-  const brojsGlobal = { features: { 'meetings-intake': { boardVersion: 'f4-v1', protocolVersion: 'f4-v2' } } }
-  expect(runtime.resolveRemoteVersion('boardVersion', { brojsGlobal })).toBe('f4-v1')
-  expect(runtime.resolveRemoteVersion('boardVersion', {
-    feature: { on: true, key: 'boardVersion', value: 'f4-v2' },
-    brojsGlobal,
-  })).toBe('f4-v2')
-  expect(runtime.resolveRemoteVersion('boardVersion', {
-    search: '?boardVersion=develop',
-    feature: { on: true, key: 'boardVersion', value: 'f4-v2' },
-    brojsGlobal,
-  })).toBe('develop')
-  expect(runtime.resolveRemoteVersion('followupVersion', { brojsGlobal })).toBe('develop')
-})
-
-test.each([
-  ['develop', '', 'develop', 'develop'],
-  ['f4-v3', '', 'f4-v3', 'f4-v2'],
-  ['f4-v2', '', 'f4-v2', 'f4-v2'],
-  ['f4-v1', '', 'f4-v1', 'f4-v1'],
-  ['f4-v3', '?shellVersion=f4-v2&boardVersion=f4-v1', 'f4-v2', 'f4-v1'],
-  ['f4-v3', '?shellVersion=f4-v1&boardVersion=f4-v1', 'f4-v1', 'f4-v1'],
-  ['f4-v3', '?boardVersion=f4-v3', 'f4-v3', 'f4-v2'],
-  ['f4-v3', '?boardVersion=https://evil.example/x.js', 'f4-v3', 'f4-v2'],
-  ['f4-v3', '?shellVersion=https://evil.example/x.js', 'f4-v1', 'f4-v1']
-])('preview %s %s requests shell %s and board %s', (pathVersion, search, shell, board) => {
-  type Preview = { apps: Record<string, {version: string}>, features: Record<string, {boardVersion: string}> }
-  const fireapp = jest.fn<void, [Preview]>()
-  const html = fs.readFileSync(require.resolve('../public/preview.html'), 'utf8')
-  const script = html.match(/<script>([\s\S]*?)<\/script>/)![1]
-  vm.runInNewContext(script, {
-    URLSearchParams,
-    location: { pathname: `/meetings-intake/${pathVersion}/preview.html`, search },
-    fireapp
+test.each(['1.7.1', 'develop', 'f4-v3'])('preview loads the current %s build despite old version parameters', version => {
+  const fireapp = jest.fn()
+  const page = new JSDOM(fs.readFileSync(require.resolve('../public/preview.html'), 'utf8'), {
+    url: `https://static.brojs.ru/meetings-intake/${version}/preview.html?shellVersion=bad&boardVersion=v1`,
+    runScripts: 'dangerously',
+    beforeParse(window) { Object.assign(window, { fireapp }) },
   })
-  const [[config]] = fireapp.mock.calls
-  expect(config.apps['meetings-intake'].version).toBe(shell)
-  expect(config.features['meetings-intake'].boardVersion).toBe(board)
+  try {
+    expect(fireapp).toHaveBeenCalledWith(expect.objectContaining({
+      apps: { 'meetings-intake': { name: 'meetings-intake', version } },
+    }))
+    expect(fireapp.mock.calls[0][0].features?.['meetings-intake']?.boardVersion).toBeUndefined()
+  } finally {
+    page.window.close()
+  }
 })
 
 test('hash routing preserves Fire pathname and picks /protocols live vs /meetings in sandbox', () => {
@@ -219,27 +175,6 @@ test('resolveConfiguredApiBaseUrl accepts trusted replica origin and relative pa
   expect(runtime.resolveConfiguredApiBaseUrl(undefined, vpsLoc, {
     config: { 'meetings-intake.api': 'https://replica.readmepls.ru/api' },
   })).toBe('https://replica.readmepls.ru/api')
-})
-
-test('resolveConfiguredModuleUrl honors query > feature > global feature > develop and rejects unsafe versions', () => {
-  expect(runtime.resolveConfiguredModuleUrl('board', {
-    brojsGlobal: { features: { 'meetings-intake': { boardVersion: 'global-v1' } } },
-  })).toBe('https://static.brojs.ru/meetings-board/global-v1/index.js')
-  expect(runtime.resolveConfiguredModuleUrl('followup')).toBe('https://static.brojs.ru/meetings-followup/develop/index.js')
-
-  expect(runtime.resolveConfiguredModuleUrl('board', {
-    feature: { on: true, key: 'boardVersion', value: 'feature-v1' },
-    brojsGlobal: { features: { 'meetings-intake': { boardVersion: 'global-v1' } } },
-  })).toBe('https://static.brojs.ru/meetings-board/feature-v1/index.js')
-
-  expect(runtime.resolveConfiguredModuleUrl('board', {
-    search: '?boardVersion=query-v2',
-    feature: { on: true, key: 'boardVersion', value: 'feature-v1' },
-    brojsGlobal: { features: { 'meetings-intake': { boardVersion: 'global-v1' } } },
-  })).toBe('https://static.brojs.ru/meetings-board/query-v2/index.js')
-
-  expect(runtime.resolveConfiguredModuleUrl('board', { search: '?boardVersion=../evil' }))
-    .toBe('https://static.brojs.ru/meetings-board/develop/index.js')
 })
 
 test('resolveFeatureFlags reads intake and remote-scoped BroJS flags with query override', () => {

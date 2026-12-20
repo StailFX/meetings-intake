@@ -29,10 +29,28 @@ test('hosted releases use the host pin without a second Fire request, even with 
   expect(load).not.toHaveBeenCalled()
 })
 
-test('standalone mounts resolve module URLs from the query version', async () => {
+test('sandbox ignores version overrides from the URL, global settings and old Intake flags', async () => {
   history.replaceState(null, '', '/?sandbox=1&boardVersion=query-v2')
-  await act(() => mount(() => <div>standalone</div>, outlet))
-  expect(runtime.configuredModuleUrls.board).toBe('https://static.brojs.ru/meetings-board/query-v2/index.js')
+  load.mockResolvedValue({
+    getConfigValue: () => 'https://static.brojs.ru/meetings-protocol/v8/index.js',
+    getFeatures: () => ({ protocolVersion: 'v8' }),
+  })
+  Object.assign(window, { __brojs__: { features: { 'meetings-intake': { followupVersion: 'v7' } } } })
+  try {
+    await act(() => mount(() => <div>standalone</div>, outlet))
+    expect(outlet.textContent).toContain('standalone')
+    for (const app of ['board', 'protocol', 'followup'] as const) {
+      expect(runtime.configuredModuleUrls[app]).toBe(`https://static.brojs.ru/meetings-${app}/develop/index.js`)
+    }
+  } finally {
+    Reflect.deleteProperty(window, '__brojs__')
+  }
+})
+
+test('host cannot accidentally connect a protocol bundle as a board', async () => {
+  const board = 'https://static.brojs.ru/meetings-protocol/v1/index.js'
+  await act(() => mountHosted(outlet, { moduleUrls: { board } }))
+  expect(runtime.configuredModuleUrls.board).toBe('https://static.brojs.ru/meetings-board/develop/index.js')
 })
 
 test('a delayed standalone configuration cannot replace a newer hosted workspace', async () => {

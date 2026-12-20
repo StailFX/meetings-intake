@@ -8,9 +8,7 @@ import {
   isBrojsHost,
   isSandboxRequested,
   resolveConfiguredApiBaseUrl,
-  resolveConfiguredModuleUrl,
   resolveFeatureFlags,
-  resolveRemoteVersion,
   withHostedSettings,
   type HostedSettings,
   type ReleaseOptions,
@@ -50,10 +48,29 @@ type VirtualModuleConfig = {
   getNavigationValue?: (key: string) => unknown
 }
 
-function readFeature(config: VirtualModuleConfig | undefined, app: string, key: string): unknown {
-  const direct = config?.getFeatureValue?.(app, key)
-  if (direct !== undefined) return direct
-  return config?.getFeatures?.(app)?.[key]
+async function loadFire(): Promise<VirtualModuleConfig | undefined> {
+  if (!window.System) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      window.System.import<VirtualModuleConfig>('https://brojs.ru/virtual-module.js'),
+      new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 3000) }),
+    ])
+  } catch {
+    return undefined
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function lesPath(config?: VirtualModuleConfig): string {
+  for (const key of ['les.main', 'Les.main']) {
+    const path = config?.getNavigationValue?.(key)
+    if (typeof path === 'string' && /^\/[a-zA-Z0-9_-]+\/?$/.test(path) && !/^\/meetings-intake\/?$/i.test(path)) {
+      return path
+    }
+  }
+  return '/les'
 }
 
 export async function mount(Component: ComponentType, element: HTMLElement) {
@@ -68,85 +85,27 @@ async function renderWorkspace(Component: ComponentType, element: HTMLElement, h
   unmount()
   const generation = mountGeneration
 
-  // Les is the sole source of child module URLs for hosted mounts. Standalone
-  // mounts retain their Fire, query, and BroJS resolution behavior below.
   let settings: ReleaseOptions
   if (host) {
-    settings = withHostedSettings({
-      local: false,
-      brojs: true,
-      apiBaseUrl: host.apiBaseUrl,
-      moduleUrls: host.moduleUrls,
-      featureFlags: host.featureFlags,
-    }, host)
+    settings = withHostedSettings({}, host)
   } else {
     const brojs = isBrojsHost(location)
     const local = isSandboxRequested(location)
-    let config: VirtualModuleConfig | undefined
-    if ((brojs || local) && window.System) {
-      // Fire.app installs this exact public virtual module before mounting the app.
-      config = await window.System.import<VirtualModuleConfig>(
-        'https://brojs.ru/virtual-module.js',
-      ).catch(() => undefined)
-    }
+    const config = brojs || local ? await loadFire() : undefined
     if (generation !== mountGeneration) return
-    const brojsGlobal = (window as Window & { __brojs__?: unknown }).__brojs__
-    const boardFeature = readFeature(config, 'meetings-intake', 'boardVersion')
-    const protocolFeature = readFeature(config, 'meetings-intake', 'protocolVersion')
-    const followupFeature = readFeature(config, 'meetings-intake', 'followupVersion')
-    const apiBaseUrl = resolveConfiguredApiBaseUrl(
-      config?.getConfigValue?.('meetings-intake.api'),
-      location,
-      brojsGlobal,
-    )
-    const navigationBase = config?.getNavigationValue?.('meetings-intake.main')
-    const moduleUrls = {
-      protocol: resolveConfiguredModuleUrl('protocol', {
-        search: location.search,
-        feature: protocolFeature,
-        brojsGlobal,
-      }),
-      board: resolveConfiguredModuleUrl('board', {
-        search: location.search,
-        feature: boardFeature,
-        brojsGlobal,
-      }),
-      followup: resolveConfiguredModuleUrl('followup', {
-        search: location.search,
-        feature: followupFeature,
-        brojsGlobal,
-      }),
+    if (brojs && /^\/meetings-intake\/?$/i.test(location.pathname)) {
+      location.replace(lesPath(config) + location.search + location.hash)
+      return
     }
-    const featureFlags = resolveFeatureFlags({
-      search: location.search,
-      config,
-      brojsGlobal,
-    })
+    const brojsGlobal = (window as Window & { __brojs__?: unknown }).__brojs__
     settings = {
       local,
       brojs,
-      apiBaseUrl,
-      navigationBase,
-      boardVersion: resolveRemoteVersion('boardVersion', {
-        search: location.search,
-        feature: boardFeature,
-        brojsGlobal,
-      }),
-      protocolVersion: resolveRemoteVersion('protocolVersion', {
-        search: location.search,
-        feature: protocolFeature,
-        brojsGlobal,
-      }),
-      followupVersion: resolveRemoteVersion('followupVersion', {
-        search: location.search,
-        feature: followupFeature,
-        brojsGlobal,
-      }),
-      moduleUrls,
-      featureFlags,
+      apiBaseUrl: resolveConfiguredApiBaseUrl(config?.getConfigValue?.('meetings-intake.api'), location, brojsGlobal),
+      navigationBase: config?.getNavigationValue?.('meetings-intake.main'),
+      featureFlags: resolveFeatureFlags({ search: location.search, config, brojsGlobal }),
     }
   }
-  if (generation !== mountGeneration) return
   configureRelease(settings)
   // Remote modules bundle their own React and can restart the useId counter.
   root = createRoot(element, { identifierPrefix: 'replica-shell-' })

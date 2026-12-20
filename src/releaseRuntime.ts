@@ -1,16 +1,11 @@
 export const SERVER_WORKSPACE = 'https://replica.readmepls.ru'
 export const SERVER_API_BASE = `${SERVER_WORKSPACE}/api`
-export const RELEASE_VERSION = 'develop'
-export const DEFAULT_REMOTE_VERSION = 'develop'
-export const DEFAULT_BOARD_VERSION = DEFAULT_REMOTE_VERSION
 export const CDN = 'https://static.brojs.ru'
 
 const BROJS_HOSTS = new Set(['ift-1.brojs.ru', 'static.brojs.ru'])
 const SAFE_VERSION_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/
 
 export type RemoteApp = 'protocol' | 'board' | 'followup'
-export type RemoteVersionKey = 'protocolVersion' | 'boardVersion' | 'followupVersion'
-
 export type FeatureFlagKey = 'auth' | 'agenda' | 'followup' | 'demoSeed' | 'aiParse' | 'monetization' | 'trackerCopy'
 
 export type FeatureFlags = Record<FeatureFlagKey, boolean>
@@ -31,24 +26,16 @@ const REMOTE_APP_NAMES: Record<RemoteApp, string> = {
   followup: 'meetings-followup',
 }
 
-const REMOTE_VERSION_KEYS: Record<RemoteApp, RemoteVersionKey> = {
-  protocol: 'protocolVersion',
-  board: 'boardVersion',
-  followup: 'followupVersion',
+function defaultModuleUrls(): Record<RemoteApp, string> {
+  const url = (app: RemoteApp) => `${CDN}/${REMOTE_APP_NAMES[app]}/develop/index.js`
+  return { protocol: url('protocol'), board: url('board'), followup: url('followup') }
 }
 
 export let sandbox = false
 export let brojsHost = false
-export let boardVersion: string = DEFAULT_BOARD_VERSION
-export let protocolVersion: string = DEFAULT_REMOTE_VERSION
-export let followupVersion: string = DEFAULT_REMOTE_VERSION
 export let configuredApiBaseUrl: string | undefined = undefined
 export let configuredNavigationBase: string | undefined = undefined
-export let configuredModuleUrls: Record<RemoteApp, string> = {
-  protocol: `${CDN}/${REMOTE_APP_NAMES.protocol}/${DEFAULT_REMOTE_VERSION}/index.js`,
-  board: `${CDN}/${REMOTE_APP_NAMES.board}/${DEFAULT_BOARD_VERSION}/index.js`,
-  followup: `${CDN}/${REMOTE_APP_NAMES.followup}/${DEFAULT_REMOTE_VERSION}/index.js`,
-}
+export let configuredModuleUrls = defaultModuleUrls()
 export let featureFlags: FeatureFlags = { ...DEFAULT_FEATURE_FLAGS }
 
 type HostLocation = {
@@ -166,47 +153,6 @@ export function useHashRouting(local = sandbox, hostedOnBrojs = brojsHost): bool
 
 function isSafeVersion(value: unknown): value is string {
   return typeof value === 'string' && SAFE_VERSION_RE.test(value) && !value.includes('..')
-}
-
-function requestedRemoteVersion(requested: unknown, key: RemoteVersionKey): string | undefined {
-  if (requested && typeof requested === 'object' && !Array.isArray(requested)) {
-    const feature = requested as Record<string, unknown>
-    requested = feature.on === true && feature.key === key ? feature.value : undefined
-  }
-  return isSafeVersion(requested) ? requested : undefined
-}
-
-function readBrojsGlobalVersion(brojsGlobal: unknown, key: RemoteVersionKey): unknown {
-  if (!brojsGlobal || typeof brojsGlobal !== 'object') return undefined
-  const record = brojsGlobal as Record<string, unknown>
-  const features = record.features as Record<string, Record<string, unknown> | undefined> | undefined
-  const appFeatures = features?.['meetings-intake']
-  if (appFeatures && key in appFeatures) return appFeatures[key]
-  const config = record.config as Record<string, unknown> | undefined
-  if (config && key in config) return config[key]
-  if (key in record) return record[key]
-  return undefined
-}
-
-export function resolveRemoteVersion(
-  key: RemoteVersionKey,
-  sources: { search?: string; feature?: unknown; brojsGlobal?: unknown } = {},
-  fallback: string = DEFAULT_REMOTE_VERSION,
-): string {
-  let queryValue: string | null = null
-  if (sources.search) {
-    try {
-      queryValue = new URLSearchParams(sources.search).get(key)
-    } catch {
-      queryValue = null
-    }
-  }
-  return (
-    requestedRemoteVersion(queryValue, key) ??
-    requestedRemoteVersion(sources.feature, key) ??
-    requestedRemoteVersion(readBrojsGlobalVersion(sources.brojsGlobal, key), key) ??
-    fallback
-  )
 }
 
 function parseBooleanPrimitive(value: unknown): boolean | undefined {
@@ -382,60 +328,19 @@ export function getEffectiveFeatureFlags(search?: string): FeatureFlags {
   }
 }
 
-function sanitizeConfiguredModuleUrl(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const trimmed = value.trim()
-  if (!trimmed || /[\s\r\n]/.test(trimmed) || trimmed.includes('..')) return undefined
-  if (trimmed.startsWith('/modules/')) {
-    if (trimmed.startsWith('//') || !trimmed.endsWith('.js')) return undefined
-    return trimmed
-  }
-  try {
-    const parsed = new URL(trimmed)
-    if (parsed.protocol !== 'https:' || parsed.origin !== CDN) return undefined
-    if (!parsed.pathname.endsWith('.js') || parsed.pathname.includes('..')) return undefined
-    if (parsed.search || parsed.hash) return undefined
-    return `${parsed.origin}${parsed.pathname}`
-  } catch {
-    return undefined
-  }
-}
-
-export type ModuleUrlSources = {
-  search?: string
-  feature?: unknown
-  brojsGlobal?: unknown
-  fallbackVersion?: string
-}
-
-export function resolveConfiguredModuleUrl(app: RemoteApp, sources: ModuleUrlSources = {}): string {
-  const versionKey = REMOTE_VERSION_KEYS[app]
-
-  let queryValue: string | null = null
-  if (sources.search) {
-    try {
-      queryValue = new URLSearchParams(sources.search).get(versionKey)
-    } catch {
-      queryValue = null
-    }
-  }
-  const safeQueryVersion = requestedRemoteVersion(queryValue, versionKey)
-  if (safeQueryVersion) return remoteModuleUrl(app, safeQueryVersion)
-
-  const safeFeatureVersion =
-    requestedRemoteVersion(sources.feature, versionKey) ??
-    requestedRemoteVersion(readBrojsGlobalFeature(sources.brojsGlobal, versionKey), versionKey)
-  if (safeFeatureVersion) return remoteModuleUrl(app, safeFeatureVersion)
-
-  return remoteModuleUrl(app, undefined, sources.fallbackVersion ?? DEFAULT_REMOTE_VERSION)
+function moduleUrl(app: RemoteApp, value: unknown): string | undefined {
+  if (typeof value !== 'string') return
+  const local = `/modules/${app}/`
+  if (value === local + 'index.js') return value
+  const prefix = value.startsWith(local) ? local : `${CDN}/${REMOTE_APP_NAMES[app]}/`
+  if (!value.startsWith(prefix) || !value.endsWith('/index.js')) return
+  const version = value.slice(prefix.length, -'/index.js'.length)
+  return isSafeVersion(version) ? value : undefined
 }
 
 export type ReleaseOptions = {
   local?: boolean
   brojs?: boolean
-  boardVersion?: unknown
-  protocolVersion?: unknown
-  followupVersion?: unknown
   apiBaseUrl?: unknown
   navigationBase?: unknown
   moduleUrls?: Partial<Record<RemoteApp, unknown>>
@@ -451,15 +356,8 @@ export type HostedSettings = {
 export function withHostedSettings(defaults: ReleaseOptions, host: HostedSettings): ReleaseOptions {
   const moduleUrls = { ...defaults.moduleUrls }
   for (const app of Object.keys(REMOTE_APP_NAMES) as RemoteApp[]) {
-    const url = sanitizeConfiguredModuleUrl(host.moduleUrls?.[app])
-    if (!url) continue
-    const prefix = url.startsWith('/') ? '/modules/' + app + '/' : CDN + '/' + REMOTE_APP_NAMES[app] + '/'
-    if (!url.startsWith(prefix)) continue
-    const parts = url.slice(prefix.length).split('/')
-    if (parts.pop() !== 'index.js') continue
-    if ((parts.length === 1 && isSafeVersion(parts[0])) || (parts.length === 0 && url.startsWith('/'))) {
-      moduleUrls[app] = url
-    }
+    const url = moduleUrl(app, host.moduleUrls?.[app])
+    if (url) moduleUrls[app] = url
   }
   const flags = { ...defaults.featureFlags }
   for (const key of Object.keys(DEFAULT_FEATURE_FLAGS) as FeatureFlagKey[]) {
@@ -475,57 +373,20 @@ export function withHostedSettings(defaults: ReleaseOptions, host: HostedSetting
   }
 }
 
-export function configureRelease(localOrOptions: boolean | ReleaseOptions, requestedBoard?: unknown) {
-  if (typeof localOrOptions === 'object' && localOrOptions !== null) {
-    sandbox = Boolean(localOrOptions.local)
-    brojsHost = localOrOptions.brojs ?? isBrojsHost()
-    boardVersion = requestedRemoteVersion(localOrOptions.boardVersion, 'boardVersion') ?? DEFAULT_BOARD_VERSION
-    protocolVersion = requestedRemoteVersion(localOrOptions.protocolVersion, 'protocolVersion') ?? DEFAULT_REMOTE_VERSION
-    followupVersion = requestedRemoteVersion(localOrOptions.followupVersion, 'followupVersion') ?? DEFAULT_REMOTE_VERSION
-    configuredApiBaseUrl = sanitizeConfiguredApiBaseUrl(localOrOptions.apiBaseUrl)
-    configuredNavigationBase =
-      typeof localOrOptions.navigationBase === 'string' && localOrOptions.navigationBase.trim()
-        ? localOrOptions.navigationBase.trim()
-        : undefined
-    configuredModuleUrls = {
-      protocol:
-        sanitizeConfiguredModuleUrl(localOrOptions.moduleUrls?.protocol) ??
-        remoteModuleUrl('protocol', protocolVersion, DEFAULT_REMOTE_VERSION),
-      board:
-        sanitizeConfiguredModuleUrl(localOrOptions.moduleUrls?.board) ??
-        boardModuleUrl(boardVersion, DEFAULT_BOARD_VERSION),
-      followup:
-        sanitizeConfiguredModuleUrl(localOrOptions.moduleUrls?.followup) ??
-        remoteModuleUrl('followup', followupVersion, DEFAULT_REMOTE_VERSION),
-    }
-    featureFlags = {
-      ...DEFAULT_FEATURE_FLAGS,
-      ...(localOrOptions.featureFlags ?? {}),
-    }
-    return
+export function configureRelease(options: boolean | ReleaseOptions) {
+  const settings = typeof options === 'boolean' ? { local: options } : options
+  sandbox = Boolean(settings.local)
+  brojsHost = settings.brojs ?? isBrojsHost()
+  configuredApiBaseUrl = sanitizeConfiguredApiBaseUrl(settings.apiBaseUrl)
+  configuredNavigationBase = typeof settings.navigationBase === 'string'
+    ? settings.navigationBase.trim() || undefined
+    : undefined
+  configuredModuleUrls = defaultModuleUrls()
+  for (const app of Object.keys(REMOTE_APP_NAMES) as RemoteApp[]) {
+    const url = moduleUrl(app, settings.moduleUrls?.[app])
+    if (url) configuredModuleUrls[app] = url
   }
-  sandbox = Boolean(localOrOptions)
-  brojsHost = isBrojsHost()
-  boardVersion = requestedRemoteVersion(requestedBoard, 'boardVersion') ?? DEFAULT_BOARD_VERSION
-  protocolVersion = DEFAULT_REMOTE_VERSION
-  followupVersion = DEFAULT_REMOTE_VERSION
-  configuredApiBaseUrl = undefined
-  configuredNavigationBase = undefined
-  configuredModuleUrls = {
-    protocol: remoteModuleUrl('protocol', protocolVersion, DEFAULT_REMOTE_VERSION),
-    board: boardModuleUrl(boardVersion, DEFAULT_BOARD_VERSION),
-    followup: remoteModuleUrl('followup', followupVersion, DEFAULT_REMOTE_VERSION),
-  }
-  featureFlags = { ...DEFAULT_FEATURE_FLAGS }
-}
-
-export function remoteModuleUrl(app: RemoteApp, requested?: unknown, fallback: string = DEFAULT_REMOTE_VERSION): string {
-  const version = requestedRemoteVersion(requested, REMOTE_VERSION_KEYS[app]) ?? fallback
-  return `${CDN}/${REMOTE_APP_NAMES[app]}/${version}/index.js`
-}
-
-export function boardModuleUrl(requested: unknown, fallback: string = DEFAULT_BOARD_VERSION): string {
-  return remoteModuleUrl('board', requested, fallback)
+  featureFlags = { ...DEFAULT_FEATURE_FLAGS, ...settings.featureFlags }
 }
 
 export type RouteLocation = { pathname: string; search: string; hash?: string }

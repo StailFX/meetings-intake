@@ -1,0 +1,7 @@
+{
+  "navigation": {"Les.main": "/les", "meetings-intake.main": "/meetings-intake"},
+  "from": "/meetings-intake?team=7#/sources/m/segments/r%3As1?revisionId=r",
+  "to": "/les?team=7#/sources/m/segments/r%3As1?revisionId=r",
+  "unavailable": [400, 500, "timeout"],
+  "fallback": "/les"
+}
