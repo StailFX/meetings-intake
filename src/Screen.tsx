@@ -107,8 +107,8 @@ function ScreenContent() {
   const needsWorkspace = session === 'legacy' || (Boolean(account) && !invite && !resetToken)
 
   const displayedGuestUrl = new URL(wasWorkspace.current ? livePath : displayedGuestPath, location.origin)
-  const displayedHome = displayedGuestUrl.pathname === '/'
-  const displayedAccessRoute = displayedGuestUrl.pathname === '/login' || displayedGuestUrl.pathname === '/register'
+  const displayedHome = flags.landing && displayedGuestUrl.pathname === '/'
+  const displayedAccessRoute = (!flags.landing && displayedGuestUrl.pathname === '/') || displayedGuestUrl.pathname === '/login' || displayedGuestUrl.pathname === '/register'
   const displayedInvite = /^\/invite\/([^/]+)\/?$/.exec(displayedGuestUrl.pathname)?.[1]
   const displayedResetToken = /^\/reset-password\/([^/]+)\/?$/.exec(displayedGuestUrl.pathname)?.[1]
 
@@ -125,8 +125,8 @@ function ScreenContent() {
     const reduced = typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const nextUrl = new URL(locationPath, location.origin)
     const prevUrl = new URL(displayedGuestPath, location.origin)
-    const nextSurface = session === 'login' && nextUrl.pathname === '/' ? 'landing' : 'access'
-    const prevSurface = session === 'login' && prevUrl.pathname === '/' ? 'landing' : 'access'
+    const nextSurface = flags.landing && session === 'login' && nextUrl.pathname === '/' ? 'landing' : 'access'
+    const prevSurface = flags.landing && session === 'login' && prevUrl.pathname === '/' ? 'landing' : 'access'
     // Keep Access mounted and let it morph in-place between /login and /register.
     if (reduced || nextSurface === prevSurface || session !== 'login') {
       setGuestLeaving(false)
@@ -140,7 +140,7 @@ function ScreenContent() {
       setGuestLeaving(false)
     }, 150)
     return () => window.clearTimeout(timer)
-  }, [locationPath, displayedGuestPath, needsWorkspace, session])
+  }, [locationPath, displayedGuestPath, needsWorkspace, session, flags.landing])
   const [shellReady, setShellReady] = useState(false)
   const markShellReady = useCallback(() => setShellReady(true), [])
 
@@ -301,7 +301,7 @@ function ScreenContent() {
             retry={retry}
             guestEmail={displayedAccessRoute ? guestEmail : undefined}
             initialRegister={displayedGuestUrl.pathname === '/register'}
-            navigateGuest={displayedAccessRoute ? navigate : undefined}
+            navigateGuest={displayedAccessRoute && flags.landing ? navigate : undefined}
             onSuccess={next => {
               if (displayedInvite || displayedResetToken || displayedAccessRoute) {
                 window.history.replaceState(window.history.state, '', routeHref('/meetings'))
