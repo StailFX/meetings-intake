@@ -87,7 +87,7 @@ async function renderWorkspace(Component: ComponentType, element: HTMLElement, h
 
   let settings: ReleaseOptions
   if (host) {
-    settings = withHostedSettings({}, host)
+    settings = withHostedSettings({ local: isSandboxRequested(location) }, host)
   } else {
     const brojs = isBrojsHost(location)
     const local = isSandboxRequested(location)

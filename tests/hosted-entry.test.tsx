@@ -29,6 +29,19 @@ test('hosted releases use the host pin without a second Fire request, even with 
   expect(load).not.toHaveBeenCalled()
 })
 
+test.each(['1', 'true'])('hosted sandbox=%s keeps the Les pins and resets on a normal visit', async value => {
+  const board = 'https://static.brojs.ru/meetings-board/v1/index.js'
+  history.replaceState(null, '', `/les?sandbox=${value}&boardVersion=bad#/board`)
+  await act(() => mountHosted(outlet, { moduleUrls: { board } }))
+  expect(runtime.sandbox).toBe(true)
+  expect(runtime.configuredModuleUrls.board).toBe(board)
+  history.replaceState(null, '', '/les#/board')
+  await act(() => mountHosted(outlet, { moduleUrls: { board } }))
+  expect(runtime.sandbox).toBe(false)
+  expect(runtime.configuredModuleUrls.board).toBe(board)
+  expect(load).not.toHaveBeenCalled()
+})
+
 test('sandbox ignores version overrides from the URL, global settings and old Intake flags', async () => {
   history.replaceState(null, '', '/?sandbox=1&boardVersion=query-v2')
   load.mockResolvedValue({
