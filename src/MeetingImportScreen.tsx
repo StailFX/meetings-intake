@@ -1,4 +1,6 @@
 /// <reference types="vite/client" />
+export { participantNames } from './participantNames'
+import { participantNames } from './participantNames'
 
 import { ActionPill, Button, ButtonBase, Combobox, ConfirmDialog, DatePicker, FileDropzone, ProgressBar, SearchField, Select, Tabs, TextArea, TextField, formatUtcOffset, getTimeZoneOptions, timeZoneOffsetMinutes, type ComboboxOption } from '@replica/ui'
 import { AudioImport, timecode } from './AudioImport'
@@ -10,6 +12,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { SavedMeeting } from './meetingStorage'
 import { sharedMeetings, localMeetings, protocolLimit, protocolHref, type MeetingAccess, type MeetingSummary, type RunProgressEvent } from './meetingApi'
 import { parseText, readTranscriptFile, type ParsedTranscript } from './transcriptImport'
+import { runProgressLabel, runProgressPercent, type RunProgressState } from './meetingImportProgress'
 import { sandbox, SERVER_WORKSPACE, routeHref } from './releaseRuntime'
 import { replicaTheme, resolveTheme, shimmerKeyframes, viewEnterKeyframes } from './theme'
 
@@ -1056,19 +1059,6 @@ function message(error: unknown) {
     : error instanceof Error ? error.message : 'Операцию завершить не удалось.'
 }
 
-export function participantNames(input: string) {
-  const seen = new Set<string>()
-  const names: string[] = []
-  for (const part of input.split(/[,\n]+/)) {
-    const trimmed = part.trim()
-    const key = trimmed.toLocaleLowerCase('ru')
-    if (trimmed && !seen.has(key)) {
-      seen.add(key)
-      names.push(trimmed)
-    }
-  }
-  return names
-}
 
 function todayInZone(timeZone = 'Europe/Moscow') {
   try {
@@ -1357,51 +1347,6 @@ function SegmentPreview({ transcript, meetingId, navigate }: { transcript: Parse
       <Button variant="secondary" type="button" disabled={offset + 50 >= count} onClick={() => setOffset(offset + 50)}>Следующие 50</Button>
     </nav>}
   </>
-}
-
-type RunProgressState = {
-  event: RunProgressEvent
-  completed: number
-}
-
-function runProgressLabel(event?: RunProgressEvent): string {
-  if (!event) return 'Подготавливаем протокол…'
-  switch (event.stage) {
-    case 'plan':
-      return event.chunks > 1 ? `Подготовлено фрагментов: ${event.chunks}…` : 'Подготавливаем расшифровку…'
-    case 'chunk_start':
-      return event.total === 1
-        ? 'Ищем поручения, решения и вопросы…'
-        : `Разбираем фрагмент ${event.chunk} из ${event.total}…`
-    case 'chunk_repair':
-      return event.total === 1
-        ? 'Уточняем привязку цитат…'
-        : `Уточняем привязку цитат (фрагмент ${event.chunk} из ${event.total})…`
-    case 'chunk_done':
-      return event.total === 1
-        ? 'Фрагмент обработан…'
-        : `Готово фрагментов: ${event.completed} из ${event.total}…`
-    case 'finalize':
-      return 'Сверяем поручения с доской команды…'
-    case 'manual':
-      return 'Подготавливаем черновик протокола…'
-  }
-}
-
-function runProgressPercent(progress: RunProgressState | null): number | undefined {
-  if (!progress) return undefined
-  const { event, completed } = progress
-  switch (event.stage) {
-    case 'plan':
-      return 15
-    case 'chunk_start':
-    case 'chunk_repair':
-    case 'chunk_done':
-      return event.total > 0 ? Math.round(20 + (65 * Math.min(completed, event.total)) / event.total) : 20
-    case 'finalize':
-    case 'manual':
-      return 90
-  }
 }
 
 function SavedMeetingView({
