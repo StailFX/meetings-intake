@@ -65,9 +65,8 @@ test.each(['/meetings-intake', '/les'])('saving under %s keeps the host prefix a
   expect(suggestAgenda).toHaveBeenLastCalledWith(expect.objectContaining({
     budgetMinutes: 7, excludeRefs: [task], title: 'Моя повестка',
   }))
-  expect(screen.getAllByDisplayValue('Запуск')).toHaveLength(1)
-  screen.getByDisplayValue('Мои вопросы')
-  screen.getByDisplayValue('Итоги')
+  const topics = screen.getAllByRole<HTMLInputElement>('textbox', { name: /^Тема/ })
+  expect(topics.map(field => field.value)).toEqual(['Мои вопросы', 'Запуск', 'Итоги'])
   click(suggest)
   screen.getByText(/меньше 5 минут/)
   expect(suggestAgenda).toHaveBeenCalledTimes(2)

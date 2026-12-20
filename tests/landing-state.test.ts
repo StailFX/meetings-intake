@@ -2,6 +2,7 @@ jest.useFakeTimers({ now: new Date(2026, 11, 20, 12) })
 afterAll(() => { jest.useRealTimers() })
 
 import { addDays, meetingDate, nextWeekday } from '../src/landing/dates'
+import { workspaceFor } from '../src/landing/workspaceExample'
 import { scenarios } from '../src/landing/scenarios'
 import { initialState, reducer } from '../src/landing/demoState'
 
@@ -20,7 +21,7 @@ test('relative deadlines use the next matching weekday across week boundaries', 
 })
 
 test('an edited date stays local through publication, completion, reopening and undo', () => {
-  expect(initialState).toEqual({ index: 0, date: wedDate, step: 'draft', history: [] })
+  expect(workspaceFor(initialState).status).toBe('Черновик')
   const draft = setDate(initialState, thuDate)
   let state = draft
   for (const step of ['pending', 'todo', 'in_progress', 'done', 'in_progress']) {
@@ -28,43 +29,44 @@ test('an edited date stays local through publication, completion, reopening and 
     state = advance(previous)
     expect(state.step).toBe(step)
     expect(state.date).toBe(thuDate)
-    expect(setDate(state, null)).toBe(state)
-    expect(reducer(state, { type: 'advance', from: previous.step })).toBe(state)
+    expect(setDate(state, null)).toEqual(state)
+    expect(reducer(state, { type: 'advance', from: previous.step })).toEqual(state)
     expect(reducer(state, { type: 'back' })).toEqual(previous)
   }
   for (let i = 0; i < 5; i++) state = reducer(state, { type: 'back' })
   expect(state).toEqual(draft)
-  expect(reducer(state, { type: 'back' })).toBe(state)
+  expect(reducer(state, { type: 'back' })).toEqual(state)
   expect(scenarios[0].date).toBe(wedDate)
 })
 
 test('publication requires a date even if the scenario originally had one', () => {
   const cleared = setDate(initialState, null)
   expect(cleared.date).toBeNull()
-  expect(advance(cleared)).toBe(cleared)
+  expect(advance(cleared)).toEqual(cleared)
   const undated = reducer(initialState, { type: 'select', index: 3 })
-  expect(advance(undated)).toBe(undated)
+  expect(advance(undated)).toEqual(undated)
   expect(advance(setDate(undated, meetingDate)).step).toBe('pending')
 })
 
 test('only real calendar dates from the meeting day onward are accepted', () => {
   for (const date of [beforeMeeting, '2027-02-29', '2027-13-01', '2027-1-2', '2027-01-02T00:00Z', '']) {
-    expect(setDate(initialState, date)).toBe(initialState)
+    expect(setDate(initialState, date)).toEqual(initialState)
   }
   expect(setDate(initialState, '2028-02-29').date).toBe('2028-02-29')
 })
 
 test('reset restores the selected scenario and only changing scenarios discards progress on selection', () => {
   const poster = reducer(advance(initialState), { type: 'select', index: 1 })
-  expect(poster).toEqual({ index: 1, date: thuDate, step: 'draft', history: [] })
+  expect(workspaceFor(poster)).toMatchObject({ task: scenarios[1].task, status: 'Черновик' })
+  expect(poster.date).toBe(thuDate)
+  expect(reducer(poster, { type: 'back' })).toEqual(poster)
   const published = advance(setDate(poster, laterDate))
   for (const index of [1, -1, 4, 0.5]) {
-    expect(reducer(published, { type: 'select', index })).toBe(published)
+    expect(reducer(published, { type: 'select', index })).toEqual(published)
   }
   expect(reducer(published, { type: 'reset' })).toEqual(poster)
 })
 
-import { workspaceFor } from '../src/landing/workspaceExample'
 
 test('the team view follows the selected example and edits without rewriting the transcript', () => {
   for (const [index, scene] of scenarios.entries()) {

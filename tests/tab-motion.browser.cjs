@@ -8,7 +8,7 @@ async function test(page, base, width, reduced) {
   await page.goto(base + 'meetings?sandbox=1#/meetings')
   const text = page.getByRole('tab', { name: 'Текст' })
   const file = page.getByRole('tab', { name: 'Файл' })
-  const transcript = page.locator('.ri-sources textarea').first()
+  const transcript = page.getByRole('textbox', { name: /Расшифровка/ })
   await transcript.fill('Анна: Обсудим запуск')
   await page.evaluate(() => {
     window.motion = []
@@ -42,7 +42,7 @@ async function test(page, base, width, reduced) {
   assert.equal(await transcript.inputValue(), 'Анна: Обсудим запуск')
   await page.evaluate(() => { window.motion = [] })
   await page.getByRole('link', { name: 'Повестка', exact: true }).click()
-  await page.locator('.ra-heading').waitFor()
+  await page.getByRole('heading', { name: 'Повестки встреч', exact: true }).waitFor()
   await settle()
   await check('rs-stage', 'entry')
   await check('rs-nav-marker', 'transform')
@@ -58,7 +58,7 @@ async function test(page, base, width, reduced) {
   await page.getByRole('link', { name: 'Реплики', exact: true }).click()
   await page.waitForURL(/#\/sources$/)
   await page.goBack()
-  await page.locator('.ra-heading').waitFor()
+  await page.getByRole('heading', { name: 'Повестки встреч', exact: true }).waitFor()
   await settle()
   await page.waitForFunction(() => {
     const active = document.querySelector('.rs-nav-on').getBoundingClientRect()
