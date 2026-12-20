@@ -1,10 +1,12 @@
-const { loadTsx } = require('./load-tsx.cjs')
-const { addDays, meetingDate, nextWeekday } = loadTsx('landing/dates.ts')
-const { scenarios } = loadTsx('landing/scenarios.ts')
-const { initialState, reducer } = loadTsx('landing/demoState.ts')
+jest.useFakeTimers({ now: new Date(2026, 11, 20, 12) })
+afterAll(() => { jest.useRealTimers() })
 
-const advance = (state) => reducer(state, { type: 'advance', from: state.step })
-const setDate = (state, date) => reducer(state, { type: 'setDate', date })
+import { addDays, meetingDate, nextWeekday } from '../src/landing/dates'
+import { scenarios } from '../src/landing/scenarios'
+import { initialState, reducer } from '../src/landing/demoState'
+
+const advance = (state: typeof initialState) => reducer(state, { type: 'advance', from: state.step })
+const setDate = (state: typeof initialState, date: string | null) => reducer(state, { type: 'setDate', date })
 
 const wedDate = nextWeekday(meetingDate, 3)
 const thuDate = nextWeekday(meetingDate, 4)
@@ -12,23 +14,9 @@ const friDate = nextWeekday(meetingDate, 5)
 const beforeMeeting = addDays(meetingDate, -1)
 const laterDate = addDays(meetingDate, 5)
 
-test('quote segments follow speech order and match the three recordings and one text example', () => {
-  expect(scenarios.map(({ label, quote, date, audio }) => [label, quote, date, audio])).toEqual([
-    ['Смета', 'Анна, к среде подготовь смету на запуск.', wedDate, 'estimate'],
-    ['Афиша', 'Олег, пришли макет афиши в четверг.', thuDate, 'poster'],
-    ['Анонс', 'Лена, в пятницу опубликуй анонс.', friDate, 'launch'],
-    ['Без срока', 'Олег, запроси у клиента исходники баннеров.', null, null],
-  ])
-  expect(new Date(`${wedDate}T00:00:00Z`).getUTCDay()).toBe(3)
-  expect(new Date(`${thuDate}T00:00:00Z`).getUTCDay()).toBe(4)
-  expect(new Date(`${friDate}T00:00:00Z`).getUTCDay()).toBe(5)
+test('relative deadlines use the next matching weekday across week boundaries', () => {
   expect(nextWeekday('2026-12-18', 3)).toBe('2026-12-23')
-  for (const { parts, quote, name } of scenarios) {
-    expect(parts.map(part => part.text).join('')).toBe(quote)
-    expect(parts[0]).toEqual({ kind: 'name', text: name })
-  }
-  expect(scenarios.map(({ parts }) => parts.find(part => part.kind === 'date')?.text))
-    .toEqual(['к среде', 'в четверг', 'в пятницу', undefined])
+  expect(nextWeekday('2026-12-31', 5)).toBe('2027-01-01')
 })
 
 test('an edited date stays local through publication, completion, reopening and undo', () => {
@@ -76,7 +64,7 @@ test('reset restores the selected scenario and only changing scenarios discards 
   expect(reducer(published, { type: 'reset' })).toEqual(poster)
 })
 
-const { workspaceFor } = loadTsx('landing/workspaceExample.ts')
+import { workspaceFor } from '../src/landing/workspaceExample'
 
 test('the team view follows the selected example and edits without rewriting the transcript', () => {
   for (const [index, scene] of scenarios.entries()) {

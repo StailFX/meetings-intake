@@ -1,13 +1,12 @@
-const fs = require('node:fs')
-const ts = require('typescript')
-function load(meetings) {
-  const exports = {}
-  const source = fs.readFileSync(require.resolve('../src/sandboxServices.ts'), 'utf8')
-  const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText
-  new Function('exports', 'require', js)(exports, name => ({
-    './meetingStorage': meetings, './agendaStorage': {}, './apiClient': { subscribeEntity: jest.fn(), notifyEntity: jest.fn() },
-  })[name])
-  return exports.createSandboxServices()
+jest.mock('../src/meetingStorage')
+jest.mock('../src/apiClient', () => ({ notifyEntity: jest.fn(), subscribeEntity: jest.fn() }))
+
+import { createSandboxServices } from '../src/sandboxServices'
+import * as storage from '../src/meetingStorage'
+
+function load(meetings: {getMeeting?: () => Promise<typeof row | undefined>, listMeetings?: () => Promise<typeof row[]>}) {
+  Object.assign(storage, meetings)
+  return createSandboxServices()
 }
 const row = { id: 'm', sourceRevisionId: 'old', title: 'Synthetic', meetingDate: '2026-12-12', timeZone: 'Europe/Moscow',
   participants: ['Анна'], transcript: { segments: [{ id: 'old:s1', rawText: 'К пятнице', startMs: 1200, endMs: 2300, speakerId: 'Анна' }] } }

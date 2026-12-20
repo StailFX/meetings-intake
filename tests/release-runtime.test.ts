@@ -1,17 +1,12 @@
-const fs = require('node:fs')
-const ts = require('typescript')
-const vm = require('node:vm')
-const hostFeature = require('../.tasks/fixtures/brojs_board_feature_sample.json')['meetings-intake'].boardVersion
+import * as runtime from '../src/releaseRuntime'
+import fs from 'node:fs'
+import vm from 'node:vm'
+import fixture from '../.tasks/fixtures/brojs_board_feature_sample.json'
 
-function load() {
-  const exports = {}
-  const source = fs.readFileSync(require.resolve('../src/releaseRuntime.ts'), 'utf8')
-  new Function('exports', ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(exports)
-  return exports
-}
+const hostFeature = fixture['meetings-intake'].boardVersion
+beforeEach(() => runtime.configureRelease(false))
 
 test('Les overlays only trusted settings and keeps the original hash link and defaults on remount', () => {
-  const runtime = load()
   const defaults = {
     apiBaseUrl: '/api', moduleUrls: { board: '/modules/board/index.js' },
     featureFlags: { ...runtime.DEFAULT_FEATURE_FLAGS, agenda: true },
@@ -23,7 +18,7 @@ test('Les overlays only trusted settings and keeps the original hash link and de
       protocol: 'https://static.brojs.ru/meetings-board/develop/index.js',
       followup: 'https://elsewhere.test/index.js',
     },
-    featureFlags: { agenda: false, followup: 'false' },
+    featureFlags: { agenda: false, followup: 'false' as unknown as boolean },
   }
   runtime.configureRelease(runtime.withHostedSettings(defaults, host))
   expect(runtime.routeHref('/board', { pathname: '/les', search: '?x=2' })).toBe('/les?x=2#/board')
@@ -39,7 +34,6 @@ test('Les overlays only trusted settings and keeps the original hash link and de
 })
 
 test('only safe versioned remote assets can be selected independently', () => {
-  const runtime = load()
   expect(runtime.boardModuleUrl('f4-v2', 'f4-v1')).toBe('https://static.brojs.ru/meetings-board/f4-v2/index.js')
   expect(runtime.boardModuleUrl('develop', 'f4-v1')).toBe('https://static.brojs.ru/meetings-board/develop/index.js')
   expect(runtime.boardModuleUrl('https://evil.example/x.js', 'f4-v1')).toContain('/f4-v1/')
@@ -50,7 +44,6 @@ test('only safe versioned remote assets can be selected independently', () => {
 })
 
 test('develop shell defaults remotes to develop and honors host rollback features', () => {
-  const runtime = load()
   expect(runtime.RELEASE_VERSION).toBe('develop')
   expect(runtime.DEFAULT_REMOTE_VERSION).toBe('develop')
   expect(runtime.DEFAULT_BOARD_VERSION).toBe('develop')
@@ -71,7 +64,6 @@ test('develop shell defaults remotes to develop and honors host rollback feature
 })
 
 test.each(['develop', 'f4-v1', 'f4-v2'])('keeps legacy string and active host feature %s', value => {
-  const runtime = load()
   for (const requested of [value, { on: true, key: 'boardVersion', value }]) {
     runtime.configureRelease(true, requested)
     expect(runtime.boardVersion).toBe(value)
@@ -88,7 +80,6 @@ test.each([
   { on: true, key: 'boardVersion', value: 'https://evil.example/x.js' },
   { on: true, key: 'boardVersion', value: '../evil' }
 ])('rejects inactive or invalid board feature %p', requested => {
-  const runtime = load()
   runtime.configureRelease(true, 'f4-v1')
   runtime.configureRelease(true, requested)
   expect(runtime.boardVersion).toBe('develop')
@@ -96,7 +87,6 @@ test.each([
 })
 
 test('detects BroJS hosts, live VPS API base URL, and explicit sandbox opt-in', () => {
-  const runtime = load()
   expect(runtime.isBrojsHost({ origin: 'https://ift-1.brojs.ru' })).toBe(true)
   expect(runtime.isBrojsHost({ origin: 'https://static.brojs.ru' })).toBe(true)
   expect(runtime.isBrojsHost({ origin: 'https://replica.readmepls.ru' })).toBe(false)
@@ -115,7 +105,6 @@ test('detects BroJS hosts, live VPS API base URL, and explicit sandbox opt-in', 
 })
 
 test('resolves remote versions with query > feature > window.__brojs__ > develop precedence', () => {
-  const runtime = load()
   const brojsGlobal = { features: { 'meetings-intake': { boardVersion: 'f4-v1', protocolVersion: 'f4-v2' } } }
   expect(runtime.resolveRemoteVersion('boardVersion', { brojsGlobal })).toBe('f4-v1')
   expect(runtime.resolveRemoteVersion('boardVersion', {
@@ -141,20 +130,21 @@ test.each([
   ['f4-v3', '?boardVersion=https://evil.example/x.js', 'f4-v3', 'f4-v2'],
   ['f4-v3', '?shellVersion=https://evil.example/x.js', 'f4-v1', 'f4-v1']
 ])('preview %s %s requests shell %s and board %s', (pathVersion, search, shell, board) => {
-  let config
+  type Preview = { apps: Record<string, {version: string}>, features: Record<string, {boardVersion: string}> }
+  const fireapp = jest.fn<void, [Preview]>()
   const html = fs.readFileSync(require.resolve('../public/preview.html'), 'utf8')
-  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1]
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)![1]
   vm.runInNewContext(script, {
     URLSearchParams,
     location: { pathname: `/meetings-intake/${pathVersion}/preview.html`, search },
-    fireapp: value => { config = value }
+    fireapp
   })
+  const [[config]] = fireapp.mock.calls
   expect(config.apps['meetings-intake'].version).toBe(shell)
   expect(config.features['meetings-intake'].boardVersion).toBe(board)
 })
 
 test('hash routing preserves Fire pathname and picks /protocols live vs /meetings in sandbox', () => {
-  const runtime = load()
   const location = { pathname: '/meetings-intake/develop/preview.html', search: '', hash: '#/sources/m/segments/r%3As1?revisionId=r&quote=test' }
   expect(runtime.readRoute(location, true)).toBe('/sources/m/segments/r%3As1?revisionId=r&quote=test')
   expect(runtime.routeHref('/meetings/m', location, true)).toBe('/meetings-intake/develop/preview.html#/meetings/m')
@@ -173,7 +163,6 @@ test('hash routing preserves Fire pathname and picks /protocols live vs /meeting
 })
 
 test('resolveBooleanFeature handles query overrides, BroJS { on, value } objects, primitives, global features, and defaults', () => {
-  const runtime = load()
   expect(runtime.resolveBooleanFeature('agenda', {})).toBe(true)
   expect(runtime.resolveBooleanFeature('agenda', {}, false)).toBe(false)
 
@@ -209,7 +198,6 @@ test('resolveBooleanFeature handles query overrides, BroJS { on, value } objects
 })
 
 test('resolveConfiguredApiBaseUrl accepts trusted replica origin and relative paths, rejects untrusted hosts', () => {
-  const runtime = load()
   const brojsLoc = { origin: 'https://ift-1.brojs.ru', hostname: 'ift-1.brojs.ru' }
   const vpsLoc = { origin: 'https://replica.readmepls.ru', hostname: 'replica.readmepls.ru' }
 
@@ -234,12 +222,11 @@ test('resolveConfiguredApiBaseUrl accepts trusted replica origin and relative pa
 })
 
 test('resolveConfiguredModuleUrl honors query > feature > getConfigValue > develop CDN and rejects untrusted hosts', () => {
-  const runtime = load()
-  const getConfigValue = (key) => ({
+  const getConfigValue = (key: string) => ({
     'meetings-intake.module.board': 'https://static.brojs.ru/meetings-board/1.2.0/index.js',
     'meetings-intake.module.protocol': '/modules/protocol/index.js',
     'meetings-intake.module.followup': 'https://evil.example/followup.js',
-  }[key])
+  } as Record<string, string>)[key]
 
   // Uses BroJS config URL when no query/feature override
   expect(runtime.resolveConfiguredModuleUrl('board', { getConfigValue }))
@@ -277,16 +264,15 @@ test('resolveConfiguredModuleUrl honors query > feature > getConfigValue > devel
 })
 
 test('resolveFeatureFlags reads intake and remote-scoped BroJS flags with query override', () => {
-  const runtime = load()
   const config = {
-    getFeatureValue: (app, key) => {
+    getFeatureValue: (app: string, key: string) => {
       if (app === 'meetings-intake' && key === 'agenda') return { on: false }
       if (app === 'meetings-protocol' && key === 'aiParse') return { on: true, value: 'false' }
       if (app === 'meetings-followup' && key === 'monetization') return { on: false }
       if (app === 'meetings-board' && key === 'trackerCopy') return { on: true, value: 'false' }
       return undefined
     },
-    getFeatures: (app) => (app === 'meetings-intake' ? { demoSeed: { on: false } } : undefined),
+    getFeatures: (app: string) => (app === 'meetings-intake' ? { demoSeed: { on: false } } : undefined),
   }
 
   const flags = runtime.resolveFeatureFlags({ search: '?ff_followup=0', config })
@@ -306,17 +292,15 @@ test('resolveFeatureFlags reads intake and remote-scoped BroJS flags with query 
 })
 
 test('auth defaults off and accepts Fire and hosted overrides', () => {
-  const runtime = load()
   expect(runtime.resolveFeatureFlags().auth).toBe(false)
   const flags = runtime.resolveFeatureFlags({ config: { getFeatures: () => ({ auth: { on: true } }) } })
   expect(flags.auth).toBe(true)
-  expect(runtime.withHostedSettings({ featureFlags: flags }, { featureFlags: { auth: false } }).featureFlags.auth).toBe(false)
+  expect(runtime.withHostedSettings({ featureFlags: flags }, { featureFlags: { auth: false } }).featureFlags?.auth).toBe(false)
 })
 
 test('treats unchecked BroJS product flags omitted from getFeatures(app) as false and preserves ?ff_* above hosted flags', () => {
-  const runtime = load()
   const brojsConfig = {
-    getFeatures: (app) => ({
+    getFeatures: (app: string) => ({
       'meetings-intake': {
         followup: { on: true, value: 'true', key: 'followup' },
         aiParse: { on: true, value: 'true', key: 'aiParse' },
@@ -326,7 +310,7 @@ test('treats unchecked BroJS product flags omitted from getFeatures(app) as fals
       'meetings-protocol': {},
       'meetings-board': { trackerCopy: { on: true, value: 'true', key: 'trackerCopy' } },
       'meetings-followup': { monetization: { on: true, value: 'true', key: 'monetization' } },
-    }[app]),
+    } as Record<string, Record<string, unknown>>)[app],
   }
   const resolved = runtime.resolveFeatureFlags({ config: brojsConfig })
   expect(resolved.agenda).toBe(false)

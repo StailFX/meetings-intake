@@ -1,16 +1,14 @@
-const fs = require('node:fs')
-const path = require('node:path')
-const ts = require('typescript')
-const vm = require('node:vm')
-const file = path.join(__dirname, '../src/sourceEvidence.ts')
-const compiled = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText
-const evidence = {}
-vm.runInNewContext(compiled, { exports: evidence, URLSearchParams })
+import * as evidence from '../src/sourceEvidence'
+
 const text = '🙂 срок и срок'
 const segment = { id: 'r1:s1', text }
-const source = { meeting: { id: 'm1', sourceRevisionId: 'r1' }, segmentId: segment.id, segments: [segment] }
+const source = {
+  meeting: {
+    id: 'm1', sourceRevisionId: 'r1', title: 'Пилот', runId: null,
+    meetingDate: '2026-12-12', timeZone: 'Europe/Moscow', participants: [], mode: null,
+  },
+  segmentId: segment.id, segments: [segment], linkedTasks: [], linkedQuestions: [],
+}
 
 test('a range in UTF-16 selects the second occurrence after an emoji', () => {
   const match = evidence.verifyEvidence(source, 'm1', segment.id, '?revisionId=r1&quote=срок&start=10&end=14')

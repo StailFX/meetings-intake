@@ -1,16 +1,5 @@
-const fs = require('node:fs')
-const path = require('node:path')
-const { File } = require('node:buffer')
-const ts = require('typescript')
-const fixture = require('../fixtures/transcript_v1_sample.json')
-
-const source = fs.readFileSync(path.join(__dirname, '../src/transcriptImport.ts'), 'utf8')
-const transpiled = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText
-const imports = {}
-new Function('exports', transpiled)(imports)
-const { parseText, parseGlossaWords, readTranscriptFile } = imports
+import fixture from '../fixtures/transcript_v1_sample.json'
+import { parseText, parseGlossaWords, readTranscriptFile } from '../src/transcriptImport'
 
 test('matches the Glossa fixture, rounds timestamps and preserves its evidence slice', () => {
   const { glossa, revisionId } = fixture.input
@@ -51,7 +40,7 @@ test('breaks long lines at words and keeps surrogate pairs intact in a long toke
 })
 
 test('splits Glossa on exact pauses and before word 41 without rejecting overlap', () => {
-  const words = Array.from({ length: 42 }, (_, index) => ({
+  const words: { word: string; start: number; end: number; confidence?: number }[] = Array.from({ length: 42 }, (_, index) => ({
     word: index === 41 ? 'Стоп!' : 'слово', start: index / 10, end: index / 10 + 0.15,
   }))
   words.push({ word: 'Пауза', start: 5.45, end: 5.46, confidence: 0.45 })

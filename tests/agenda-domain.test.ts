@@ -1,19 +1,9 @@
-const fs = require('node:fs')
-const path = require('node:path')
-const vm = require('node:vm')
-const ts = require('typescript')
-const board = require('../fixtures/team_board_sample.json')
-const sample = require('../fixtures/agenda_sample.json')
-
-const source = fs.readFileSync(path.join(__dirname, '../src/agendaModel.ts'), 'utf8')
-const compiled = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText
-const model = {}
-vm.runInNewContext(compiled, { exports: model })
+import * as model from '../src/agendaModel'
+import board from '../fixtures/team_board_sample.json'
+import sample from '../fixtures/agenda_sample.json'
 
 const items = sample.items.map((item) => ({
-  ...item, lead: item.lead ?? '', minutes: String(item.minutes),
+  ...item, ref: item.ref ? { ...item.ref, kind: item.ref.kind === 'task' ? 'task' as const : 'question' as const } : null, lead: item.lead ?? '', minutes: String(item.minutes),
 }))
 const agenda = {
   ...sample, items, teamId: board.teamId, budgetMinutes: '20', id: 'test', revision: 1,
@@ -34,7 +24,7 @@ test('fixture order, totals, and export match the acceptance scenario', () => {
 
 test('followup selects only open questions, never tasks or stale IDs', () => {
   const sources = model.listAgendaSources(board)
-  expect(model.linkedQuestion(sources, 'q1').ref.id).toBe('q1')
+  expect(model.linkedQuestion(sources, 'q1')?.ref.id).toBe('q1')
   expect(model.linkedQuestion(sources, 't1')).toBeUndefined()
   expect(model.linkedQuestion(sources, 'missing')).toBeUndefined()
 })
@@ -42,8 +32,8 @@ test('followup selects only open questions, never tasks or stale IDs', () => {
 test('the picker only offers eligible sources without changing their status', () => {
   const sources = model.listAgendaSources(board)
   expect(Array.from(sources, (source) => source.ref.id)).toEqual(['q1', 't1', 't2', 't3', 't4'])
-  expect(board.questions.find((item) => item.id === 'q1').status).toBe('open')
-  expect(board.tasks.find((item) => item.id === 't2').status).toBe('in_progress')
+  expect(board.questions.find((item) => item.id === 'q1')?.status).toBe('open')
+  expect(board.tasks.find((item) => item.id === 't2')?.status).toBe('in_progress')
 })
 
 test('duplicate sources and invalid durations are rejected; manual agendas are allowed', () => {
@@ -68,7 +58,7 @@ test('unknown task states are not treated as actionable agenda sources', () => {
 
 test('linkedTask selects actionable tasks and ignores questions or missing IDs', () => {
   const sources = model.listAgendaSources(board)
-  expect(model.linkedTask(sources, 't1').ref).toEqual({ kind: 'task', id: 't1', meetingId: 'm1' })
+  expect(model.linkedTask(sources, 't1')?.ref).toEqual({ kind: 'task', id: 't1', meetingId: 'm1' })
   expect(model.linkedTask(sources, 'q1')).toBeUndefined()
   expect(model.linkedTask(sources, 'missing')).toBeUndefined()
 })
