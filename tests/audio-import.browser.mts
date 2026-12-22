@@ -11,7 +11,8 @@ async function main() {
   try {
     const page = await browser.newPage()
     page.setDefaultTimeout(7500)
-    page.on('pageerror', console.error)
+    const pageErrors: string[] = []
+    page.on('pageerror', error => pageErrors.push(error.message))
     let uploads = 0, polls = 0, deleted = false, recorded = false
     const { segments } = audioSample
     let saved: { speakerMap: Record<string, string>, textMap: Record<string, string>, participants: string[] } | undefined
@@ -182,6 +183,7 @@ async function main() {
     await cancelImport(true)
     await page.locator('input[type=file]').waitFor({ state: 'attached' })
     assert.ok(deleted)
+    assert.deepEqual(pageErrors, [])
     console.log('Audio import OK')
   } finally {
     await browser.close()

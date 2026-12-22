@@ -1,4 +1,6 @@
+/** @jest-environment jsdom */
 import * as evidence from '../src/sourceEvidence'
+import { isRevocationStatus, sourcePositionKey } from '../src/SourcesScreen'
 
 const text = '🙂 срок и срок'
 const segment = { id: 'r1:s1', text }
@@ -28,7 +30,25 @@ test('legacy excerpts only highlight a single exact occurrence', () => {
   expect(evidence.uniqueQuoteRange(text, 'срок')).toBeUndefined()
   expect(evidence.uniqueQuoteRange(text, 'рок и')).toEqual([4, 9])
 })
-test('timings preserve zero and millisecond precision', () => {
+test('timings preserve zero, millisecond precision and clamp negative or fractional values', () => {
   expect(evidence.formatTime(0)).toBe('0:00.000')
   expect(evidence.formatTime(62104)).toBe('1:02.104')
+  expect(evidence.formatTime(-250)).toBe('0:00.000')
+  expect(evidence.formatTime(1234.9)).toBe('0:01.234')
+})
+
+test('sourcePositionKey changes when the meeting, segment, or quote changes', () => {
+  expect(sourcePositionKey('m1', undefined, '')).toBeUndefined()
+  expect(sourcePositionKey('m1', 's1', '')).not.toBe(sourcePositionKey('m1', 's2', ''))
+  expect(sourcePositionKey('m1', 's1', '?quote=срок')).not.toBe(sourcePositionKey('m1', 's1', ''))
+  expect(sourcePositionKey('m2', 's1', '')).not.toBe(sourcePositionKey('m1', 's1', ''))
+})
+
+test('source revocation status is limited to authentication and not-found failures', () => {
+  for (const status of [401, 403, 404, 410]) {
+    expect(isRevocationStatus(Object.assign(new Error('denied'), { status }))).toBe(true)
+  }
+  for (const status of [408, 429, 500, 502, 503, 504]) {
+    expect(isRevocationStatus(Object.assign(new Error('transient'), { status }))).toBe(false)
+  }
 })

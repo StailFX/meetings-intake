@@ -31,12 +31,26 @@ test('Les overlays only trusted settings and keeps the original hash link and de
   expect(runtime.featureFlags.agenda).toBe(true)
 })
 
+test('accepts custom trusted HTTPS CDN moduleUrls matching lesSettings contract (P0-3)', () => {
+  const custom = {
+    protocol: 'https://cdn.company.example/meetings-protocol/v1.3.0/index.js',
+    board: 'https://cdn.company.example/meetings-board/develop/index.js',
+    followup: 'https://cdn.company.example/meetings-followup/f4-v2/index.js',
+  }
+  runtime.configureRelease(runtime.withHostedSettings({}, { moduleUrls: custom }))
+  expect(runtime.configuredModuleUrls).toEqual(custom)
+})
+
 test.each([
-  'https://other.example/meetings-board/v1/index.js',
+  'https://other.example/other-app/v1/index.js',
+  'https://user:pass@static.brojs.ru/meetings-board/v1/index.js',
+  'https://static.brojs.ru:8443/meetings-board/v1/index.js',
+  'javascript:alert(1)',
   'http://static.brojs.ru/meetings-board/v1/index.js',
   'https://static.brojs.ru/meetings-board/v1/index.js?version=2',
   'https://static.brojs.ru/meetings-board/v1/index.js#other',
   'https://static.brojs.ru/meetings-board/../index.js',
+  'https://static.brojs.ru/meetings-board/v1/../v2/index.js',
   'https://static.brojs.ru/meetings-board/v1/other.js',
   'https://static.brojs.ru/meetings-board/v1/assets/index.js',
   'https://static.brojs.ru/meetings-board/v%2F2/index.js',
@@ -170,6 +184,8 @@ test('resolveConfiguredApiBaseUrl accepts trusted replica origin and relative pa
   expect(runtime.resolveConfiguredApiBaseUrl('http://replica.readmepls.ru/api', vpsLoc)).toBe('/api')
   expect(runtime.resolveConfiguredApiBaseUrl('//evil.example/api', vpsLoc)).toBe('/api')
   expect(runtime.resolveConfiguredApiBaseUrl('/api/../secret', vpsLoc)).toBe('/api')
+  expect(runtime.resolveConfiguredApiBaseUrl('https://replica.readmepls.ru/api/../secret', vpsLoc)).toBe('/api')
+  expect(runtime.resolveConfiguredApiBaseUrl('https://user:pass@replica.readmepls.ru/api', vpsLoc)).toBe('/api')
 
   // Fallback to window.__brojs__.config['meetings-intake.api']
   expect(runtime.resolveConfiguredApiBaseUrl(undefined, vpsLoc, {

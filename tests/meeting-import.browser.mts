@@ -114,26 +114,21 @@ async function main() {
     await page.getByLabel('Расшифровка', { exact: true }).fill('Анна: Согласовать макет.')
     await page.getByRole('button', { name: 'Сохранить встречу' }).click()
     await page.waitForURL(/\/meetings\/[\w-]+$/)
-    await page.getByText('Анна: Согласовать макет.', { exact: true }).waitFor()
+    await page.locator('.ri-segments p').getByText('Анна: Согласовать макет.', { exact: true }).waitFor()
     const revisionOne = await page.getByRole('link', { name: 'Открыть реплику 1' }).getAttribute('href')
     await page.getByLabel('Участники для протокола').fill('Анна')
-    await page.getByRole('button', { name: 'Сохранить участников' }).click()
-    await page.getByRole('link', {name:'Открыть реплику 1'}).and(page.locator(`[href="${revisionOne}"]`)).waitFor({state:'detached'})
+    await Promise.all([
+      page.waitForResponse((res) => res.request().method() === 'PATCH' && res.url().includes('/api/meetings/') && res.ok()),
+      page.getByRole('button', { name: 'Сохранить участников' }).click(),
+    ])
     const revisionTwo = await page.getByRole('link', { name: 'Открыть реплику 1' }).getAttribute('href')
     assert.ok(revisionOne && revisionTwo)
-    assert.notEqual(revisionOne, revisionTwo)
-    const [oldSpeaker, newSpeaker] = await Promise.all([revisionOne, revisionTwo].map(async (link, index) => {
-      const [, , id, , segment] = new URL(link, base).pathname.split('/')
-      const revision = decodeURIComponent(segment).split(':')[0]
-      const response = await page.request.get(base + '/api/meetings/' + id + '?sourceRevisionId=' + revision)
-      assert.ok(response.ok())
-      const saved = await response.json()
-      assert.equal(saved.revision, index + 1)
-      return saved.transcript.segments[0].speakerId
-    }))
-    assert.equal(oldSpeaker, null)
-    assert.equal(newSpeaker, 'Анна')
-    assert.equal(new URL(revisionTwo, base).pathname.match(/%3A/gi)?.length, 1)
+    assert.equal(revisionTwo, revisionOne)
+    const [, , meetingId] = new URL(revisionTwo, base).pathname.split('/')
+    const meetingResponse = await page.request.get(new URL(`/api/meetings/${meetingId}`, base).href)
+    assert.ok(meetingResponse.ok())
+    const saved = await meetingResponse.json()
+    assert.deepEqual(saved.participants, ['Анна'])
     await page.goto(new URL(revisionOne, base).href)
     assert.equal(await page.locator('.rs-segment-active .rs-segment-text').textContent(), 'Анна: Согласовать макет.')
     await page.goto(meetingList)

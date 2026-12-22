@@ -19,7 +19,8 @@ export function useLandingMotion() {
         if (!isIntersecting) continue
         observer.unobserve(target)
         if (boundingClientRect.bottom < 0 || target.matches(':focus-within')) continue
-        const index = target.matches('.timeline li') ? Array.from(target.parentElement!.children).indexOf(target) : 0
+        const parent = target.parentElement
+        const index = target.matches('.timeline li') && parent ? Array.from(parent.children).indexOf(target) : 0
         const animation = target.animate([
           { opacity: 0.18, transform: 'translateY(22px)' },
           { opacity: 1, transform: 'translateY(0)' },

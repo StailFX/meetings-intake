@@ -39,6 +39,16 @@ export function formatDayMonth(iso: string): string {
   })
 }
 
+export function formatDateRange(startIso: string, endIso: string): string {
+  const [startYear, startMonth, startDay] = startIso.split('-').map(Number)
+  const [endYear, endMonth] = endIso.split('-').map(Number)
+  if (startYear === endYear && startMonth === endMonth) {
+    return `${startDay}–${formatDayMonth(endIso)}`
+  }
+  return `${formatDayMonth(startIso)} – ${formatDayMonth(endIso)}`
+}
+
 export const meetingDateShort = formatShortMeetingDate(meetingDate)
 export const meetingDayMonth = formatDayMonth(meetingDate)
 export const nextMeetingDayMonth = formatDayMonth(nextMeetingDate)
+export const meetingRangeLabel = formatDateRange(meetingDate, nextMeetingDate)

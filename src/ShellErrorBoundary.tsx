@@ -63,6 +63,7 @@ type Props = {
   title?: string
   onHome?: () => void
   onError?: () => void
+  onRetry?: () => void
 }
 
 type State = { error: Error | null; attempt: number; resetKey?: string }
@@ -89,6 +90,7 @@ export class ShellErrorBoundary extends Component<Props, State> {
   }
 
   private retry = () => {
+    this.props.onRetry?.()
     this.setState((state) => ({ error: null, attempt: state.attempt + 1 }))
   }
 

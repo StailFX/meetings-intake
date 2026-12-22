@@ -1,9 +1,23 @@
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { brotliCompressSync, gzipSync } from 'node:zlib'
 import { defineConfig } from 'vite'
+
+const require = createRequire(import.meta.url)
 
 export default defineConfig({
   base: './',
   plugins: [{
+    name: 'serve-systemjs-dev',
+    apply: 'serve',
+    configureServer(server) {
+      const systemJsPath = require.resolve('systemjs/dist/system.min.js')
+      server.middlewares.use('/vendor/system.min.js', (_req, res) => {
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8')
+        res.end(readFileSync(systemJsPath))
+      })
+    },
+  }, {
     name: 'precompress-js',
     apply: 'build',
     enforce: 'post',

@@ -19,7 +19,7 @@ async function exercise(browser: Browser) {
   }))
   let releaseSession!: () => void
   const gate = new Promise<void>(resolve => { releaseSession = resolve })
-  await page.route('**/api/**', async route => {
+  await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const req = route.request()
     const path = new URL(req.url()).pathname.slice(4)
     calls.push([path, req.method(), req.headers()['x-replica-session']])
@@ -48,9 +48,9 @@ async function exercise(browser: Browser) {
     } })
     return route.fulfill({ json: { meetings: [] } })
   })
-  async function submit(label: string) {
+  async function submit(label: string, password = 'demo-password') {
     await page.locator('input[name=email]').fill(user.email)
-    await page.locator('input[name=password]').fill('demo-password')
+    await page.locator('input[name=password]').fill(password)
     await page.getByRole('button', { name: label, exact: true }).click()
   }
 
@@ -166,7 +166,7 @@ async function exercise(browser: Browser) {
   await page.getByText("Введите имя.").waitFor()
   await page.locator('input[name=teamName]').fill('Лес')
   await page.locator('input[name=name]').fill(user.name)
-  await submit('Создать команду')
+  await submit('Создать команду', 'Demo-password1!')
   await page.locator('.replica-import').waitFor()
   assert(calls.some(([p, method]) => p === '/auth/register' && method === 'POST'))
   console.log('Registration, team, invitation, expired session, read-only roles and logout passed')

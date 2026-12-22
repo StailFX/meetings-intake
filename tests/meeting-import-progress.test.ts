@@ -18,3 +18,15 @@ test('repair does not advance progress and duplicate completions cannot finish a
   expect(finalizing).toBeGreaterThan(progress(3))
   expect(finalizing).toBeLessThan(100)
 })
+
+test('unknown stages and non-finite numbers fall back safely without undefined or NaN', () => {
+  const unknown = { stage: 'future_stage' } as unknown as Parameters<typeof runProgressLabel>[0]
+  expect(runProgressLabel(unknown)).toBe('Подготавливаем протокол…')
+  expect(runProgressPercent({ event: unknown!, completed: 1 })).toBeUndefined()
+
+  const badChunk = { stage: 'chunk_done', chunk: Number.NaN, total: Number.NaN, completed: Number.POSITIVE_INFINITY } as unknown as NonNullable<Parameters<typeof runProgressLabel>[0]>
+  expect(runProgressLabel(badChunk)).not.toContain('NaN')
+  const pct = runProgressPercent({ event: badChunk, completed: Number.NaN })
+  expect(pct).toBe(20)
+  expect(Number.isNaN(pct)).toBe(false)
+})

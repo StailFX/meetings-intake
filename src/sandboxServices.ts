@@ -6,6 +6,7 @@ import {
   type AgendaSuggestCommand,
   type AgendaSuggestion,
   type ApiServices,
+  type FollowupDigestPayload,
   type MeetingSummary,
   type SourcePayload,
 } from './apiClient'
@@ -89,6 +90,25 @@ export function createSandboxServices(): ApiServices {
     async listQuestions() { return [] },
     setQuestionStatus: unavailable,
     async getLatestDigest() { return null },
+    async generateDigest(body): Promise<FollowupDigestPayload> {
+      const isFallback = body.mode === 'live'
+      const scopeTitle = body.meetingId ? 'Выбранная встреча' : 'Все встречи команды'
+      const headline = 'В локальном режиме сводка собирается без серверных поручений.'
+      return {
+        scopeTitle,
+        asOfDate: body.asOfDate,
+        headline,
+        highlights: [],
+        risks: [],
+        nextSteps: [],
+        shareText: `${scopeTitle} (${formatRuDate(body.asOfDate)}): ${headline}`,
+        mode: isFallback ? 'fallback' : 'manual',
+        ...(isFallback
+          ? { fallbackReason: 'Автоматический дайджест доступен в защищённом пространстве команды.' }
+          : {}),
+        agentMeta: { attempts: 0, repairs: 0, durationMs: 0 },
+      }
+    },
     listAgendas: () => agendas.listAgendas(teamId),
     getAgenda: id => agendas.getAgenda(teamId, id),
     async suggestAgenda(command) {

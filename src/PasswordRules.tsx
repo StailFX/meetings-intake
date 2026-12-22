@@ -1,5 +1,5 @@
 import styled from '@emotion/styled'
-import { replicaTheme as theme } from './theme'
+import { resolveTheme } from './theme'
 
 const rules = [
   { label: '10+ символов', test: (value: string) => Array.from(value).length >= 10 },
@@ -18,9 +18,9 @@ const Checklist = styled.span`
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
-  color: ${theme.muted};
+  color: ${({ theme }) => resolveTheme(theme).muted};
   line-height: 1.5;
-  [data-password-rule=met] { color: ${theme.pine}; }
+  [data-password-rule=met] { color: ${({ theme }) => resolveTheme(theme).pine}; }
   [data-password-rule] { white-space: nowrap; }
 `
 

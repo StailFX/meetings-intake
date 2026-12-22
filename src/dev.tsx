@@ -1,2 +1,3 @@
 import app, { mount } from './entry'
-mount(app.default, document.getElementById('app')!)
+const root = document.getElementById('app')
+if (root) void mount(app.default, root)

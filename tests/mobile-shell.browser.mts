@@ -6,10 +6,10 @@ const base = process.env.F4_TEST_URL || 'http://127.0.0.1:5173'
 const tag = process.env.SCREENSHOT_TAG
 const routes = [
   ['/meetings?sandbox=1', 'Встречи'],
-  ['/agendas?sandbox=1', 'Повестки'],
-  ['/sources?sandbox=1', 'Реплики'],
-  ['/protocols?sandbox=1', 'Протоколы'],
-  ['/board?sandbox=1', 'Доска'],
+  ['/agendas?sandbox=1', 'Повестки встреч'],
+  ['/sources?sandbox=1', 'Реплики встреч'],
+  ['/protocols?sandbox=1', 'Протокол встречи'],
+  ['/board?sandbox=1', 'Доска поручений'],
 ] as const
 ;(async () => {
   const browser = await chromium.launch({ channel: 'chrome' })

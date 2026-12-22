@@ -23,10 +23,13 @@ export type Agenda = {
   items: AgendaItem[]
 }
 
+export type QuestionStatus = 'open' | 'closed' | (string & {})
+export type TaskStatus = 'todo' | 'in_progress' | 'done' | (string & {})
+
 type Board = {
   meetings: { id: string; title: string }[]
-  questions: { id: string; meetingId: string; text: string; status: string }[]
-  tasks: { id: string; meetingId: string; title: string; assignee: string | null; status: string }[]
+  questions: { id: string; meetingId: string; text: string; status: QuestionStatus }[]
+  tasks: { id: string; meetingId: string; title: string; assignee: string | null; status: TaskStatus }[]
 }
 
 export type AgendaSource = {

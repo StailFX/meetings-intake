@@ -1,3 +1,8 @@
+import {
+  FIRE_VIRTUAL_MODULE_URL,
+  unwrapVirtualModule,
+  type BrojsVirtualModule,
+} from '@replica/ui/runtime'
 import type { ComponentType } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import Screen from './Screen'
@@ -22,18 +27,15 @@ function loadMeetingApi() {
 }
 
 export async function getMeeting(id: string, revision?: string) {
-  const mod = await loadMeetingApi()
-  return mod.getMeeting(id, revision)
+  return (await loadMeetingApi()).getMeeting(id, revision)
 }
 
 export async function getSegment(meetingId: string, segmentId: string) {
-  const mod = await loadMeetingApi()
-  return mod.getSegment(meetingId, segmentId)
+  return (await loadMeetingApi()).getSegment(meetingId, segmentId)
 }
 
 export async function listMeetings() {
-  const mod = await loadMeetingApi()
-  return mod.listMeetings()
+  return (await loadMeetingApi()).listMeetings()
 }
 
 export default { default: Screen }
@@ -41,21 +43,18 @@ export default { default: Screen }
 let root: Root | undefined
 let mountGeneration = 0
 
-type VirtualModuleConfig = {
-  getConfigValue?: (key: string) => unknown
-  getFeatureValue?: (app: string, key: string, fallback?: unknown) => unknown
-  getFeatures?: (app: string) => Record<string, unknown> | undefined
-  getNavigationValue?: (key: string) => unknown
-}
-
-async function loadFire(): Promise<VirtualModuleConfig | undefined> {
+async function loadFire(): Promise<BrojsVirtualModule | undefined> {
   if (!window.System) return
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    return await Promise.race([
-      window.System.import<VirtualModuleConfig>('https://brojs.ru/virtual-module.js'),
+    const loading = window.System
+      .import<unknown>(FIRE_VIRTUAL_MODULE_URL)
+      .catch(() => undefined)
+    const loaded = await Promise.race([
+      loading,
       new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 3000) }),
     ])
+    return unwrapVirtualModule(loaded)
   } catch {
     return undefined
   } finally {
@@ -63,7 +62,7 @@ async function loadFire(): Promise<VirtualModuleConfig | undefined> {
   }
 }
 
-function lesPath(config?: VirtualModuleConfig): string {
+function lesPath(config?: BrojsVirtualModule): string {
   for (const key of ['les.main', 'Les.main']) {
     const path = config?.getNavigationValue?.(key)
     if (typeof path === 'string' && /^\/[a-zA-Z0-9_-]+\/?$/.test(path) && !/^\/meetings-intake\/?$/i.test(path)) {
@@ -84,7 +83,6 @@ export async function mountHosted(element: HTMLElement, settings: HostedSettings
 async function renderWorkspace(Component: ComponentType, element: HTMLElement, host?: HostedSettings) {
   unmount()
   const generation = mountGeneration
-
   let settings: ReleaseOptions
   if (host) {
     settings = withHostedSettings({ local: isSandboxRequested(location) }, host)
@@ -102,7 +100,6 @@ async function renderWorkspace(Component: ComponentType, element: HTMLElement, h
       local,
       brojs,
       apiBaseUrl: resolveConfiguredApiBaseUrl(config?.getConfigValue?.('meetings-intake.api'), location, brojsGlobal),
-      navigationBase: config?.getNavigationValue?.('meetings-intake.main'),
       featureFlags: resolveFeatureFlags({ search: location.search, config, brojsGlobal }),
     }
   }

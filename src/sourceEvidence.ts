@@ -33,6 +33,7 @@ export function verifyEvidence(source: SourcePayload, meetingId: string, segment
 }
 
 export function formatTime(ms: number): string {
-  const seconds = Math.floor(ms / 1000)
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`
+  const safe = Number.isFinite(ms) ? Math.floor(Math.max(0, ms)) : 0
+  const seconds = Math.floor(safe / 1000)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}.${String(safe % 1000).padStart(3, '0')}`
 }

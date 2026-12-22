@@ -29,7 +29,7 @@ async function main() {
         } else history.pushState(null, '', '#/meetings?source=audio')
         mountHosted(document.getElementById('app'))`,
     }))
-    await page.route('**/api/**', route => {
+    await page.route(url => url.pathname.startsWith('/api/'), route => {
       const path = new URL(route.request().url()).pathname.slice(4)
       const reply = (json: unknown, status = 200) => route.fulfill({ json, status })
       if (path === '/session') return reply({ mode: 'team' })

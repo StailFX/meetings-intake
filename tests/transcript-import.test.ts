@@ -1,4 +1,5 @@
 import fixture from '../fixtures/transcript_v1_sample.json'
+import { participantNames } from '../src/participantNames'
 import { parseText, parseGlossaWords, readTranscriptFile } from '../src/transcriptImport'
 
 test('matches the Glossa fixture, rounds timestamps and preserves its evidence slice', () => {
@@ -75,5 +76,15 @@ test('reads UTF-8 TXT with BOM, validates file bytes and extension first', async
   await expect(readTranscriptFile(new File([new Uint8Array([0xc3, 0x28])], 'meeting.txt'))).rejects.toMatchObject({ code: 'invalid_utf8' })
   await expect(readTranscriptFile(new File(['{'], 'meeting.json'))).rejects.toMatchObject({ code: 'invalid_json' })
   await expect(readTranscriptFile(new File(['x'], 'meeting.wav'))).rejects.toMatchObject({ code: 'unsupported_file' })
+  await expect(readTranscriptFile(new File(['x'], 'txt'))).rejects.toMatchObject({ code: 'unsupported_file' })
+  await expect(readTranscriptFile(new File(['{}'], 'json'))).rejects.toMatchObject({ code: 'unsupported_file' })
   await expect(readTranscriptFile(new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'meeting.txt'))).rejects.toMatchObject({ code: 'file_too_large' })
+})
+
+test('participantNames trims entries and removes case-insensitive duplicates', () => {
+  expect(participantNames('Анна, АННА,  анна , Олег')).toEqual(['Анна', 'Олег'])
+})
+
+test('participantNames ignores empty entries', () => {
+  expect(participantNames(' Анна, ,  ,Олег ')).toEqual(['Анна', 'Олег'])
 })

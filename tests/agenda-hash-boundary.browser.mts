@@ -79,9 +79,11 @@ const base = process.env.F4_TEST_URL || 'http://127.0.0.1:5173'
     rows.map(row => row.querySelector('input')!.value)), ['Вручную', question.text])
   assert.equal(await page.getByLabel('Название').inputValue(), 'Черновик')
   assert.ok(await save.isEnabled())
+  assert.deepEqual(errors, [])
   // 2. A crashing screen shows ErrorState; nav and meetings stay usable.
+  const part2Errors: string[] = []
   page = await browser.newPage({ viewport: { width: 390, height: 800 } })
-  page.on('pageerror', e => errors.push(e.message))
+  page.on('pageerror', e => part2Errors.push(e.message))
   await page.route(/\/src\/SourcesScreen\.tsx/, async route => {
     const res = await route.fetch(); const body = await res.text()
     await route.fulfill({ response: res, body: body.replace(/export function SourcesScreen\(\{[\s\S]*?\}\)\s*\{/, m => m + " if (globalThis.__crash !== false) throw new Error('boom')") })
@@ -101,6 +103,7 @@ const base = process.env.F4_TEST_URL || 'http://127.0.0.1:5173'
   await alert.waitFor()
   await alert.getByRole('button', { name: 'К списку встреч' }).click()
   await page.getByText('Сохранённые встречи').waitFor()
-  console.log('home OK; pageerrors:', [...new Set(errors)])
+  assert.deepEqual(part2Errors.filter(msg => !msg.includes('boom')), [])
+  console.log('home OK; expected boundary errors:', [...new Set(part2Errors)])
   await browser.close()
 })().catch(e => { console.error('FAIL', e.message); process.exit(1) })

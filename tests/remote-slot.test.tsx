@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { RemoteSlot, createRemoteWarmCache } from '../src/RemoteSlot'
+import { RemoteSlot, createRemoteWarmCache, resolveRemoteUrl } from '../src/RemoteSlot'
 
 const board = { url: '/board/v1/index.js', title: 'Доска', context: {}, mountKey: 'board' }
 const load = jest.fn()
@@ -134,4 +134,178 @@ test('one synchronous unmount failure cannot strand its outlet or another cached
   expect(screen.queryByText('Доска открыта')).toBeNull()
   expect(screen.queryByText('Сводка открыта')).toBeNull()
   expect(other.unmount).toHaveBeenCalledTimes(1)
+})
+
+test('detached or disposed warm remote cannot invoke navigate or onChanged (Cross-MFE P0)', async () => {
+  const cache = createRemoteWarmCache()
+  const navigate = jest.fn()
+  const onChanged = jest.fn()
+  let captured!: { navigate: (p: string) => void; onChanged: (e: string) => void }
+
+  const mod = {
+    contractVersion: 1 as const,
+    mount: jest.fn((outlet: HTMLElement, ctx: { navigate: (p: string) => void; onChanged: (e: string) => void }) => {
+      captured = ctx
+      outlet.textContent = 'Протокол'
+      return { unmount: jest.fn() }
+    }),
+  }
+  load.mockResolvedValue(mod)
+
+  const pane = (
+    <RemoteSlot
+      url="/protocol/v1/index.js"
+      title="Протокол"
+      mountKey="protocol:1"
+      warmCache={cache}
+      cacheSlot="protocol"
+      context={{ navigate, onChanged }}
+    />
+  )
+  const first = render(pane)
+  await screen.findByText('Протокол')
+
+  // While attached, navigate and onChanged work
+  captured.navigate('/board')
+  captured.onChanged('task')
+  expect(navigate).toHaveBeenCalledTimes(1)
+  expect(onChanged).toHaveBeenCalledTimes(1)
+
+  // Once detached (slot hidden in warm cache), background calls are blocked
+  first.unmount()
+  captured.navigate('/hijack-while-detached')
+  captured.onChanged('run')
+  expect(navigate).toHaveBeenCalledTimes(1)
+  expect(onChanged).toHaveBeenCalledTimes(1)
+
+  // Re-attaching restores callback delivery
+  const second = render(pane)
+  await screen.findByText('Протокол')
+  captured.navigate('/followup')
+  expect(navigate).toHaveBeenCalledTimes(2)
+
+  // After disposal, callbacks are permanently cleared and blocked
+  cache.dispose()
+  second.unmount()
+  captured.navigate('/hijack-after-dispose')
+  captured.onChanged('agenda')
+  expect(navigate).toHaveBeenCalledTimes(2)
+  expect(onChanged).toHaveBeenCalledTimes(1)
+})
+
+test('retryToken resets when signature changes so warm cache stays active on subsequent routes', async () => {
+  const cache = createRemoteWarmCache()
+  const recovered = remote('Маршрут 1 восстановлен')
+  const secondRoute = remote('Маршрут 2')
+  let attempts = 0
+  load.mockImplementation((url: string) => {
+    attempts++
+    if (attempts === 1) return Promise.reject(new Error('temporary 503'))
+    if (url.includes('/route-1/')) return recovered
+    return secondRoute
+  })
+
+  const view = render(
+    <RemoteSlot
+      url="/route-1/index.js"
+      title="Доска"
+      mountKey="board:route-1"
+      warmCache={cache}
+      cacheSlot="board"
+      context={{}}
+    />,
+  )
+  await screen.findByRole('alert')
+  fireEvent.click(screen.getByRole('button', { name: /повторить загрузку/i }))
+  await screen.findByText('Маршрут 1 восстановлен')
+
+  // Navigate to a different signature -> retryToken must reset to 0 (no ?retry= query)
+  view.rerender(
+    <RemoteSlot
+      url="/route-2/index.js"
+      title="Доска"
+      mountKey="board:route-2"
+      warmCache={cache}
+      cacheSlot="board"
+      context={{}}
+    />,
+  )
+  await screen.findByText('Маршрут 2')
+  const route2Url = load.mock.calls[load.mock.calls.length - 1][0] as string
+  expect(route2Url).not.toContain('retry=')
+
+  // Unmounting and remounting route-2 hits the warm cache without re-mounting!
+  view.unmount()
+  render(
+    <RemoteSlot
+      url="/route-2/index.js"
+      title="Доска"
+      mountKey="board:route-2"
+      warmCache={cache}
+      cacheSlot="board"
+      context={{}}
+    />,
+  )
+  expect(screen.getByText('Маршрут 2')).toBeTruthy()
+  expect(secondRoute.mount).toHaveBeenCalledTimes(1)
+  cache.dispose()
+})
+
+test('resolveRemoteUrl adds cache-busting build param for develop builds on any trusted HTTPS CDN (P0-3)', () => {
+  const customDevelop = resolveRemoteUrl('https://cdn.company.example/meetings-board/develop/index.js')
+  expect(new URL(customDevelop).searchParams.get('build')).toBeTruthy()
+
+  const customDevelopRetry = resolveRemoteUrl('https://cdn.company.example/meetings-followup/develop/index.js', 2)
+  expect(new URL(customDevelopRetry).searchParams.get('build')).toMatch(/\.2$/)
+
+  const pinned = resolveRemoteUrl('https://cdn.company.example/meetings-board/v1.3.0/index.js')
+  expect(new URL(pinned).searchParams.has('build')).toBe(false)
+
+  const insecure = resolveRemoteUrl('http://cdn.company.example/meetings-board/develop/index.js')
+  expect(new URL(insecure).searchParams.has('build')).toBe(false)
+})
+
+test('MutationObserver reveals remote when skeleton class is removed and getTask readCache is bounded', async () => {
+  const cache = createRemoteWarmCache()
+  const getTask = jest.fn(async (id: string) => ({ id }))
+  let servicesRef!: { getTask: (id: string) => Promise<{ id: string }> }
+  let skeletonEl!: HTMLDivElement
+
+  load.mockResolvedValue({
+    contractVersion: 1,
+    mount(outlet: HTMLElement, ctx: { services: { getTask: (id: string) => Promise<{ id: string }> } }) {
+      servicesRef = ctx.services
+      skeletonEl = document.createElement('div')
+      skeletonEl.className = 'rb-skeleton-grid'
+      skeletonEl.textContent = 'Контент готов'
+      outlet.appendChild(skeletonEl)
+      return { unmount: jest.fn() }
+    },
+  })
+
+  const view = render(
+    <RemoteSlot
+      {...board}
+      warmCache={cache}
+      cacheSlot="board"
+      context={{ services: { getTask } }}
+    />,
+  )
+  await waitFor(() => expect(skeletonEl).toBeTruthy())
+  expect(view.container.querySelector('.rs-remote-outlet')?.getAttribute('data-pending')).toBe('true')
+
+  act(() => {
+    skeletonEl.className = 'rb-content'
+  })
+  await waitFor(() =>
+    expect(view.container.querySelector('.rs-remote-outlet')?.getAttribute('data-pending')).toBeNull(),
+  )
+
+  // Populate 35 distinct getTask calls -> bounded to 30 entries
+  for (let i = 0; i < 35; i++) {
+    await servicesRef.getTask(`task-${i}`)
+  }
+  const entry = cache.entries.get('board')
+  expect(entry?.activity.readCache.size).toBe(30)
+  cache.dispose()
 })

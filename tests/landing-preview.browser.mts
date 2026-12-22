@@ -52,6 +52,10 @@ async function exercise(browser: Browser) {
   assert.ok(await button('Опубликовать в примере').isDisabled())
   await page.keyboard.press('Home')
   await text('Подготовить смету на запуск')
+  const todayIso = (() => {
+    const now = new Date()
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+  })()
   const wedIso = (() => {
     const now = new Date()
     const d = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
@@ -108,7 +112,7 @@ async function exercise(browser: Browser) {
   const grid = await page.getByRole('grid').boundingBox()
   assert.ok(grid)
   assert.ok(grid.x >= 0 && grid.x + grid.width <= 320)
-  await page.getByRole('gridcell', { name: /^18 декабря 2026/ }).click()
+  await page.locator(`[role="gridcell"][data-date="${todayIso}"]`).click()
   await step('Опубликовать в примере', 'Ожидает принятия')
   await step('Принять поручение', 'К работе')
   await step('Начать', 'В работе')
@@ -119,7 +123,7 @@ async function exercise(browser: Browser) {
   await step('Назад в примере', 'К работе')
   await step('Назад в примере', 'Ожидает принятия')
   await button('Назад в примере').click()
-  await page.getByRole('button', { name: /Срок.*18 декабря/ }).waitFor()
+  await page.getByRole('button', { name: new RegExp(`Срок.*${ruDayMonth(todayIso)}`) }).waitFor()
   assert.equal(page.url(), base)
   await page.locator('footer').getByRole('button', { name: 'Создать команду', exact: true }).click()
   await page.locator('input[name=teamName]').waitFor()

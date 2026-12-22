@@ -59,8 +59,8 @@ describe('voiceTracks lazy audio loader', () => {
       evictFailedSystemChunk(new Error('Error loading https://static.brojs.ru/meetings-intake/1.6.3/assets/meetingApi-abc.js from https://static.brojs.ru/meetings-intake/1.6.3/assets/Shell-xyz.js (SystemJS Error#3)'))
       // Error #2: Module did not instantiate
       evictFailedSystemChunk(new Error('Module https://static.brojs.ru/meetings-intake/1.6.3/assets/launch-456.js did not instantiate (SystemJS Error#2)'))
-      // Error #4 / #7: comma loading <url>
-      evictFailedSystemChunk(new Error('502 Bad Gateway, loading https://static.brojs.ru/meetings-intake/1.6.3/assets/Shell-xyz.js (SystemJS Error#7)'))
+      // Error #4 / #7: comma loading <url> with trailing punctuation stripped
+      evictFailedSystemChunk(new Error('502 Bad Gateway, loading https://static.brojs.ru/meetings-intake/1.6.3/assets/Shell-xyz.js.'))
       evictFailedSystemChunk(new Error('unrelated error'))
     } finally {
       window.System = previous

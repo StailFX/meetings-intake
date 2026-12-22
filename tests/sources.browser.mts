@@ -45,7 +45,7 @@ async function main() {
       Object.assign(window, { System: system })
     })
     let fail = true
-    await page.route('**/api/**', (route) => {
+    await page.route(url => url.pathname.startsWith('/api/'), (route) => {
       const path = decodeURIComponent(new URL(route.request().url()).pathname)
       if (path === '/api/tasks' && fail) {
         fail = false

@@ -17,6 +17,10 @@ beforeEach(() => {
   jest.spyOn(client, 'apiJson').mockResolvedValue({ members: [] })
 })
 
+afterEach(() => {
+  jest.restoreAllMocks()
+})
+
 const meeting: SavedMeeting = {
   id: 'm1', revision: 1, sourceRevisionId: 's1',
   title: 'Планёрка', participants: ['Анна'],
@@ -34,13 +38,14 @@ async function startProtocol() {
   const stream = new Promise<string>((done, fail) => { resolve = done; reject = fail })
   const request = jest.spyOn(api, 'protocolHref').mockReturnValueOnce(stream)
   const navigate = jest.fn()
-  render(<MeetingImportScreen shared meetingId={meeting.id} navigate={navigate} />)
+  const view = render(<MeetingImportScreen shared meetingId={meeting.id} navigate={navigate} />)
   fireEvent.click(await screen.findByRole('button', { name: prepare }))
   expect(request).toHaveBeenCalledTimes(1)
   const report = request.mock.calls[0][5]
+  const signal = request.mock.calls[0][6]
   if (!report) throw new Error('Missing stream progress callback')
   const progress = (event: api.RunProgressEvent) => act(() => report(event))
-  return { progress, resolve, reject, navigate, request }
+  return { progress, resolve, reject, navigate, request, signal, unmount: view.unmount }
 }
 
 test('live analysis localizes the time zone, reports progress and opens the completed protocol', async () => {
@@ -66,7 +71,7 @@ test('live analysis localizes the time zone, reports progress and opens the comp
   expect(finalizing).toBeGreaterThan(Number(completed))
   expect(finalizing).toBeLessThan(100)
 
-  resolve('/protocols/run-1')
+  await act(async () => { resolve('/protocols/run-1') })
   const link = await screen.findByRole('link', { name: 'Открыть протокол' })
   expect(screen.queryByRole('progressbar')).toBeNull()
   expect(link.getAttribute('href')).toBe('/protocols/run-1')
@@ -78,7 +83,7 @@ test('interrupted analysis clears progress and allows retrying without reloading
   const { progress, reject, request } = await startProtocol()
   progress({ stage: 'chunk_start', chunk: 1, total: 1 })
   screen.getByText(/Ищем поручения, решения и вопросы/)
-  reject(new Error('Поток обработки прервался'))
+  await act(async () => { reject(new Error('Поток обработки прервался')) })
   expect((await screen.findByRole('alert')).textContent).toContain('Поток обработки прервался')
   expect(screen.queryByRole('progressbar')).toBeNull()
   expect(screen.queryByRole('link', { name: 'Открыть протокол' })).toBeNull()
@@ -87,6 +92,19 @@ test('interrupted analysis clears progress and allows retrying without reloading
   fireEvent.click(screen.getByRole('button', { name: prepare }))
   await screen.findByRole('link', { name: 'Открыть протокол' })
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('unmounting during live protocol analysis aborts the stream signal cleanly', async () => {
+  const { progress, resolve, signal, unmount } = await startProtocol()
+  expect(signal).toBeInstanceOf(AbortSignal)
+  expect(signal?.aborted).toBe(false)
+
+  unmount()
+  expect(signal?.aborted).toBe(true)
+
+  // Late progress or settlement after unmount must be ignored cleanly.
+  progress({ stage: 'chunk_done', chunk: 1, total: 1, completed: 1 })
+  await act(async () => { resolve('/protocols/late') })
 })
 
 test('changing import sources preserves typed text and follows the audio route', async () => {
@@ -143,4 +161,69 @@ test('saving from an agenda keeps its backlink and offers team settings when ana
   expect(navigate).toHaveBeenLastCalledWith('/agendas/ag-42')
   fireEvent.click(screen.getByRole('button', { name: 'Настроить тариф' }))
   expect(navigate).toHaveBeenLastCalledWith('/team')
+})
+
+test('saving a new transcript revision preserves agendaId from the existing meeting', async () => {
+  const existing = { ...meeting, agendaId: 'ag-99' }
+  const revised = {
+    ...existing,
+    revision: 2,
+    sourceRevisionId: 's2',
+    transcript: parseText('Анна: Обновлённая реплика.'),
+  }
+  jest.spyOn(api.sharedMeetings, 'get').mockResolvedValue(existing)
+  const saveSpy = jest.spyOn(api.sharedMeetings, 'save').mockResolvedValue(revised)
+
+  render(<MeetingImportScreen shared meetingId={existing.id} navigate={jest.fn()} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Новая редакция расшифровки' }))
+  fireEvent.change(screen.getByRole('textbox', { name: /Расшифровка/ }), {
+    target: { value: 'Анна: Обновлённая реплика.' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить редакцию' }))
+
+  await screen.findByText('Анна: Обновлённая реплика.')
+  expect(saveSpy).toHaveBeenCalledWith(
+    expect.objectContaining({ agendaId: 'ag-99' }),
+    expect.any(String),
+    existing.id,
+    existing.revision,
+  )
+})
+
+test('failed cancelAudioDraft displays an error alert in the saved meetings sidebar', async () => {
+  jest.spyOn(api.sharedMeetings, 'list').mockResolvedValue([])
+  jest.spyOn(audioApi, 'list').mockResolvedValue([
+    { jobId: 'job-err', status: 'done', progress: 100, fileName: 'call.wav', segmentCount: 3 },
+  ])
+  jest.spyOn(audioApi, 'cancel').mockRejectedValueOnce(new Error('Не удалось удалить черновик'))
+
+  render(<MeetingImportScreen shared embedded />)
+  await screen.findByText('call.wav')
+  fireEvent.click(screen.getByRole('button', { name: 'Отменить' }))
+
+  expect((await screen.findByRole('alert')).textContent).toContain('Не удалось удалить черновик')
+})
+
+test('clearing resumeJobId while on text tab with initialSource=audio does not snap back to audio', async () => {
+  jest.spyOn(api.sharedMeetings, 'list').mockResolvedValue([])
+  jest.spyOn(audioApi, 'list').mockResolvedValue([
+    { jobId: 'job-bg', status: 'done', progress: 100, fileName: 'bg.wav', segmentCount: 1 },
+  ])
+  jest.spyOn(audioApi, 'status').mockRejectedValueOnce(new Error('Временная ошибка'))
+  jest.spyOn(audioApi, 'cancel').mockResolvedValue(null)
+
+  render(<MeetingImportScreen shared embedded initialSource="audio" />)
+  await screen.findByRole('tab', { name: 'Аудио', selected: true })
+
+  // Resume sets resumeJobId='job-bg'; failed status leaves audioActive=false so user can switch to Text tab.
+  fireEvent.click(await screen.findByRole('button', { name: 'Проверить спикеров' }))
+  await screen.findByText('Временная ошибка')
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Текст' }))
+  expect(screen.getByRole('tab', { name: 'Текст', selected: true })).toBeTruthy()
+
+  // Cancelling job-bg from the sidebar clears resumeJobId; user must stay on Text tab.
+  fireEvent.click(screen.getByRole('button', { name: 'Отменить' }))
+  await act(async () => {})
+  expect(screen.getByRole('tab', { name: 'Текст', selected: true })).toBeTruthy()
 })

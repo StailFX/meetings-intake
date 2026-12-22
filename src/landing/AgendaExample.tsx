@@ -1,4 +1,5 @@
 import { ButtonBase } from '@replica/ui'
+import { nextMeetingDayMonth } from './dates'
 import { Icon } from './Icons'
 import { question, type View } from './workspaceExample'
 
@@ -31,7 +32,7 @@ function TimeDial({ minutes }: { minutes: number }) {
 
 export function Agenda({ open, minutes, onMinutesChange }: AgendaSettings & { open: (view: View) => void }) {
   return <>
-    <div className="sheet-heading"><h3>Повестка встречи</h3><span>18 декабря</span></div>
+    <div className="sheet-heading"><h3>Повестка встречи</h3><span>{nextMeetingDayMonth}</span></div>
     <div className="agenda-details">
       <div className="time-budget">
         <TimeDial minutes={minutes} />

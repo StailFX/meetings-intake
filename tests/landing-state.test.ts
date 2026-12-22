@@ -1,7 +1,7 @@
 jest.useFakeTimers({ now: new Date(2026, 11, 20, 12) })
 afterAll(() => { jest.useRealTimers() })
 
-import { addDays, meetingDate, nextWeekday } from '../src/landing/dates'
+import { addDays, formatDateRange, meetingDate, meetingRangeLabel, nextWeekday } from '../src/landing/dates'
 import { workspaceFor } from '../src/landing/workspaceExample'
 import { scenarios } from '../src/landing/scenarios'
 import { initialState, reducer } from '../src/landing/demoState'
@@ -11,13 +11,19 @@ const setDate = (state: typeof initialState, date: string | null) => reducer(sta
 
 const wedDate = nextWeekday(meetingDate, 3)
 const thuDate = nextWeekday(meetingDate, 4)
-const friDate = nextWeekday(meetingDate, 5)
 const beforeMeeting = addDays(meetingDate, -1)
 const laterDate = addDays(meetingDate, 5)
 
 test('relative deadlines use the next matching weekday across week boundaries', () => {
   expect(nextWeekday('2026-12-18', 3)).toBe('2026-12-23')
   expect(nextWeekday('2026-12-31', 5)).toBe('2027-01-01')
+})
+
+test('formatDateRange handles same-month, cross-month, and cross-year spans dynamically', () => {
+  expect(formatDateRange('2026-12-15', '2026-12-18')).toBe('15–18 декабря')
+  expect(formatDateRange('2026-11-29', '2026-12-02')).toBe('29 ноября – 2 декабря')
+  expect(formatDateRange('2026-12-30', '2027-01-02')).toMatch(/^30 декабря – 2 января 2027/)
+  expect(meetingRangeLabel).toBe('20–23 декабря')
 })
 
 test('an edited date stays local through publication, completion, reopening and undo', () => {

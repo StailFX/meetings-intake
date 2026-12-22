@@ -14,7 +14,7 @@ async function exercise(browser: Browser) {
     body: "import { mountHosted } from '/src/entry.tsx'; window.System = undefined; mountHosted(document.getElementById('app'))",
   }))
   const calls: string[] = []
-  await page.route('**/api/**', r => {
+  await page.route(url => url.pathname.startsWith('/api/'), r => {
     const path = new URL(r.request().url()).pathname.slice(4)
     calls.push(path)
     if (path === '/session') return r.fulfill({ json: { mode: 'team' } })

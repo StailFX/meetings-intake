@@ -8,7 +8,8 @@ async function test(browser: Browser) {
   await server.listen()
   try {
     const page = await browser.newPage()
-    page.on('pageerror', console.error)
+    const pageErrors: string[] = []
+    page.on('pageerror', error => pageErrors.push(error.message))
     page.setDefaultTimeout(5000)
     await page.clock.install()
     await page.route('**/fixture', async route => route.fulfill({
@@ -58,6 +59,7 @@ async function test(browser: Browser) {
     await page.locator('.rs-loading').waitFor()
     await page.evaluate(() => window.finish())
     await page.getByText('Ready').waitFor()
+    assert.deepEqual(pageErrors, [])
     console.log('Remote readiness and pinned URLs passed')
   } finally { await server.close() }
 }

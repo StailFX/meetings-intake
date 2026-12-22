@@ -421,3 +421,214 @@ test('sharedMeetings.remove sends DELETE to /meetings/:id', async () => {
   expect(url).toBe('/api/meetings/' + row.id)
   expect(init.method).toBe('DELETE')
 })
+
+test('ensureSession resolving after signIn does not clobber signed-in session and stale cookie 401 does not log out (P1-1)', async () => {
+  const client = loadApiClient()
+  const unauthorized = jest.fn()
+  client.subscribeUnauthorized(unauthorized)
+
+  let resolveOldSession!: (res: Response) => void
+  const oldSessionResponse = new Promise<Response>((resolve) => {
+    resolveOldSession = resolve
+  })
+  let resolveStale401!: (res: Response) => void
+  const stale401Response = new Promise<Response>((resolve) => {
+    resolveStale401 = resolve
+  })
+
+  request
+    .mockReset()
+    .mockReturnValueOnce(oldSessionResponse) // first ensureSession (base /api/a)
+    .mockResolvedValueOnce(Response.json({ mode: 'team', authenticated: true })) // ensureSession for /api
+    .mockReturnValueOnce(stale401Response) // in-flight protected request (cookie-only, token=null)
+    .mockResolvedValueOnce(Response.json(me)) // signIn (cookie-only, no sessionToken)
+    .mockResolvedValueOnce(Response.json(me)) // getIdentity after signIn
+
+  // Start slow ensureSession on an earlier epoch
+  const staleEnsure = client.ensureSession('/api/a')
+
+  // Start in-flight request on /api before signIn
+  const staleProtected = client.apiFetch('/runs', undefined, { apiBaseUrl: '/api' })
+  await new Promise((r) => setTimeout(r, 0))
+
+  // Now user signs in (increments sessionEpoch, clears signedOut)
+  await client.signIn('/auth/login', { email: me.user.email, password: 'secret' }, '/api')
+
+  // Now the earlier ensureSession resolves with authenticated:false AND the earlier request resolves with 401
+  resolveOldSession(Response.json({ mode: 'team', authenticated: false }))
+  resolveStale401(Response.json({ detail: 'Expired' }, { status: 401 }))
+  await staleEnsure
+  await staleProtected
+
+  // Neither stale response may trigger unauthorized or set signedOut=true!
+  expect(unauthorized).not.toHaveBeenCalled()
+  expect(await client.getIdentity(true, '/api')).toEqual(me)
+})
+
+test('BroadcastChannel filters mismatched scopes, preserves legacy unscoped messages, and survives postMessage errors (P1-7)', async () => {
+  const posted: unknown[] = []
+  let onMessage: ((event: MessageEvent) => void) | undefined
+  let shouldThrow = false
+
+  class MockBroadcastChannel {
+    addEventListener(type: string, cb: (event: MessageEvent) => void) {
+      if (type === 'message') onMessage = cb
+    }
+    postMessage(data: unknown) {
+      if (shouldThrow) throw new Error('channel closed')
+      posted.push(data)
+    }
+  }
+
+  jest.resetModules()
+  Object.defineProperty(globalThis, 'BroadcastChannel', { configurable: true, value: MockBroadcastChannel })
+  const client = loadApiClient()
+  const received = jest.fn()
+  const unsub = client.subscribeEntity('task', received)
+
+  client.setSyncScope('live:/api:team-a')
+  client.notifyEntity('task')
+  expect(received).toHaveBeenCalledTimes(1)
+  expect(posted).toEqual([{ entity: 'task', scope: 'live:/api:team-a' }])
+
+  // Message from a different team scope is ignored
+  onMessage?.({ data: { entity: 'task', scope: 'live:/api:team-b' } } as MessageEvent)
+  expect(received).toHaveBeenCalledTimes(1)
+
+  // Message from matching scope is delivered
+  onMessage?.({ data: { entity: 'task', scope: 'live:/api:team-a' } } as MessageEvent)
+  expect(received).toHaveBeenCalledTimes(2)
+
+  // Legacy message without scope is still delivered for backwards compatibility
+  onMessage?.({ data: { entity: 'task' } } as MessageEvent)
+  expect(received).toHaveBeenCalledTimes(3)
+
+  // Throwing postMessage must NOT break succeeded mutations
+  shouldThrow = true
+  expect(() => client.notifyEntity('task')).not.toThrow()
+  expect(received).toHaveBeenCalledTimes(4)
+
+  client.setSyncScope(null)
+  unsub()
+})
+
+test('streamProtocolRun cancels reader on SSE error or abort and ignores malformed progress frames', async () => {
+  const cancelledOnError = jest.fn(async () => {})
+  const errorStream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(
+        new TextEncoder().encode(
+          'event: progress\ndata: {"stage":"bogus","chunks":1}\n\n' +
+          'event: progress\ndata: {"stage":"plan","chunks":"bad"}\n\n' +
+          'event: progress\ndata: {"stage":"plan","chunks":2}\n\n' +
+          'event: error\ndata: {"status":503,"detail":"Сбой разбора"}\n\n',
+        ),
+      )
+    },
+    cancel: cancelledOnError,
+  })
+  const receivedEvents: RunProgressEvent[] = []
+  request.mockResolvedValueOnce(
+    new Response(errorStream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+  )
+  await expect(
+    api.protocolHref(row, 'live', true, undefined, undefined, (ev) => receivedEvents.push(ev)),
+  ).rejects.toThrow('Сбой разбора')
+  expect(receivedEvents).toEqual([{ stage: 'plan', chunks: 2 }])
+  expect(cancelledOnError).toHaveBeenCalledTimes(1)
+
+  // Abort cancels in-flight stream reader cleanly
+  const cancelledOnAbort = jest.fn(async () => {})
+  const hangingStream = new ReadableStream<Uint8Array>({
+    start() {},
+    cancel: cancelledOnAbort,
+  })
+  request.mockResolvedValueOnce(
+    new Response(hangingStream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+  )
+  const controller = new AbortController()
+  const pending = api.protocolHref(row, 'live', true, undefined, undefined, () => {}, controller.signal)
+  setTimeout(() => controller.abort(new DOMException('Aborted', 'AbortError')), 10)
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+  expect(cancelledOnAbort).toHaveBeenCalledTimes(1)
+})
+
+test('createApiServices.generateDigest posts to /followup/digest and listMeetings bounds concurrency', async () => {
+  const client = loadApiClient().createApiServices(() => 'Анна')
+  const digest = {
+    scopeTitle: 'Все встречи',
+    asOfDate: '2026-12-20',
+    headline: 'Все задачи в работе',
+    highlights: [],
+    risks: [],
+    nextSteps: [],
+    shareText: 'Дайджест',
+    mode: 'live' as const,
+  }
+  request.mockResolvedValueOnce(Response.json(digest))
+  const signal = new AbortController().signal
+  const out = await client.generateDigest({ meetingId: null, asOfDate: '2026-12-20', mode: 'live' }, signal)
+  expect(out).toEqual(digest)
+  expect(request.mock.calls[1][0]).toBe('/api/followup/digest')
+  expect(request.mock.calls[1][1].signal).toBe(signal)
+
+  // Verify listMeetings bounds concurrency to at most 6 simultaneous fetches
+  const manySummaries = Array.from({ length: 12 }, (_, i) => ({
+    ...summary,
+    id: `m-${i}`,
+    sourceRevisionId: `r-${i}`,
+  }))
+  let inFlight = 0
+  let maxInFlight = 0
+  request.mockImplementation(async (url: string) => {
+    if (url === '/api/meetings') return Response.json({ meetings: manySummaries })
+    inFlight++
+    maxInFlight = Math.max(maxInFlight, inFlight)
+    await new Promise((r) => setTimeout(r, 5))
+    inFlight--
+    const match = /\/api\/meetings\/(m-\d+)\?sourceRevisionId=(r-\d+)/.exec(url)
+    return Response.json({ ...row, id: match?.[1] ?? 'm-0', sourceRevisionId: match?.[2] ?? 'r-0' })
+  })
+  const loaded = await api.listMeetings()
+  expect(loaded).toHaveLength(12)
+  expect(maxInFlight).toBeLessThanOrEqual(6)
+})
+
+test('createApiServices.generateDigest forwards body.signal without serializing it into JSON', async () => {
+  const { createApiServices } = loadApiClient()
+  const services = createApiServices(() => '/api')
+  const controller = new AbortController()
+  let receivedSignal: AbortSignal | null | undefined
+  let receivedBody: Record<string, unknown> | undefined
+  globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith('/api/session')) {
+      return Response.json({ ok: true, mode: 'team', authenticated: true })
+    }
+    receivedSignal = init?.signal
+    receivedBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+    return Response.json({
+      scopeTitle: 'Все встречи команды',
+      asOfDate: '2026-12-14',
+      headline: 'Сводка готова',
+      highlights: [],
+      risks: [],
+      nextSteps: [],
+      shareText: 'Сводка готова',
+      mode: 'live',
+    })
+  }) as unknown as typeof fetch
+
+  const result = await services.generateDigest({
+    meetingId: null,
+    asOfDate: '2026-12-14',
+    mode: 'live',
+    signal: controller.signal,
+  })
+  expect(result.headline).toBe('Сводка готова')
+  expect(receivedBody).toEqual({ meetingId: null, asOfDate: '2026-12-14', mode: 'live' })
+  expect(receivedSignal).toBeDefined()
+  expect(receivedSignal?.aborted).toBe(false)
+  controller.abort()
+  expect(receivedSignal?.aborted).toBe(true)
+})
