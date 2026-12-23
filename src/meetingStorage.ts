@@ -3,8 +3,8 @@ import {
   getMeeting as _getMeeting,
   getSegment as _getSegment,
   listMeetings as _listMeetings,
-  saveMeeting as _saveMeeting,
-} from './storage/meetingRecords'
+} from './storage/meetingQueries'
+import { saveMeeting as _saveMeeting } from './storage/meetingRecords'
 
 export type { LatestRunInfo, MeetingInput, SavedMeeting } from './storage/meetingDb'
 

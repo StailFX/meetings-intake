@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import * as tracks from '../src/landing/voiceTracks'
+import * as tracks from '../src/features/landing/model/voiceTracks'
 import { evictFailedSystemChunk } from '../src/systemRetry'
 
 describe('voiceTracks lazy audio loader', () => {

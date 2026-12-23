@@ -1,13 +1,6 @@
-import {
-  FIRE_VIRTUAL_MODULE_URL,
-  unwrapVirtualModule,
-  type BrojsVirtualModule,
-} from '@replica/ui/runtime'
 import type { ComponentType } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import Screen from './Screen'
-import { evictFailedSystemChunk } from './systemRetry'
-import { IntakeEmotionProvider } from './theme'
 import {
   configureRelease,
   isBrojsHost,
@@ -18,6 +11,9 @@ import {
   type HostedSettings,
   type ReleaseOptions,
 } from './releaseRuntime'
+import { lesPath, loadFire } from './runtime/hostedEntry'
+import { evictFailedSystemChunk } from './systemRetry'
+import { IntakeEmotionProvider } from './theme'
 
 function loadMeetingApi() {
   return import('./meetingApi').catch(error => {
@@ -42,35 +38,6 @@ export default { default: Screen }
 
 let root: Root | undefined
 let mountGeneration = 0
-
-async function loadFire(): Promise<BrojsVirtualModule | undefined> {
-  if (!window.System) return
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    const loading = window.System
-      .import<unknown>(FIRE_VIRTUAL_MODULE_URL)
-      .catch(() => undefined)
-    const loaded = await Promise.race([
-      loading,
-      new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 3000) }),
-    ])
-    return unwrapVirtualModule(loaded)
-  } catch {
-    return undefined
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
-function lesPath(config?: BrojsVirtualModule): string {
-  for (const key of ['les.main', 'Les.main']) {
-    const path = config?.getNavigationValue?.(key)
-    if (typeof path === 'string' && /^\/[a-zA-Z0-9_-]+\/?$/.test(path) && !/^\/meetings-intake\/?$/i.test(path)) {
-      return path
-    }
-  }
-  return '/les'
-}
 
 export async function mount(Component: ComponentType, element: HTMLElement) {
   return renderWorkspace(Component, element)

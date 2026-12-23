@@ -4,7 +4,6 @@ import {
   getSegment as _getSegment,
   listMeetings as _listMeetings,
   localMeetings as _localMeetings,
-  protocolHref as _protocolHref,
   sharedMeetings as _sharedMeetings,
 } from './client/meetingCrud'
 import {
@@ -15,6 +14,7 @@ import {
   type MeetingSummary,
   type RunProgressEvent,
 } from './client/meetingValidation'
+import { protocolHref as _protocolHref } from './client/protocolRun'
 
 export type {
   LatestRunInfo,

@@ -1,13 +1,13 @@
 /// <reference types="vite/client" />
 export { participantNames } from './participantNames'
-export { prewarmMeetings } from './meetings/meetingFormat'
-export type { MeetingDraft, MeetingPrefill } from './meetings/types'
+export { prewarmMeetings } from './features/meetings/model/navigation'
+export type { MeetingDraft, MeetingPrefill } from './features/meetings/model/types'
 
+import { MeetingIndex } from './features/meetings/components/MeetingIndex'
+import { MeetingsLayout } from './features/meetings/components/MeetingsLayout'
+import { SavedMeetingRoute } from './features/meetings/components/SavedMeetingRoute'
+import type { ImportRoute } from './features/meetings/model/types'
 import { localMeetings, sharedMeetings } from './meetingApi'
-import { MeetingIndex } from './meetings/MeetingIndex'
-import { MeetingsLayout } from './meetings/meetingsPrimitives'
-import { SavedMeetingRoute } from './meetings/SavedMeetingRoute'
-import type { ImportRoute } from './meetings/types'
 
 export default function MeetingImportScreen({
   initialSource,

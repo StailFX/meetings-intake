@@ -1,6 +1,6 @@
 import styled from '@emotion/styled'
-import { landingTokensStyles } from './landing/landingTokens.styles'
-import { landingLayoutStyles } from './landing/landingLayout.styles'
+import { landingLayoutStyles } from './features/landing/styles/layout'
+import { landingTokensStyles } from './features/landing/styles/tokens'
 
 export const Page = styled.div`
   ${landingTokensStyles}

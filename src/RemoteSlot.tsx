@@ -1,13 +1,13 @@
-import { prewarmRemoteSlot as _prewarmRemoteSlot } from './remote/mountLifecycle'
-import { SkeletonBar as _SkeletonBar } from './remote/remoteSkeleton.styles'
-import { LoadingCard as _LoadingCard } from './remote/remoteSlot.styles'
-import { RemoteSlot as _RemoteSlot } from './remote/RemoteSlotView'
+import { RemoteSlot as _RemoteSlot } from './features/remote/components/RemoteSlotView'
+import { prewarmRemoteSlot as _prewarmRemoteSlot } from './features/remote/model/mountLifecycle'
 import {
   prefetchRemoteModule as _prefetchRemoteModule,
   resolveRemoteUrl as _resolveRemoteUrl,
-} from './remote/remoteUrl'
-import type { RemoteWarmCache } from './remote/types'
-import { createRemoteWarmCache as _createRemoteWarmCache } from './remote/warmCache'
+} from './features/remote/model/remoteUrl'
+import type { RemoteWarmCache } from './features/remote/model/types'
+import { createRemoteWarmCache as _createRemoteWarmCache } from './features/remote/model/warmCache'
+import { SkeletonBar as _SkeletonBar } from './features/remote/styles/skeleton'
+import { LoadingCard as _LoadingCard } from './features/remote/styles/slot'
 
 export type { RemoteWarmCache }
 

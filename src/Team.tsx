@@ -4,15 +4,14 @@ import {
   type Session,
   type SessionControl,
 } from './GuestAccess'
-import { AccountDialogs as _AccountDialogs, type AccountDialogKind } from './team/AccountDialogs'
+import { AccountDialogs as _AccountDialogs } from './features/team/components/AccountDialogs'
+import { Team as _Team } from './features/team/components/TeamScreen'
+import { UserMenu as _UserMenu } from './features/team/components/UserMenu'
 import {
   buildPublicLink as _buildPublicLink,
   prewarmTeamMembers as _prewarmTeamMembers,
-  type Member,
-  type TeamCache,
-} from './team/teamLinks'
-import { Team as _Team } from './team/TeamScreen'
-import { UserMenu as _UserMenu } from './team/UserMenu'
+} from './features/team/model/links'
+import type { AccountDialogKind, Member, TeamCache } from './features/team/model/types'
 
 export type { AccountDialogKind, Member, Session, SessionControl, TeamCache }
 

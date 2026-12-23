@@ -1,8 +1,8 @@
-import { AgendaList } from './agenda/AgendaList'
-import { NewAgenda, OpenAgenda } from './agenda/OpenAgenda'
-import { agendaLocation, prewarmAgendas } from './agenda/agendaFormat'
-import { AgendaLayout } from './agenda/agendaPrimitives'
-import type { AgendaCache, AgendaHostContext, AgendaHostServices } from './agenda/types'
+import { AgendaLayout } from './features/agenda/components/AgendaLayout'
+import { AgendaList } from './features/agenda/components/AgendaList'
+import { NewAgenda, OpenAgenda } from './features/agenda/components/OpenAgenda'
+import { agendaLocation, prewarmAgendas } from './features/agenda/model/format'
+import type { AgendaCache, AgendaHostContext, AgendaHostServices } from './features/agenda/model/types'
 
 export { agendaLocation, prewarmAgendas }
 export type { AgendaCache, AgendaHostContext, AgendaHostServices }

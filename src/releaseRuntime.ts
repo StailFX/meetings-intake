@@ -1,34 +1,18 @@
-import {
-  getWindowLocation,
-  type AppConfig,
-  type HostedSettings,
-  type ReleaseOptions,
-} from './runtime/appConfig'
+import { getWindowLocation, type AppConfig, type HostedSettings, type ReleaseOptions } from './runtime/appConfig'
 import {
   DEFAULT_FEATURE_FLAGS as _DEFAULT_FEATURE_FLAGS,
   applyQueryFeatureOverrides,
   resolveBooleanFeature as _resolveBooleanFeature,
   resolveFeatureFlags as _resolveFeatureFlags,
   resolveQueryBoolean as _resolveQueryBoolean,
-  type BooleanFeatureSources,
-  type FeatureFlagKey,
-  type FeatureFlags,
-  type VirtualFeatureReader,
+  type BooleanFeatureSources, type FeatureFlagKey, type FeatureFlags, type VirtualFeatureReader,
 } from './runtime/featureFlags'
 import { mergeHostedSettings, resolveConfiguredModuleUrls } from './runtime/fireSettings'
 import {
-  CDN as _CDN,
-  SERVER_API_BASE as _SERVER_API_BASE,
-  SERVER_WORKSPACE as _SERVER_WORKSPACE,
-  defaultModuleUrls,
-  isBrojsHost as _isBrojsHost,
-  isSandboxRequested as _isSandboxRequested,
-  resolveApiBaseUrl as _resolveApiBaseUrl,
-  resolveConfiguredApiBaseUrl as _resolveConfiguredApiBaseUrl,
-  sanitizeConfiguredApiBaseUrl,
-  type HostLocation,
-  type RemoteApp,
-  type RouteLocation,
+  CDN as _CDN, SERVER_API_BASE as _SERVER_API_BASE, SERVER_WORKSPACE as _SERVER_WORKSPACE, defaultModuleUrls,
+  isBrojsHost as _isBrojsHost, isSandboxRequested as _isSandboxRequested,
+  resolveApiBaseUrl as _resolveApiBaseUrl, resolveConfiguredApiBaseUrl as _resolveConfiguredApiBaseUrl,
+  sanitizeConfiguredApiBaseUrl, type HostLocation, type RemoteApp, type RouteLocation,
 } from './runtime/urlValidation'
 
 export const SERVER_WORKSPACE = _SERVER_WORKSPACE
@@ -45,15 +29,8 @@ export const resolveBooleanFeature = _resolveBooleanFeature
 export const resolveFeatureFlags = _resolveFeatureFlags
 
 export type {
-  AppConfig,
-  BooleanFeatureSources,
-  FeatureFlagKey,
-  FeatureFlags,
-  HostedSettings,
-  ReleaseOptions,
-  RemoteApp,
-  RouteLocation,
-  VirtualFeatureReader,
+  AppConfig, BooleanFeatureSources, FeatureFlagKey, FeatureFlags,
+  HostedSettings, ReleaseOptions, RemoteApp, RouteLocation, VirtualFeatureReader,
 }
 
 export let sandbox = false

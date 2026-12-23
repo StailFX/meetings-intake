@@ -1,7 +1,5 @@
-import {
-  parseGlossaWords as _parseGlossaWords,
-  readTranscriptFile as _readTranscriptFile,
-} from './storage/transcriptGlossa'
+import { readTranscriptFile as _readTranscriptFile } from './storage/transcriptFile'
+import { parseGlossaWords as _parseGlossaWords } from './storage/transcriptGlossa'
 import { parseText as _parseText } from './storage/transcriptText'
 import { TranscriptImportError as _TranscriptImportError } from './storage/transcriptTypes'
 

@@ -4,9 +4,9 @@ import {
   save as _save,
   status as _status,
   upload as _upload,
-} from './audio/audioApiRequests'
+} from './features/audio/model/apiRequests'
 
-export type { Job, JobSummary, MeetingFields, Segment } from './audio/audioApiTypes'
+export type { Job, JobSummary, MeetingFields, Segment } from './features/audio/model/apiTypes'
 
 export const upload = _upload
 export const list = _list

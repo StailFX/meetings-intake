@@ -1,17 +1,15 @@
-import { Panel as _Panel } from './guest/guest.styles'
-import { Access as _Access } from './guest/GuestAccess'
-import {
-  SessionProgress as _SessionProgress,
-  resolveLoadingTone as _resolveLoadingTone,
-  type LoadingTone,
-} from './guest/GuestSplash'
+import { Access as _Access } from './features/guest/components/AccessView'
+import { SessionProgress as _SessionProgress } from './features/guest/components/SessionProgress'
+import { useSession as _useSession } from './features/guest/hooks/useSession'
 import {
   emailPattern as _emailPattern,
   message as _message,
-  useSession as _useSession,
+  resolveLoadingTone as _resolveLoadingTone,
+  type LoadingTone,
   type Session,
   type SessionControl,
-} from './guest/useSession'
+} from './features/guest/model/session'
+import { Panel as _Panel } from './features/guest/styles/panel'
 
 export type { LoadingTone, Session, SessionControl }
 

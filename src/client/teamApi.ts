@@ -1,4 +1,4 @@
-import { validateIdentity } from './authApi'
+import { validateIdentity } from './authValidation'
 import { apiJson } from './http'
 import {
   bumpSessionEpoch,

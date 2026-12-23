@@ -26,48 +26,6 @@ export function isIdempotentRequest(body?: object, method?: string): boolean {
   return false
 }
 
-export function createTimeoutSignal(timeoutMs: number): { signal?: AbortSignal; cleanup: () => void } {
-  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
-    return { signal: AbortSignal.timeout(timeoutMs), cleanup: () => {} }
-  }
-  if (typeof AbortController === 'undefined') {
-    return { signal: undefined, cleanup: () => {} }
-  }
-  const controller = new AbortController()
-  const timer = setTimeout(() => {
-    controller.abort(new DOMException('The operation timed out.', 'TimeoutError'))
-  }, timeoutMs)
-  return { signal: controller.signal, cleanup: () => clearTimeout(timer) }
-}
-
-export function combineSignal(external?: AbortSignal, timeoutMs?: number): { signal?: AbortSignal; cleanup: () => void } {
-  if (!external && timeoutMs === undefined) return { signal: undefined, cleanup: () => {} }
-  if (external && timeoutMs === undefined) return { signal: external, cleanup: () => {} }
-  if (!external && timeoutMs !== undefined) return createTimeoutSignal(timeoutMs)
-  const target = external as AbortSignal
-  const ms = timeoutMs as number
-  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function' && typeof AbortSignal.timeout === 'function') {
-    return { signal: AbortSignal.any([target, AbortSignal.timeout(ms)]), cleanup: () => {} }
-  }
-  const controller = new AbortController()
-  const onAbort = () => controller.abort(target.reason)
-  if (target.aborted) {
-    controller.abort(target.reason)
-    return { signal: controller.signal, cleanup: () => {} }
-  }
-  target.addEventListener('abort', onAbort, { once: true })
-  const timer = setTimeout(() => {
-    controller.abort(new DOMException('The operation timed out.', 'TimeoutError'))
-  }, ms)
-  return {
-    signal: controller.signal,
-    cleanup: () => {
-      clearTimeout(timer)
-      target.removeEventListener('abort', onAbort)
-    },
-  }
-}
-
 export async function fetchOrTranslate(url: string, init: RequestInit, retryOnce = false): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     try {

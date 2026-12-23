@@ -1,10 +1,10 @@
 jest.useFakeTimers({ now: new Date(2026, 11, 20, 12) })
 afterAll(() => { jest.useRealTimers() })
 
-import { addDays, formatDateRange, meetingDate, meetingRangeLabel, nextWeekday } from '../src/landing/dates'
-import { workspaceFor } from '../src/landing/workspaceExample'
-import { scenarios } from '../src/landing/scenarios'
-import { initialState, reducer } from '../src/landing/demoState'
+import { addDays, formatDateRange, meetingDate, meetingRangeLabel, nextWeekday } from '../src/features/landing/model/dates'
+import { workspaceFor } from '../src/features/landing/model/workspaceExample'
+import { scenarios } from '../src/features/landing/model/scenarios'
+import { initialState, reducer } from '../src/features/landing/model/demoState'
 
 const advance = (state: typeof initialState) => reducer(state, { type: 'advance', from: state.step })
 const setDate = (state: typeof initialState, date: string | null) => reducer(state, { type: 'setDate', date })

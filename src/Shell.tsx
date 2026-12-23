@@ -1,18 +1,18 @@
 import { useContext, useMemo } from 'react'
 import { Provider, ReactReduxContext } from 'react-redux'
-import { useSession, type SessionControl } from './GuestAccess'
-import { getEffectiveApiBaseUrl, getEffectiveFeatureFlags } from './releaseRuntime'
-import { ShellContent } from './shell/ShellContent'
+import { ShellContent } from './features/shell/components/ShellContent'
 import {
   ShellLayout as _ShellLayout,
   Sidebar as _Sidebar,
   TopBar as _TopBar,
-} from './shell/shellLayout.styles'
+} from './features/shell/styles/layout'
 import {
   DisabledSectionCard as _DisabledSectionCard,
-  StageContainer as _StageContainer,
   ToastBanner as _ToastBanner,
-} from './shell/shellStage.styles'
+} from './features/shell/styles/stageCards'
+import { StageContainer as _StageContainer } from './features/shell/styles/stageMotion'
+import { useSession, type SessionControl } from './GuestAccess'
+import { getEffectiveApiBaseUrl, getEffectiveFeatureFlags } from './releaseRuntime'
 import { createWorkspaceStore, selectFlags, useWorkspaceSelector } from './store'
 
 export const ShellLayout = _ShellLayout

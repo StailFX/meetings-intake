@@ -1,8 +1,9 @@
-import { SourceDetailView } from './sources/SourceDetailView'
-import { SourcesMeetingList } from './sources/SourcesMeetingList'
-import { createSourceLinkBuilder, isRevocationStatus, prewarmSources, readReturnRoute, sourcePositionKey } from './sources/sourceFormat'
-import type { SourcesCache, SourcesScreenProps } from './sources/types'
-import { useSourcesLoader } from './sources/useSourcesLoader'
+import { SourceDetailView } from './features/sources/components/SourceDetailView'
+import { SourcesMeetingList } from './features/sources/components/SourcesMeetingList'
+import { useSourcesLoader } from './features/sources/hooks/useSourcesLoader'
+import { prewarmSources } from './features/sources/model/cache'
+import { createSourceLinkBuilder, isRevocationStatus, readReturnRoute, sourcePositionKey } from './features/sources/model/format'
+import type { SourcesCache, SourcesScreenProps } from './features/sources/model/types'
 
 export { isRevocationStatus, prewarmSources, sourcePositionKey }
 export type { SourcesCache }
