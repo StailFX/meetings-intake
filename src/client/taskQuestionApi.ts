@@ -9,18 +9,27 @@ function samePersonName(a: string | null | undefined, b: string | null | undefin
   return Boolean(left) && left === right
 }
 
+function isAbortSignal(value: unknown): value is AbortSignal {
+  return typeof AbortSignal !== 'undefined' && value instanceof AbortSignal
+}
+
 export function createTaskQuestionApi(request: ScopedRequest, getActor: () => string) {
   return {
-    async listTasks(filters?: { meetingId?: string; assignee?: string }): Promise<TaskItem[]> {
-      const data = await request<{ tasks?: unknown }>('/tasks')
+    async listTasks(
+      filtersOrSignal?: { meetingId?: string; assignee?: string } | AbortSignal,
+      signal?: AbortSignal,
+    ): Promise<TaskItem[]> {
+      const filters = isAbortSignal(filtersOrSignal) ? undefined : filtersOrSignal
+      const effectiveSignal = isAbortSignal(filtersOrSignal) ? filtersOrSignal : signal
+      const data = await request<{ tasks?: unknown }>('/tasks', undefined, effectiveSignal ? { signal: effectiveSignal } : undefined)
       return requireArray<TaskItem>(data?.tasks, '/tasks').filter(
         (task) =>
           (!filters?.meetingId || task.meetingId === filters.meetingId) &&
           (!filters?.assignee || samePersonName(task.assignee, filters.assignee)),
       )
     },
-    async getTask(taskId: string): Promise<TaskItem | null> {
-      try { return await request<TaskItem>('/tasks/' + encodeURIComponent(taskId)) }
+    async getTask(taskId: string, signal?: AbortSignal): Promise<TaskItem | null> {
+      try { return await request<TaskItem>('/tasks/' + encodeURIComponent(taskId), undefined, signal ? { signal } : undefined) }
       catch (error) { if ((error as { status?: number })?.status === 404) return null; throw error }
     },
     async createTask(command: {
@@ -46,8 +55,8 @@ export function createTaskQuestionApi(request: ScopedRequest, getActor: () => st
       notifyEntity('task')
       return updated
     },
-    async listQuestions(): Promise<QuestionItem[]> {
-      const data = await request<{ questions?: unknown }>('/questions')
+    async listQuestions(signal?: AbortSignal): Promise<QuestionItem[]> {
+      const data = await request<{ questions?: unknown }>('/questions', undefined, signal ? { signal } : undefined)
       return requireArray<QuestionItem>(data?.questions, '/questions')
     },
     async setQuestionStatus(command: {

@@ -65,19 +65,29 @@ export function useShellRuntime({
   }, [dispatch])
   useEffect(() => () => { if (toastTimerRef.current !== undefined) window.clearTimeout(toastTimerRef.current) }, [])
 
+  const rolesGenerationRef = useRef(0)
   const refreshRoles = useCallback(() => {
+    const gen = ++rolesGenerationRef.current
     void services.listMeetings().then((meetings) => {
+      if (gen !== rolesGenerationRef.current) return
       const names = new Set<string>(DEFAULT_ROLES)
       for (const m of meetings) for (const p of m.participants) if (p.trim()) names.add(p.trim())
       dispatch(setRoles(Array.from(names)))
-    }).catch(() => {})
+    }).catch(() => {
+      /* best-effort legacy role hydration; defaults remain active */
+    })
   }, [dispatch, services])
 
   useEffect(() => {
+    rolesGenerationRef.current++
     if (session !== 'legacy') return
     refreshRoles()
-    return services.subscribe('run', refreshRoles)
-  }, [refreshRoles, services, session])
+    const unsubscribe = services.subscribe('run', refreshRoles)
+    return () => {
+      rolesGenerationRef.current++
+      unsubscribe()
+    }
+  }, [refreshRoles, services, session, sessionScopeKey])
 
   const applyActor = useCallback((next: string) => {
     dispatch(setActor(next))

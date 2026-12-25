@@ -1,5 +1,5 @@
 import { css } from '@emotion/react'
-import { replicaTheme, shimmerKeyframes } from '../../../theme'
+import { replicaTheme, shimmerKeyframes, workspaceColors } from '../../../theme'
 
 export const agendaPickerStyles = css`
   .replica-agenda .ra-summary-actions { display: grid; gap: 8px; margin-top: 20px; }
@@ -19,7 +19,7 @@ export const agendaPickerStyles = css`
   .replica-agenda .ra-over {
     padding: 7px 10px;
     border-radius: 10px;
-    background: #fff0d6;
+    background: ${workspaceColors.status.warning.pickerBg};
     color: ${replicaTheme.amberDark};
     font-size: 13px;
     font-weight: 650;
@@ -31,7 +31,7 @@ export const agendaPickerStyles = css`
   .replica-agenda .ra-skeleton-stack { display: grid; gap: 12px; }
   .replica-agenda .ra-skeleton {
     border-radius: 10px;
-    background: linear-gradient(90deg, #e8efe4 25%, #f4f7f1 50%, #e8efe4 75%);
+    background: linear-gradient(90deg, ${workspaceColors.surface.shimmerBase} 25%, ${workspaceColors.surface.shimmerPeak} 50%, ${workspaceColors.surface.shimmerBase} 75%);
     background-size: 200% 100%;
     animation: ${shimmerKeyframes} 1.45s ease-in-out infinite;
   }

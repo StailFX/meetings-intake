@@ -25,6 +25,12 @@ const SECTION_SKELETON_HEAD: Record<string, { eyebrow: string; heading: string; 
   },
 }
 
+const SKELETON_BY_SLOT = {
+  board: BoardSkeleton,
+  followup: FollowupSkeleton,
+  protocol: ProtocolSkeleton,
+} as const
+
 export function RemoteSlotSkeleton({
   cacheSlot,
   title,
@@ -37,6 +43,10 @@ export function RemoteSlotSkeleton({
   loadingLeaving: boolean
 }) {
   const sectionHead = cacheSlot ? SECTION_SKELETON_HEAD[cacheSlot] : undefined
+  const SlotSkeleton =
+    cacheSlot && cacheSlot in SKELETON_BY_SLOT
+      ? SKELETON_BY_SLOT[cacheSlot as keyof typeof SKELETON_BY_SLOT]
+      : DefaultSkeleton
   return (
     <LoadingCard
       data-leaving={loadingLeaving && status === 'ready' ? 'true' : undefined}
@@ -63,15 +73,7 @@ export function RemoteSlotSkeleton({
             </>
           )}
         </SkeletonHead>
-        {cacheSlot === 'board' ? (
-          <BoardSkeleton />
-        ) : cacheSlot === 'followup' ? (
-          <FollowupSkeleton />
-        ) : cacheSlot === 'protocol' ? (
-          <ProtocolSkeleton />
-        ) : (
-          <DefaultSkeleton />
-        )}
+        <SlotSkeleton />
         <LoadingLabel className="rs-muted rs-loading-label">Загружаем раздел «{title}»…</LoadingLabel>
       </LoadingCardInner>
     </LoadingCard>

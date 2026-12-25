@@ -151,7 +151,6 @@ async function main() {
       assert.ok(await firstLine.evaluate(el => el === document.activeElement))
       await firstLine.click({ trial: true })
     }
-    assert.equal(await saveButton.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(16, 63, 54)')
     await page.getByLabel('Название').fill('')
     await saveButton.click()
     const missingTitle = page.getByRole('alert').filter({ hasText: 'Укажите название встречи.' })

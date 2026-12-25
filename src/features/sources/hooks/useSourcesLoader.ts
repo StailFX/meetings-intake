@@ -29,7 +29,7 @@ export function useSourcesLoader({ meetingId, segmentId, search, services, cache
   const load = useCallback(async (background = false, usePrewarmed = false) => {
     setError('')
     if (!meetingId && !background && usePrewarmed && hasFreshMeetingsCache(cache)) {
-      setMeetings(cache!.meetings!)
+      setMeetings(cache.meetings)
       return
     }
     const current = ++generation.current

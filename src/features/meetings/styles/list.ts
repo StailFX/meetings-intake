@@ -1,5 +1,5 @@
 import { css } from '@emotion/react'
-import { replicaTheme } from '../../../theme'
+import { replicaTheme, workspaceColors } from '../../../theme'
 
 export const meetingsListStyles = css`
   .replica-import .ri-list {
@@ -32,7 +32,7 @@ export const meetingsListStyles = css`
 
   .replica-import .ri-list li:hover {
     border-color: var(--ri-border-strong);
-    background: #ffffff;
+    background: ${workspaceColors.surface.white};
     box-shadow: var(--ri-shadow-hover);
   }
 
@@ -64,7 +64,7 @@ export const meetingsListStyles = css`
     align-items: center;
     padding: 2px 8px;
     border-radius: 999px;
-    background: #e9f1e5;
+    background: ${workspaceColors.surface.listHover};
     color: var(--ri-pine);
     font-size: 11.5px;
     font-weight: 620;

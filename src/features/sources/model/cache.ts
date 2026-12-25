@@ -19,7 +19,9 @@ export function prewarmSources(cache: SourcesCache, services: ApiServices): Prom
   return promise
 }
 
-export function hasFreshMeetingsCache(cache: SourcesCache | undefined): boolean {
+export function hasFreshMeetingsCache(
+  cache: SourcesCache | undefined,
+): cache is SourcesCache & { meetings: SourceListItem[] } {
   return Boolean(cache?.meetings && !cache.pending && cache.loadedAt && Date.now() - cache.loadedAt < 2000)
 }
 

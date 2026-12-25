@@ -1,5 +1,5 @@
 import { css } from '@emotion/react'
-import { replicaTheme } from '../../../theme'
+import { replicaTheme, workspaceColors } from '../../../theme'
 
 export const agendaListStyles = css`
   .replica-agenda :is(.ra-list, .ra-hero, .ra-source) { overflow-wrap: anywhere; }
@@ -30,7 +30,7 @@ export const agendaListStyles = css`
   .replica-agenda .ra-picker .ra-list li:hover,
   .replica-agenda .ra-agenda-link:is(:hover, :focus-visible) {
     border-color: var(--ra-border-strong);
-    background: #ffffff;
+    background: ${workspaceColors.surface.white};
     box-shadow: var(--ra-shadow-hover);
   }
 
@@ -63,7 +63,7 @@ export const agendaListStyles = css`
     border-radius: 12px;
     padding: 6px 0;
     color: var(--ra-pine);
-    background: #e4efe5;
+    background: ${workspaceColors.surface.active};
     font-size: 12px;
     line-height: 1.25;
     font-weight: 600;

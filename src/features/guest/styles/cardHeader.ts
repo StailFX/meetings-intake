@@ -1,5 +1,5 @@
 import { css } from '@emotion/react'
-import { replicaTheme as theme } from '../../../theme'
+import { guestColors, replicaTheme as theme } from '../../../theme'
 import { accessSwap } from './panel'
 
 export const cardHeaderCss = css`
@@ -7,7 +7,7 @@ export const cardHeaderCss = css`
     width: min(100%, 448px);
     min-width: 0;
     justify-self: center;
-    background: #fdfefb;
+    background: ${guestColors.stage.cardHeader};
     padding: clamp(24px, 4vw, 36px);
     border-radius: 24px;
     border: 1px solid rgba(216, 246, 162, 0.18);

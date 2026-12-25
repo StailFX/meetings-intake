@@ -465,7 +465,7 @@ test('ensureSession resolving after signIn does not clobber signed-in session an
   expect(await client.getIdentity(true, '/api')).toEqual(me)
 })
 
-test('BroadcastChannel filters mismatched scopes, preserves legacy unscoped messages, and survives postMessage errors (P1-7)', async () => {
+test('BroadcastChannel filters mismatched or unscoped messages and survives postMessage errors (P1-7)', async () => {
   const posted: unknown[] = []
   let onMessage: ((event: MessageEvent) => void) | undefined
   let shouldThrow = false
@@ -495,18 +495,18 @@ test('BroadcastChannel filters mismatched scopes, preserves legacy unscoped mess
   onMessage?.({ data: { entity: 'task', scope: 'live:/api:team-b' } } as MessageEvent)
   expect(received).toHaveBeenCalledTimes(1)
 
+  // Unscoped message is rejected to preserve multi-tenant/sandbox isolation
+  onMessage?.({ data: { entity: 'task' } } as MessageEvent)
+  expect(received).toHaveBeenCalledTimes(1)
+
   // Message from matching scope is delivered
   onMessage?.({ data: { entity: 'task', scope: 'live:/api:team-a' } } as MessageEvent)
   expect(received).toHaveBeenCalledTimes(2)
 
-  // Legacy message without scope is still delivered for backwards compatibility
-  onMessage?.({ data: { entity: 'task' } } as MessageEvent)
-  expect(received).toHaveBeenCalledTimes(3)
-
   // Throwing postMessage must NOT break succeeded mutations
   shouldThrow = true
   expect(() => client.notifyEntity('task')).not.toThrow()
-  expect(received).toHaveBeenCalledTimes(4)
+  expect(received).toHaveBeenCalledTimes(3)
 
   client.setSyncScope(null)
   unsub()
@@ -572,7 +572,7 @@ test('createApiServices.generateDigest posts to /followup/digest and listMeeting
   expect(request.mock.calls[1][0]).toBe('/api/followup/digest')
   expect(request.mock.calls[1][1].signal).toBe(signal)
 
-  // Verify listMeetings bounds concurrency to at most 6 simultaneous fetches
+  // Verify listMeetings bounds concurrency to exactly 6 simultaneous fetches deterministically
   const manySummaries = Array.from({ length: 12 }, (_, i) => ({
     ...summary,
     id: `m-${i}`,
@@ -580,18 +580,120 @@ test('createApiServices.generateDigest posts to /followup/digest and listMeeting
   }))
   let inFlight = 0
   let maxInFlight = 0
+  const pendingReleases: Array<() => void> = []
+  let batchReadyResolve!: () => void
+  const firstBatchReady = new Promise<void>((r) => { batchReadyResolve = r })
   request.mockImplementation(async (url: string) => {
     if (url === '/api/meetings') return Response.json({ meetings: manySummaries })
     inFlight++
     maxInFlight = Math.max(maxInFlight, inFlight)
-    await new Promise((r) => setTimeout(r, 5))
+    if (inFlight === 6) batchReadyResolve()
+    await new Promise<void>((resolve) => { pendingReleases.push(resolve) })
     inFlight--
     const match = /\/api\/meetings\/(m-\d+)\?sourceRevisionId=(r-\d+)/.exec(url)
     return Response.json({ ...row, id: match?.[1] ?? 'm-0', sourceRevisionId: match?.[2] ?? 'r-0' })
   })
-  const loaded = await api.listMeetings()
+  let done = false
+  const loadingPromise = api.listMeetings().finally(() => { done = true })
+  await firstBatchReady
+  expect(maxInFlight).toBe(6)
+  expect(pendingReleases).toHaveLength(6)
+  while (!done) {
+    while (pendingReleases.length > 0) {
+      pendingReleases.shift()!()
+    }
+    await new Promise((r) => setImmediate(r))
+  }
+  const loaded = await loadingPromise
   expect(loaded).toHaveLength(12)
-  expect(maxInFlight).toBeLessThanOrEqual(6)
+  expect(maxInFlight).toBe(6)
+})
+
+test('401 unauthenticated on /auth/switch-team, /auth/profile, and /auth/password expires team session while bad_credentials on /auth/password does not', async () => {
+  jest.resetModules()
+  const client = loadApiClient()
+  const onUnauthorized = jest.fn()
+  const unsub = client.subscribeUnauthorized(onUnauthorized)
+  const fakeFetch = jest.fn(async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith('/api/session')) return Response.json({ ok: true, mode: 'team', authenticated: false })
+    if (url.endsWith('/api/auth/login')) {
+      return Response.json({
+        mode: 'team', role: 'owner', permissions: ['read'], sessionToken: 'tok-1',
+        user: { id: 'u1', name: 'Анна', email: 'a@example.test' },
+        team: { id: 't1', name: 'Команда' },
+      })
+    }
+    if (url.endsWith('/api/auth/password')) {
+      return Response.json({ detail: 'Неверный пароль', code: 'bad_credentials' }, { status: 401 })
+    }
+    if (url.endsWith('/api/auth/switch-team')) {
+      return Response.json({ detail: 'Сессия истекла', code: 'unauthenticated' }, { status: 401 })
+    }
+    throw new Error('Unexpected URL ' + url)
+  })
+  globalThis.fetch = fakeFetch as unknown as typeof fetch
+
+  try {
+    await client.signIn('/auth/login', { email: 'a@example.test', password: 'secret' })
+
+    // Wrong current password (401 bad_credentials) must NOT expire session
+    await expect(client.apiJson('/auth/password', { currentPassword: 'wrong', newPassword: 'Valid_Password1!' })).rejects.toThrow('Неверный пароль')
+    expect(onUnauthorized).not.toHaveBeenCalled()
+    expect(client.readSessionToken()).toBe('tok-1')
+
+    // Expired session (401 unauthenticated) on /auth/switch-team MUST expire session
+    await expect(client.apiJson('/auth/switch-team', { teamId: 't2' })).rejects.toThrow('Сессия истекла')
+    expect(onUnauthorized).toHaveBeenCalledTimes(1)
+    expect(client.readSessionToken()).toBeNull()
+  } finally {
+    unsub()
+    client.clearSession()
+  }
+})
+
+test('createApiServices forwards AbortSignal on listMeetings, listTasks, getTask, listQuestions and validates searchSources items', async () => {
+  jest.resetModules()
+  const client = loadApiClient()
+  const services = client.createApiServices(() => 'Анна', '/api')
+  const controller = new AbortController()
+  const seenSignals: Array<{ url: string; signal?: AbortSignal | null }> = []
+  globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    seenSignals.push({ url, signal: init?.signal })
+    if (url.endsWith('/api/session')) return Response.json({ ok: true })
+    if (url.endsWith('/api/runs')) return Response.json({ meetings: [] })
+    if (url.endsWith('/api/tasks')) return Response.json({ tasks: [] })
+    if (url.endsWith('/api/tasks/t1')) return Response.json({ id: 't1', title: 'Задача', meetingId: 'm1', status: 'todo', revision: 1 })
+    if (url.endsWith('/api/questions')) return Response.json({ questions: [] })
+    if (url.includes('/api/sources/search')) {
+      return Response.json({
+        results: [
+          { meetingId: 'm1', meetingTitle: 'Планёрка', meetingDate: '2026-12-12', segmentId: 's1', text: 'Смета' },
+          { broken: true },
+          null,
+        ],
+      })
+    }
+    throw new Error('Unexpected URL ' + url)
+  }) as unknown as typeof fetch
+
+  await services.listMeetings(controller.signal)
+  await services.listTasks({}, controller.signal)
+  await services.listTasks(controller.signal)
+  await services.getTask('t1', controller.signal)
+  await services.listQuestions(controller.signal)
+  const hits = await services.searchSources('смета')
+
+  expect(hits).toHaveLength(1)
+  expect(hits[0].segmentId).toBe('s1')
+  const taskCalls = seenSignals.filter((s) => s.url.endsWith('/api/tasks'))
+  expect(taskCalls).toHaveLength(2)
+  expect(taskCalls.every((c) => c.signal === controller.signal)).toBe(true)
+  for (const path of ['/api/runs', '/api/tasks', '/api/tasks/t1', '/api/questions']) {
+    const call = seenSignals.find((s) => s.url.endsWith(path))
+    expect(call?.signal).toBe(controller.signal)
+  }
 })
 
 test('createApiServices.generateDigest forwards body.signal without serializing it into JSON', async () => {

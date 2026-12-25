@@ -45,7 +45,7 @@ export function observeEntryContent(
   }
 
   function checkContent() {
-    if (outlet.hasChildNodes() && !outlet.querySelector('[role="status"][aria-busy="true"], .rb-skeleton-grid')) {
+    if (outlet.hasChildNodes() && !outlet.querySelector('[role="status"][aria-busy="true"]')) {
       dispose()
       if (signal.aborted) return
       entry.ready = true
@@ -55,7 +55,7 @@ export function observeEntryContent(
   }
 
   signal.addEventListener('abort', dispose, { once: true })
-  observer.observe(outlet, { childList: true, subtree: true, attributeFilter: ['aria-busy', 'class', 'role'] })
+  observer.observe(outlet, { childList: true, subtree: true, attributeFilter: ['aria-busy', 'role'] })
   checkContent()
 }
 

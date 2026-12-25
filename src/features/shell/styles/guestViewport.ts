@@ -1,5 +1,6 @@
 import { css, keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
+import { guestColors } from '../../../theme'
 
 export const guestBodyStyle = css`body { margin: 0; }`
 
@@ -11,7 +12,7 @@ const guestEnter = keyframes`
 export const GuestViewport = styled.div<{ $leaving?: boolean }>`
   min-height: 100vh;
   min-height: 100svh;
-  background: #082b25;
+  background: ${guestColors.splash.start};
 
   > .rs-guest-view {
     opacity: ${({ $leaving }) => ($leaving ? 0 : 1)};

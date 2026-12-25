@@ -1,14 +1,11 @@
 import type { Browser, Locator } from 'playwright'
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-const engines: typeof import('playwright') = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
-const engine = process.env.BROWSER || 'chromium'
-if (engine !== 'chromium' && engine !== 'webkit' && engine !== 'firefox') throw new Error('Unsupported browser ' + engine)
+import { LANDING_URL, runLandingBrowser } from './landing-browser.mts'
 
 async function checkPosition(browser: Browser) {
   const page = await browser.newPage({ viewport: { width: 667, height: 320 }, reducedMotion: 'reduce' })
   page.setDefaultTimeout(5000)
-  await page.goto('http://127.0.0.1:18865/les')
+  await page.goto(LANDING_URL)
   const launch = page.getByRole('button', { name: 'Разобрать пример', exact: true })
   const pause = page.getByRole('button', { name: 'Пауза', exact: true })
   await launch.click()
@@ -112,11 +109,9 @@ async function exercise(browser: Browser, reduced: boolean) {
   await page.close()
 }
 
-engines[engine].launch(engine === 'chromium' ? { channel: 'chrome' } : {}).then(async browser => {
-  try {
-    await checkPosition(browser)
-    await exercise(browser, false)
-    await exercise(browser, true)
-    console.log('Hero playback, restart after end, during playback and from pause, silent example and reduced motion passed in', engine)
-  } finally { await browser.close() }
-}).catch(error => { console.error(error); process.exitCode = 1 })
+runLandingBrowser(async (browser, engine) => {
+  await checkPosition(browser)
+  await exercise(browser, false)
+  await exercise(browser, true)
+  console.log('Hero playback, restart after end, during playback and from pause, silent example and reduced motion passed in', engine)
+}, { allowEngines: ['chromium', 'webkit', 'firefox'] })

@@ -1,8 +1,8 @@
 import { css } from '@emotion/react'
-import { waveBreatheKeyframes } from '../../../theme'
+import { replicaTheme, waveBreatheKeyframes, workspaceColors } from '../../../theme'
 
 export const shellHeroGridCss = css`
-  .rs-hero-meta { color: #d9edd9; font-size: 13.5px; margin-top: 10px; }
+  .rs-hero-meta { color: ${workspaceColors.nav.heroText}; font-size: 13.5px; margin-top: 10px; }
   .rs-hero-wave {
     position: absolute;
     inset: 16% 26px 16% auto;
@@ -18,7 +18,7 @@ export const shellHeroGridCss = css`
     display: block;
     width: 5px;
     border-radius: 999px;
-    background: linear-gradient(180deg, #d8f6a2 0%, rgba(185, 223, 135, 0.45) 100%);
+    background: linear-gradient(180deg, ${replicaTheme.lime} 0%, rgba(185, 223, 135, 0.45) 100%);
     transform-origin: center;
     animation: ${waveBreatheKeyframes} 4.2s ease-in-out infinite;
   }
@@ -49,8 +49,8 @@ export const shellHeroGridCss = css`
     padding: 3px 10px;
     font-size: 11.5px;
     font-weight: 680;
-    background: #e7f0e4;
+    background: ${workspaceColors.surface.focus};
     color: var(--rs-pine);
   }
-  .rs-pill-lime { background: var(--rs-lime); color: #0f342c; }
+  .rs-pill-lime { background: var(--rs-lime); color: ${workspaceColors.ink.pineDark}; }
 `

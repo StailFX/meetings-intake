@@ -1,4 +1,5 @@
 import { css } from '@emotion/react'
+import { workspaceColors } from '../../../theme'
 
 export const agendaLayoutStyles = css`
   .replica-agenda .ra-heading {
@@ -49,7 +50,7 @@ export const agendaLayoutStyles = css`
     padding: 24px;
     border: 1px solid var(--ra-border);
     border-radius: 16px;
-    background: #ffffff;
+    background: ${workspaceColors.surface.white};
     box-shadow: var(--ra-shadow);
   }
 

@@ -1,8 +1,7 @@
 import type { Browser, Locator, Page, ViewportSize } from 'playwright'
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-const { chromium, webkit }: typeof import('playwright') = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
-const url = 'http://127.0.0.1:18865/les'
+import { LANDING_URL, runLandingBrowser } from './landing-browser.mts'
+const url = LANDING_URL
 
 async function checkButtonStates(page: Page) {
   for (const selector of ['.actions .register', '.agenda-link', '.closing-actions .register', 'header .signin', 'footer .signin']) {
@@ -101,11 +100,8 @@ async function exercise(browser: Browser, viewport: ViewportSize) {
   await page.close()
 }
 
-const launch = process.env.BROWSER === 'webkit' ? webkit.launch() : chromium.launch({ channel: 'chrome' })
-launch.then(async browser => {
-  try {
-    await exercise(browser, { width: 1440, height: 900 })
-    await exercise(browser, { width: 375, height: 812 })
-    console.log('Completion, summary, agenda and return preserve status, focus and URL')
-  } finally { await browser.close() }
-}).catch(error => { console.error(error); process.exitCode = 1 })
+runLandingBrowser(async browser => {
+  await exercise(browser, { width: 1440, height: 900 })
+  await exercise(browser, { width: 375, height: 812 })
+  console.log('Completion, summary, agenda and return preserve status, focus and URL')
+}, { allowEngines: ['chromium', 'webkit'] })

@@ -2,7 +2,7 @@ import { Button, ReplicaMark } from '@replica/ui'
 import { useEffect, useRef, useState } from 'react'
 import type { Identity } from '../../../apiClient'
 import { useCardHeightMorph } from '../hooks/useCardHeightMorph'
-import { resolveAccessCopy } from '../model/authValidation'
+import { resolveAccessCopy, resolveAuthMode } from '../model/authValidation'
 import type { LoadingTone, Session } from '../model/session'
 import { Center } from '../styles/center'
 import { Panel } from '../styles/panel'
@@ -42,7 +42,8 @@ export function Access({
   }, [initialRegister, invite, resetToken])
 
   const { heading, cardRef, captureCurrentHeight } = useCardHeightMorph(register, session)
-  const { modeKey, title, subtitle } = resolveAccessCopy({ register, invite, resetToken })
+  const mode = resolveAuthMode({ register, invite, resetToken })
+  const { modeKey, title, subtitle } = resolveAccessCopy(mode)
 
   function handleToggleMode() {
     captureCurrentHeight()
@@ -82,7 +83,7 @@ export function Access({
             </>
           ) : (
             <AuthForms
-              register={register} invite={invite} resetToken={resetToken} swapped={swapped}
+              mode={mode} swapped={swapped}
               busy={busy} error={error} fields={fields} guestEmail={guestEmail}
               setBusy={setBusy} setError={setError} setFields={setFields}
               onSuccess={onSuccess} onToggleMode={handleToggleMode}

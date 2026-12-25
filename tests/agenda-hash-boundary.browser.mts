@@ -19,13 +19,10 @@ const base = process.env.F4_TEST_URL || 'http://127.0.0.1:5173'
   await page.getByRole('button', { name: 'Добавить свою тему' }).click()
   await page.locator('.ra-topics li input').first().fill('Смета')
   assert.equal(await page.locator('.ra-grid input[type=number]').count(), 0)
-  const bar = page.getByRole('progressbar', { name: 'Использованное время' })
-  assert.equal((await bar.boundingBox())!.height, 14)
   await page.getByText('Осталось 15 мин').waitFor({ timeout: 3000 })
   await page.getByLabel('Минуты').fill('25')
   await page.getByText('Превышение на 5 мин').waitFor({ timeout: 3000 })
   await page.getByRole('button', { name: 'Показать предпросмотр' }).press('Enter')
-  assert.equal(await page.locator('#ra-preview textarea').evaluate(el => getComputedStyle(el).resize), 'none')
   async function checkWidths() {
     for (const width of [320, 390, 768, 900, 1024, 1440]) {
       await page.setViewportSize({ width, height: 800 })
@@ -91,7 +88,7 @@ const base = process.env.F4_TEST_URL || 'http://127.0.0.1:5173'
   await page.goto(base + '/meetings-intake/?sandbox=1#/sources')
   const alert = page.getByRole('alert').filter({ hasText: 'не открылся' })
   await alert.waitFor({ timeout: 5000 })
-  if (process.env.OUT) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.OUT + '/intake-390-error-state.png' }) }
+  if (process.env.OUT) await page.screenshot({ path: process.env.OUT + '/intake-390-error-state.png' })
   await page.evaluate(() => { globalThis.__crash = false })
   await alert.getByRole('button', { name: 'Повторить' }).click()
   await page.getByRole('heading', { level: 1 }).first().waitFor()

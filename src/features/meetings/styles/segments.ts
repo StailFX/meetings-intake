@@ -1,5 +1,5 @@
 import { css } from '@emotion/react'
-import { shimmerKeyframes } from '../../../theme'
+import { shimmerKeyframes, workspaceColors } from '../../../theme'
 
 export const meetingsSegmentsStyles = css`
   .replica-import .ri-segments { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
@@ -9,12 +9,12 @@ export const meetingsSegmentsStyles = css`
     margin: 0;
     border: 1px solid var(--ri-border);
     border-radius: 13px;
-    background: #fbfcf9;
+    background: ${workspaceColors.surface.paper};
     overflow-wrap: anywhere;
     transition: border-color 0.16s ease, background-color 0.16s ease;
   }
 
-  .replica-import .ri-segments li:hover { border-color: var(--ri-border-strong); background: #ffffff; }
+  .replica-import .ri-segments li:hover { border-color: var(--ri-border-strong); background: ${workspaceColors.surface.white}; }
 
   .replica-import .ri-segments small {
     display: inline-block;
@@ -54,7 +54,7 @@ export const meetingsSegmentsStyles = css`
   .replica-import .ri-skeleton-list, .replica-import .ri-skeleton-stack { display: grid; gap: 12px; }
   .replica-import .ri-skeleton {
     border-radius: 10px;
-    background: linear-gradient(90deg, #e8efe4 25%, #f4f7f1 50%, #e8efe4 75%);
+    background: linear-gradient(90deg, ${workspaceColors.surface.shimmerBase} 25%, ${workspaceColors.surface.shimmerPeak} 50%, ${workspaceColors.surface.shimmerBase} 75%);
     background-size: 200% 100%;
     animation: ${shimmerKeyframes} 1.45s ease-in-out infinite;
   }

@@ -47,7 +47,8 @@ export function createVisibilityAwareServices(raw: unknown, activity: PaneActivi
     const bound = (method as (...args: unknown[]) => unknown).bind(source)
     wrapped[name] = (...args: unknown[]) => {
       let cacheKey = name
-      try { cacheKey = `${name}:${JSON.stringify(args)}` } catch { cacheKey = name }
+      const keyArgs = args.filter(arg => !(typeof AbortSignal !== 'undefined' && arg instanceof AbortSignal))
+      try { cacheKey = `${name}:${JSON.stringify(keyArgs)}` } catch { cacheKey = name }
       if (!activity.active && activity.readCache.has(cacheKey)) {
         const cached = activity.readCache.get(cacheKey)
         writeBoundedReadCache(activity.readCache, cacheKey, cached)

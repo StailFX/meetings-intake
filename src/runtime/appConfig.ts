@@ -30,9 +30,3 @@ export type HostedSettings = {
 export function getWindowLocation(): HostLocation | undefined {
   return typeof window !== 'undefined' ? window.location : undefined
 }
-
-export function getWindowBrojsGlobal(): unknown {
-  return typeof window !== 'undefined'
-    ? (window as Window & { __brojs__?: unknown }).__brojs__
-    : undefined
-}

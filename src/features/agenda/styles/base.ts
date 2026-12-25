@@ -1,5 +1,5 @@
 import { css } from '@emotion/react'
-import { replicaTheme } from '../../../theme'
+import { replicaTheme, workspaceColors } from '../../../theme'
 
 export const agendaBaseStyles = css`
   .replica-agenda {
@@ -49,7 +49,7 @@ export const agendaBaseStyles = css`
   }
 
   .replica-agenda .ra-nav {
-    background: linear-gradient(180deg, #0d322b 0%, #134138 100%);
+    background: linear-gradient(180deg, ${workspaceColors.ink.pineDeep} 0%, ${workspaceColors.ink.pineMid} 100%);
     color: white;
     padding: 28px 16px;
   }
@@ -80,7 +80,7 @@ export const agendaBaseStyles = css`
     padding: 11px 14px;
     border-radius: 11px;
     background: var(--ra-lime);
-    color: #0f342c;
+    color: ${workspaceColors.ink.pineDark};
     font-size: 16px;
     font-weight: 660;
     text-decoration: none;

@@ -38,15 +38,26 @@ export function downloadRecording(recording: File) {
   window.setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
+function resolveAudioStageLabel(
+  cancelling: boolean,
+  elapsed: number | undefined,
+  job: Job | undefined,
+  progress: number,
+): string {
+  if (cancelling) return 'Отменяем обработку…'
+  if (elapsed === -1) return 'Запрашиваем доступ к микрофону…'
+  if (job?.status === 'queued') return 'В очереди'
+  if (job?.status === 'processing') return 'Распознавание речи'
+  return progress === 100 ? 'Ожидаем подтверждения загрузки…' : 'Загрузка аудио'
+}
+
 export function describeAudioStage(cancelling: boolean, elapsed: number | undefined, job: Job | undefined, progress: number) {
-  const stage = cancelling ? 'Отменяем обработку…'
-    : elapsed === -1 ? 'Запрашиваем доступ к микрофону…'
-    : job?.status === 'queued' ? 'В очереди'
-    : job?.status === 'processing' ? 'Распознавание речи'
-    : progress === 100 ? 'Ожидаем подтверждения загрузки…' : 'Загрузка аудио'
-  const percent = cancelling || elapsed === -1 ? undefined
-    : job?.status === 'processing' ? job.progress
-    : !job && progress > 0 && progress < 100 ? progress : undefined
+  const stage = resolveAudioStageLabel(cancelling, elapsed, job, progress)
+  let percent: number | undefined
+  if (!cancelling && elapsed !== -1) {
+    if (job?.status === 'processing') percent = job.progress
+    else if (!job && progress > 0 && progress < 100) percent = progress
+  }
   return { stage, percent }
 }
 

@@ -1,5 +1,5 @@
 import styled from '@emotion/styled'
-import { replicaTheme as theme } from '../../../theme'
+import { replicaTheme as theme, workspaceColors } from '../../../theme'
 
 export const DialogStack = styled.div`
   display: grid;
@@ -28,22 +28,22 @@ export const DialogStack = styled.div`
     margin: 0;
     padding: 12px 14px;
     border-radius: 12px;
-    background: #fef6e7;
-    border: 1px solid #f0d7a6;
-    color: #7c4a0c;
+    background: ${workspaceColors.status.warning.dialogBg};
+    border: 1px solid ${workspaceColors.status.warning.dialogBorder};
+    color: ${workspaceColors.status.warning.dialogInk};
     font-size: 13.5px;
     line-height: 1.45;
   }
   .tm-dialog-ok {
     margin: 0;
     font-size: 13.5px;
-    color: #196444;
+    color: ${workspaceColors.status.success.ink};
     font-weight: 500;
   }
   .tm-dialog-err {
     margin: 0;
     font-size: 13.5px;
-    color: #a52922;
+    color: ${workspaceColors.status.danger.text};
   }
   .tm-dialog-form {
     display: grid;

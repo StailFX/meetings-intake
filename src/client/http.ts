@@ -9,6 +9,10 @@ export { ensureSession, normalizeApiBase }
 
 export const newRequestId = () => createRequestId()
 
+const PUBLIC_AUTH_PATHS = new Set(['/auth/login', '/auth/register', '/auth/me'])
+const isPublicAuthPath = (path: string) =>
+  PUBLIC_AUTH_PATHS.has(path) || path.startsWith('/auth/reset-password/') || path.startsWith('/invites/')
+
 export async function apiFetch(
   path: string,
   body?: object,
@@ -16,9 +20,9 @@ export async function apiFetch(
 ): Promise<Response> {
   const base = normalizeApiBase(options?.apiBaseUrl)
   const crossOrigin = isCrossOriginBase(base)
-  const credentialsRequest = path.startsWith('/auth/') || path.startsWith('/invites/')
+  const publicAuthRequest = isPublicAuthPath(path)
   const defaultTimeout =
-    credentialsRequest || path === '/team' || path.startsWith('/team/') || path === '/teams' || path.startsWith('/teams/')
+    path.startsWith('/auth/') || path.startsWith('/invites/') || path === '/team' || path.startsWith('/team/') || path === '/teams' || path.startsWith('/teams/')
       ? 20000
       : undefined
   const timeoutMs = options?.timeoutMs ?? defaultTimeout
@@ -53,13 +57,20 @@ export async function apiFetch(
   }
 
   let { response, sentToken, epoch } = await perform()
-  if (response.status === 401 && !credentialsRequest) {
-    if (isTeamMode()) {
-      handleUnauthorizedResponse(sentToken, epoch)
-    } else if (epoch === getSessionEpoch()) {
-      await response.text().catch(() => '')
-      if (!isTeamMode() && handleUnauthorizedResponse(sentToken, epoch)) {
-        ;({ response } = await perform())
+  if (response.status === 401 && !publicAuthRequest) {
+    let wrongCurrentPassword = false
+    if (path === '/auth/password') {
+      const cloned = await response.clone().json().catch(() => null)
+      wrongCurrentPassword = cloned?.code === 'bad_credentials'
+    }
+    if (!wrongCurrentPassword) {
+      if (isTeamMode()) {
+        handleUnauthorizedResponse(sentToken, epoch)
+      } else if (epoch === getSessionEpoch()) {
+        await response.text().catch(() => '')
+        if (!isTeamMode() && handleUnauthorizedResponse(sentToken, epoch)) {
+          ;({ response } = await perform())
+        }
       }
     }
   }

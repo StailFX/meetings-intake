@@ -1,7 +1,6 @@
 import type { Browser, ViewportSize } from 'playwright'
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-const { chromium }: typeof import('playwright') = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
+import { LANDING_URL, runLandingBrowser, upcomingLandingDates } from './landing-browser.mts'
 
 async function exercise(browser: Browser, viewport: ViewportSize) {
   const page = await browser.newPage({ viewport, reducedMotion: 'reduce' })
@@ -19,25 +18,15 @@ async function exercise(browser: Browser, viewport: ViewportSize) {
     return panel.innerText()
   }
 
-  await page.goto('http://127.0.0.1:18865/les')
+  await page.goto(LANDING_URL)
   await action('Смета').click()
   const estimate = /Подготовить смету на запуск/
   if (mobile) {
     const publish = await action('Опубликовать в примере').boundingBox()
     assert.ok(publish)
-  assert.ok(publish.y >= 0 && publish.y + publish.height <= viewport.height)
+    assert.ok(publish.y >= 0 && publish.y + publish.height <= viewport.height)
   }
-  const now = new Date()
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
-  const addDaysIso = (n: number) => {
-    const d = new Date(local.getTime())
-    d.setUTCDate(d.getUTCDate() + n)
-    return d.toISOString().slice(0, 10)
-  }
-  const wedDelta = (3 - local.getUTCDay() + 7) % 7 || 7
-  const wedIso = addDaysIso(wedDelta)
-  const thuIso = addDaysIso(wedDelta + 1)
-  const ruDayMonth = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+  const { addDaysIso, wedIso, thuIso, ruDayMonth } = upcomingLandingDates()
   const digest = await open('Сводка')
   for (const detail of ['Илья', 'Собрать список гостей', 'Вера', 'Проверить страницу запуска', ruDayMonth(addDaysIso(2))]) {
     assert.ok(digest.includes(detail), 'Missing team context in summary: ' + detail)
@@ -74,10 +63,8 @@ async function exercise(browser: Browser, viewport: ViewportSize) {
   await page.close()
 }
 
-chromium.launch({ channel: 'chrome' }).then(async browser => {
-  try {
-    await exercise(browser, { width: 1440, height: 900 })
-    await exercise(browser, { width: 390, height: 844 })
-    console.log('Meeting story, corrected date, source, completion and return focus passed')
-  } finally { await browser.close() }
-}).catch(error => { console.error(error); process.exitCode = 1 })
+runLandingBrowser(async browser => {
+  await exercise(browser, { width: 1440, height: 900 })
+  await exercise(browser, { width: 390, height: 844 })
+  console.log('Meeting story, corrected date, source, completion and return focus passed')
+})

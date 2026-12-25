@@ -1,8 +1,7 @@
 import type { Browser, Locator, Page } from 'playwright'
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-const { chromium }: typeof import('playwright') = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
-const url = 'http://127.0.0.1:18865/les'
+import { LANDING_URL, runLandingBrowser, trackUnexpectedLandingRequests } from './landing-browser.mts'
+const url = LANDING_URL
 const modules = [
   ['Сводка', 'Ближайшие сроки'],
   ['Доска', 'Ожидают ответа'],
@@ -19,14 +18,7 @@ async function exercise(browser: Browser) {
   page.on('console', message => {
     if (message.type() === 'error' && !message.location().url.endsWith('/api/auth/me')) errors.push(message.text())
   })
-  page.on('request', req => {
-    const target = new URL(req.url())
-    if (target.protocol === 'data:') return
-    if (target.origin !== new URL(url).origin || req.method() !== 'GET' ||
-        (target.pathname.startsWith('/api/') && !['/api/auth/me', '/api/session'].includes(target.pathname))) {
-      errors.push(req.method() + ' ' + target.pathname)
-    }
-  })
+  trackUnexpectedLandingRequests(page, url, { includeMethod: true, target: errors })
   const button = (name: string, root: Page | Locator = page) => root.getByRole('button', { name, exact: true })
   const tab = (name: string) => page.getByRole('tab', { name, exact: true })
   const focusIs = async (node: Locator) => assert.ok(await node.evaluate(el => el === document.activeElement))
@@ -122,6 +114,4 @@ async function exercise(browser: Browser) {
   console.log('Showcase, mobile disclosures, agenda, FAQ, navigation, network and layout passed')
 }
 
-chromium.launch({ channel: 'chrome' }).then(async browser => {
-  try { await exercise(browser) } finally { await browser.close() }
-}).catch(error => { console.error(error); process.exitCode = 1 })
+runLandingBrowser(exercise)

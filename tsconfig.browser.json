@@ -10,5 +10,5 @@
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true
   },
-  "include": ["tests/*.browser.mts", "tests/meeting-date.mts", "tests/browser.d.ts"]
+  "include": ["tests/*.browser.mts", "tests/landing-browser.mts", "tests/meeting-date.mts", "tests/browser.d.ts"]
 }

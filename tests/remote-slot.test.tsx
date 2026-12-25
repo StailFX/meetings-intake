@@ -265,20 +265,21 @@ test('resolveRemoteUrl adds cache-busting build param for develop builds on any 
   expect(new URL(insecure).searchParams.has('build')).toBe(false)
 })
 
-test('MutationObserver reveals remote when skeleton class is removed and getTask readCache is bounded', async () => {
+test('MutationObserver reveals remote when aria-busy clears and getTask readCache evicts oldest entries beyond 30', async () => {
   const cache = createRemoteWarmCache()
   const getTask = jest.fn(async (id: string) => ({ id }))
   let servicesRef!: { getTask: (id: string) => Promise<{ id: string }> }
-  let skeletonEl!: HTMLDivElement
+  let statusEl!: HTMLDivElement
 
   load.mockResolvedValue({
     contractVersion: 1,
     mount(outlet: HTMLElement, ctx: { services: { getTask: (id: string) => Promise<{ id: string }> } }) {
       servicesRef = ctx.services
-      skeletonEl = document.createElement('div')
-      skeletonEl.className = 'rb-skeleton-grid'
-      skeletonEl.textContent = 'Контент готов'
-      outlet.appendChild(skeletonEl)
+      statusEl = document.createElement('div')
+      statusEl.setAttribute('role', 'status')
+      statusEl.setAttribute('aria-busy', 'true')
+      statusEl.textContent = 'Контент готов'
+      outlet.appendChild(statusEl)
       return { unmount: jest.fn() }
     },
   })
@@ -291,21 +292,32 @@ test('MutationObserver reveals remote when skeleton class is removed and getTask
       context={{ services: { getTask } }}
     />,
   )
-  await waitFor(() => expect(skeletonEl).toBeTruthy())
+  await waitFor(() => expect(statusEl).toBeTruthy())
   expect(view.container.querySelector('.rs-remote-outlet')?.getAttribute('data-pending')).toBe('true')
 
   act(() => {
-    skeletonEl.className = 'rb-content'
+    statusEl.removeAttribute('aria-busy')
+    statusEl.removeAttribute('role')
   })
   await waitFor(() =>
     expect(view.container.querySelector('.rs-remote-outlet')?.getAttribute('data-pending')).toBeNull(),
   )
 
-  // Populate 35 distinct getTask calls -> bounded to 30 entries
+  // Populate 35 distinct getTask calls -> bounded to 30 most recent entries.
   for (let i = 0; i < 35; i++) {
     await servicesRef.getTask(`task-${i}`)
   }
-  const entry = cache.entries.get('board')
-  expect(entry?.activity.readCache.size).toBe(30)
+  expect(getTask).toHaveBeenCalledTimes(35)
+
+  // Detach the warm-cached slot (inactive tab): recent task-34 is served from readCache,
+  // while evicted oldest task-0 misses cache and refetches from the underlying service.
+  view.unmount()
+  const hit = await servicesRef.getTask('task-34')
+  expect(hit).toEqual({ id: 'task-34' })
+  expect(getTask).toHaveBeenCalledTimes(35)
+
+  const evicted = await servicesRef.getTask('task-0')
+  expect(evicted).toEqual({ id: 'task-0' })
+  expect(getTask).toHaveBeenCalledTimes(36)
   cache.dispose()
 })

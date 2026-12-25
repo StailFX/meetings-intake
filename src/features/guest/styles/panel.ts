@@ -1,6 +1,6 @@
 import { keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
-import { replicaTheme as theme } from '../../../theme'
+import { replicaTheme as theme, workspaceColors } from '../../../theme'
 
 export const Panel = styled.section`
   box-sizing: border-box;
@@ -27,13 +27,13 @@ export const Panel = styled.section`
   article > button {
     color: ${theme.red};
     background: transparent;
-    border-color: #e9cbc8;
+    border-color: ${workspaceColors.status.danger.borderAlt};
     box-shadow: none;
   }
-  article > button:hover:not(:disabled) { background: #fff3f1; color: #832e26; border-color: #d6968a; }
+  article > button:hover:not(:disabled) { background: ${workspaceColors.status.danger.softBg}; color: ${workspaceColors.status.danger.deep}; border-color: ${workspaceColors.status.danger.border}; }
   h1, h2, p { margin: 0; }
   h2 { font-size: 20px; letter-spacing: -0.03em; line-height: 1.25; }
-  [role=alert] { color: #a52922; }
+  [role=alert] { color: ${workspaceColors.status.danger.text}; }
   @media (max-width: 680px) {
     padding: 16px;
     gap: 16px;

@@ -1,5 +1,5 @@
 import styled from '@emotion/styled'
-import { resolveTheme, waveBreatheKeyframes } from '../../../theme'
+import { resolveTheme, waveBreatheKeyframes, workspaceColors } from '../../../theme'
 
 export const SourcesHero = styled.div`
   position: relative;
@@ -8,14 +8,14 @@ export const SourcesHero = styled.div`
   border-radius: ${({ theme }) => resolveTheme(theme).radii.hero};
   background:
     radial-gradient(circle at 86% 24%, rgba(216, 246, 162, 0.2), transparent 52%),
-    linear-gradient(135deg, #0d322b 0%, #13443a 62%, #185145 100%);
-  color: #fff;
+    linear-gradient(135deg, ${workspaceColors.ink.pineDeep} 0%, ${workspaceColors.ink.pineHeroMid} 62%, ${workspaceColors.ink.pineHeroEnd} 100%);
+  color: ${workspaceColors.surface.white};
   padding: clamp(20px, 3vw, 28px) clamp(20px, 3vw, 32px);
   margin-bottom: 20px;
   box-shadow: ${({ theme }) => resolveTheme(theme).shadows.hero};
 
   h1, .rs-hero-meta, .rs-eyebrow { max-width: 78%; }
-  h1 { font-size: clamp(24px, 3.4vw, 38px); color: #fff; }
+  h1 { font-size: clamp(24px, 3.4vw, 38px); color: ${workspaceColors.surface.white}; }
   .rs-hero-wave i { animation: ${waveBreatheKeyframes} 4.2s ease-in-out infinite; }
 
   @media (max-width: 520px) {
@@ -61,4 +61,12 @@ export const SourcesMeetingCard = styled.li`
     padding-inline: 10px;
     font-size: 13px;
   }
+`
+
+export const SourcesNoticeBanner = styled.div`
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  background: ${({ theme }) => resolveTheme(theme).surfaceSoft};
+  border-color: ${({ theme }) => resolveTheme(theme).borderStrong};
+  color: ${({ theme }) => resolveTheme(theme).pineDeep};
 `

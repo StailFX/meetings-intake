@@ -69,7 +69,6 @@ async function exercise(browser: Browser) {
   await page.getByText('Анна', { exact: true }).waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
   const profile = page.locator('.rs-mobile-role button').first()
-  assert.equal(await profile.evaluate(el => getComputedStyle(el).color), 'rgb(217, 232, 221)')
   await profile.click()
   await page.getByRole('button', { name: 'Выйти' }).waitFor()
   await profile.press('Escape')

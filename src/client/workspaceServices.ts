@@ -15,8 +15,8 @@ export function createApiServices(getActor: () => string, apiBaseUrl?: string) {
   }
 
   return {
-    async listMeetings(): Promise<MeetingSummary[]> {
-      const data = await request<{ meetings?: unknown }>('/runs')
+    async listMeetings(signal?: AbortSignal): Promise<MeetingSummary[]> {
+      const data = await request<{ meetings?: unknown }>('/runs', undefined, signal ? { signal } : undefined)
       return requireArray<MeetingSummary>(data?.meetings, '/runs')
     },
     ...createSourceApi(request),

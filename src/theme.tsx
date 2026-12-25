@@ -1,6 +1,7 @@
 import createCache, { type EmotionCache } from '@emotion/cache'
 import { CacheProvider, ThemeProvider } from '@emotion/react'
-import { useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, type ReactNode } from 'react'
+import { guestColors as _guestColors } from './runtime/guestColors'
 import {
   replicaTheme as _replicaTheme,
   resolveTheme as _resolveTheme,
@@ -10,8 +11,11 @@ import {
   waveBreatheKeyframes as _waveBreatheKeyframes,
   type ReplicaTheme,
 } from './runtime/themeTokens'
+import { workspaceColors as _workspaceColors } from './runtime/workspaceColors'
 
 export type { ReplicaTheme }
+export const guestColors = _guestColors
+export const workspaceColors = _workspaceColors
 export const replicaTheme = _replicaTheme
 export const resolveTheme = _resolveTheme
 export const shimmerKeyframes = _shimmerKeyframes
@@ -35,6 +39,8 @@ function getDefaultEmotionCache(): EmotionCache {
   return sharedClientCache
 }
 
+const IntakeProviderContext = createContext(false)
+
 export function IntakeEmotionProvider({
   children,
   cache,
@@ -42,10 +48,17 @@ export function IntakeEmotionProvider({
   children: ReactNode
   cache?: EmotionCache
 }) {
-  const emotionCache = useMemo(() => cache ?? getDefaultEmotionCache(), [cache])
+  const hasParentProvider = useContext(IntakeProviderContext)
+  const emotionCache = useMemo(
+    () => (hasParentProvider && !cache ? null : (cache ?? getDefaultEmotionCache())),
+    [cache, hasParentProvider],
+  )
+  if (!emotionCache) return <>{children}</>
   return (
-    <CacheProvider value={emotionCache}>
-      <ThemeProvider theme={replicaTheme}>{children}</ThemeProvider>
-    </CacheProvider>
+    <IntakeProviderContext.Provider value={true}>
+      <CacheProvider value={emotionCache}>
+        <ThemeProvider theme={replicaTheme}>{children}</ThemeProvider>
+      </CacheProvider>
+    </IntakeProviderContext.Provider>
   )
 }

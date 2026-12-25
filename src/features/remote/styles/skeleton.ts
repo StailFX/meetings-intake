@@ -1,5 +1,5 @@
 import styled from '@emotion/styled'
-import { resolveTheme, shimmerKeyframes } from '../../../theme'
+import { resolveTheme, shimmerKeyframes, workspaceColors } from '../../../theme'
 
 export const SkeletonHead = styled.div`
   display: grid;
@@ -57,7 +57,7 @@ export const SkeletonLane = styled.div`
   gap: 12px;
   padding: 16px;
   border-radius: 16px;
-  background: #eef2ea;
+  background: ${workspaceColors.surface.skeleton};
   border: 1px solid rgba(16, 63, 54, 0.08);
 `
 
@@ -66,7 +66,7 @@ export const SkeletonCardBox = styled.div`
   gap: 10px;
   padding: 16px;
   border-radius: 13px;
-  background: #ffffff;
+  background: ${workspaceColors.surface.white};
   border: 1px solid rgba(16, 63, 54, 0.08);
 `
 
@@ -74,7 +74,7 @@ export const SkeletonBar = styled.div<{ $width?: string; $height?: string; $radi
   width: ${({ $width }) => $width ?? '100%'};
   height: ${({ $height }) => $height ?? '16px'};
   border-radius: ${({ $radius }) => $radius ?? '10px'};
-  background: linear-gradient(90deg, #e8efe4 25%, #f4f7f1 50%, #e8efe4 75%);
+  background: linear-gradient(90deg, ${workspaceColors.surface.shimmerBase} 25%, ${workspaceColors.surface.shimmerPeak} 50%, ${workspaceColors.surface.shimmerBase} 75%);
   background-size: 200% 100%;
   animation: ${shimmerKeyframes} 1.45s ease-in-out infinite;
   @media (prefers-reduced-motion: reduce) { animation: none !important; }

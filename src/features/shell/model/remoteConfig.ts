@@ -82,7 +82,7 @@ export function buildRemoteSlotConfig({
       cacheSlot: 'followup',
       url: moduleUrls.followup,
       title: 'Сводка',
-      mountKey: `followup:${teamScope}:${billing?.plan ?? 'default'}${search}`,
+      mountKey: `followup:${teamScope}:${billing?.plan ?? 'default'}:${billing?.monthlyRunsUsed ?? ''}:${billing?.monthlyRunsLimit ?? ''}${search}`,
       context: { ...common, route: search ? `${target.route}${search}` : target.route, actor, ...(billing ? { billing } : {}) },
     }
   }

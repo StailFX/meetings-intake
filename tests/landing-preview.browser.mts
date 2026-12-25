@@ -1,23 +1,14 @@
 import type { Browser } from 'playwright'
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-const { chromium }: typeof import('playwright') = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
-const base = 'http://127.0.0.1:18865/les'
+import { LANDING_URL, runLandingBrowser, trackUnexpectedLandingRequests, upcomingLandingDates } from './landing-browser.mts'
+const base = LANDING_URL
 
 async function exercise(browser: Browser) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   page.setDefaultTimeout(5000)
   const errors: string[] = []
-  const unexpected: string[] = []
   page.on('pageerror', err => errors.push(err.message))
-  page.on('request', request => {
-    const url = new URL(request.url())
-    if (url.protocol === 'data:' || url.protocol === 'blob:') return
-    if (url.origin !== new URL(base).origin || request.method() !== 'GET' ||
-        (url.pathname.startsWith('/api/') && !['/api/auth/me', '/api/session'].includes(url.pathname))) {
-      unexpected.push(url.pathname)
-    }
-  })
+  const unexpected = trackUnexpectedLandingRequests(page, base)
   const example = page.getByRole('region', { name: 'Как из реплики получается поручение' })
   const status = example.getByRole('status')
   const button = (name: string) => page.getByRole('button', { name, exact: true })
@@ -52,23 +43,7 @@ async function exercise(browser: Browser) {
   assert.ok(await button('Опубликовать в примере').isDisabled())
   await page.keyboard.press('Home')
   await text('Подготовить смету на запуск')
-  const todayIso = (() => {
-    const now = new Date()
-    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
-  })()
-  const wedIso = (() => {
-    const now = new Date()
-    const d = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
-    const delta = (3 - d.getUTCDay() + 7) % 7 || 7
-    d.setUTCDate(d.getUTCDate() + delta)
-    return d.toISOString().slice(0, 10)
-  })()
-  const thuIso = (() => {
-    const d = new Date(`${wedIso}T00:00:00Z`)
-    d.setUTCDate(d.getUTCDate() + 1)
-    return d.toISOString().slice(0, 10)
-  })()
-  const ruDayMonth = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+  const { todayIso, wedIso, thuIso, ruDayMonth } = upcomingLandingDates()
   await page.getByRole('button', { name: new RegExp(`Срок.*${ruDayMonth(wedIso)}`) }).click()
   await page.locator(`[role="gridcell"][data-date="${thuIso}"]`).click()
   await button('К цитате').click()
@@ -138,6 +113,4 @@ async function exercise(browser: Browser) {
   console.log('Hero, dates, source, statuses, audio, keyboard, reduced motion, isolation and guest routes passed')
 }
 
-chromium.launch({ channel: 'chrome' }).then(async browser => {
-  try { await exercise(browser) } finally { await browser.close() }
-}).catch(error => { console.error(error); process.exitCode = 1 })
+runLandingBrowser(exercise)

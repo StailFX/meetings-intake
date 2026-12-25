@@ -1,5 +1,5 @@
 import { css } from '@emotion/react'
-import { replicaTheme as theme } from '../../../theme'
+import { replicaTheme as theme, workspaceColors } from '../../../theme'
 
 export const teamBillingCss = css`
   .tm-plan-head {
@@ -17,10 +17,10 @@ export const teamBillingCss = css`
     border-radius: 999px;
     font-size: 12px;
     font-weight: 700;
-    background: #e6f4ea;
-    color: #196444;
+    background: ${workspaceColors.status.success.bg};
+    color: ${workspaceColors.status.success.ink};
   }
-  .tm-plan-badge[data-plan='free'] { background: #eef1ef; color: #465b53; }
+  .tm-plan-badge[data-plan='free'] { background: ${workspaceColors.surface.mutedPill}; color: ${workspaceColors.ink.muted}; }
   .tm-plan-usage { display: grid; gap: 8px; }
   .tm-plan-quota { margin: 0; font-size: 14px; color: ${theme.ink}; font-variant-numeric: tabular-nums; }
   .tm-plan-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -30,14 +30,14 @@ export const teamBillingCss = css`
     padding: 14px 16px;
     border-radius: 14px;
     border: 1.5px solid ${theme.border};
-    background: #fafcf9;
+    background: ${workspaceColors.surface.soft};
     text-align: left;
     align-content: start;
     transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
   }
   .tm-plan-card[data-active='true'] {
     border-color: ${theme.pine};
-    background: #f2f8f1;
+    background: ${workspaceColors.surface.planTint};
     box-shadow: 0 6px 18px -12px rgba(16, 63, 54, 0.32);
   }
   .tm-plan-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }

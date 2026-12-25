@@ -72,14 +72,14 @@ export function useAgendaSources(
 
   useEffect(() => {
     if (!host?.teamMode) return
-    let active = true
-    void apiJson<{ members?: { name?: string }[] }>('/team/members')
+    const controller = new AbortController()
+    void apiJson<{ members?: { name?: string }[] }>('/team/members', undefined, { signal: controller.signal })
       .then((data) => {
-        if (!active || !Array.isArray(data?.members)) return
+        if (controller.signal.aborted || !Array.isArray(data?.members)) return
         setTeamLeads([...new Set(data.members.map((m) => (m?.name ?? '').trim()).filter(Boolean))])
       })
-      .catch(() => {})
-    return () => { active = false }
+      .catch(() => { /* autocomplete list is optional; manual lead entry remains available */ })
+    return () => { controller.abort() }
   }, [host?.teamMode])
 
   return {

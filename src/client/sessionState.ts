@@ -1,4 +1,6 @@
-export const SESSION_TOKEN_KEY = 'replica.session.token.v1'
+import { SESSION_TOKEN_KEY } from '@replica/ui/runtime'
+
+export { SESSION_TOKEN_KEY }
 
 let teamMode = false
 let signedOut = false

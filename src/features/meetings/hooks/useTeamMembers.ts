@@ -5,10 +5,10 @@ export function useTeamMemberNames(enabled: boolean): string[] {
   const [names, setNames] = useState<string[]>([])
   useEffect(() => {
     if (!enabled || typeof apiJson !== 'function') return
-    let active = true
-    void apiJson<{ members?: { name?: string }[] }>('/team/members')
+    const controller = new AbortController()
+    void apiJson<{ members?: { name?: string }[] }>('/team/members', undefined, { signal: controller.signal })
       .then((data) => {
-        if (!active || !Array.isArray(data?.members)) return
+        if (controller.signal.aborted || !Array.isArray(data?.members)) return
         const seen = new Set<string>()
         const next: string[] = []
         for (const m of data.members) {
@@ -21,8 +21,8 @@ export function useTeamMemberNames(enabled: boolean): string[] {
         }
         setNames(next)
       })
-      .catch(() => {})
-    return () => { active = false }
+      .catch(() => { /* autocomplete list is optional; participants can still be entered manually */ })
+    return () => { controller.abort() }
   }, [enabled])
   return names
 }

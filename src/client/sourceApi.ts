@@ -11,6 +11,18 @@ type ImportedSummary = Pick<MeetingSummary, 'id' | 'title' | 'meetingDate' | 'se
   sourceRevisionId: string
 } & Partial<Pick<MeetingSummary, 'timeZone' | 'participants'>>
 
+function isSourceSearchResult(value: unknown): value is SourceSearchResult {
+  if (typeof value !== 'object' || value === null) return false
+  const candidate = value as Record<string, unknown>
+  return (
+    typeof candidate.meetingId === 'string' &&
+    typeof candidate.meetingTitle === 'string' &&
+    typeof candidate.meetingDate === 'string' &&
+    typeof candidate.segmentId === 'string' &&
+    typeof candidate.text === 'string'
+  )
+}
+
 export function createSourceApi(request: ScopedRequest) {
   return {
     async listSourceMeetings(): Promise<SourceListItem[]> {
@@ -54,7 +66,7 @@ export function createSourceApi(request: ScopedRequest) {
       const data = await request<{ results?: unknown }>(
         '/sources/search?' + new URLSearchParams({ q: trimmed }).toString(),
       )
-      return Array.isArray(data?.results) ? (data.results as SourceSearchResult[]) : []
+      return Array.isArray(data?.results) ? data.results.filter(isSourceSearchResult) : []
     },
     async getSource(meetingId: string, segmentId?: string | null): Promise<SourcePayload> {
       const base = '/sources/' + encodeURIComponent(meetingId)

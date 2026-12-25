@@ -1,4 +1,5 @@
 import { css } from '@emotion/react'
+import { workspaceColors } from '../../../theme'
 
 export const shellNavFootCss = css`
   .rs-side-plan {
@@ -9,7 +10,7 @@ export const shellNavFootCss = css`
     border-radius: 12px;
     border: 1px solid rgba(255, 255, 255, 0.14);
     background: rgba(255, 255, 255, 0.06);
-    color: #e4f2e8;
+    color: ${workspaceColors.nav.foot};
     text-decoration: none;
     font-size: 12px;
     transition: background-color 160ms ease, border-color 160ms ease;
@@ -23,7 +24,7 @@ export const shellNavFootCss = css`
     margin-top: auto;
     border-top: 1px solid rgba(255, 255, 255, 0.1);
     padding: 14px 8px 0;
-    color: #c1d5ca;
+    color: ${workspaceColors.nav.footMuted};
     font-size: 12px;
     display: grid;
     gap: 10px;

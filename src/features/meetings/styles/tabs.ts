@@ -1,5 +1,5 @@
 import { css } from '@emotion/react'
-import { replicaTheme } from '../../../theme'
+import { replicaTheme, workspaceColors } from '../../../theme'
 
 export const meetingsTabsStyles = css`
   .replica-import .ri-plan-alert {
@@ -11,9 +11,9 @@ export const meetingsTabsStyles = css`
     margin-top: 12px;
     padding: 12px 14px;
     border-radius: 12px;
-    background: #fef4e2;
+    background: ${workspaceColors.status.warning.tabBg};
     border: 1px solid rgba(200, 132, 29, 0.28);
-    color: #8a560f;
+    color: ${workspaceColors.status.warning.tabInk};
     font-size: 13.5px;
     line-height: 1.45;
   }
@@ -27,7 +27,7 @@ export const meetingsTabsStyles = css`
     margin-bottom: 14px;
     padding: 10px 14px;
     border-radius: 12px;
-    background: #eff6ec;
+    background: ${workspaceColors.surface.tabActive};
     border: 1px solid rgba(16, 63, 54, 0.16);
     color: var(--ri-pine);
     font-size: 13.5px;
@@ -37,7 +37,7 @@ export const meetingsTabsStyles = css`
     position: relative;
     gap: 4px;
     padding: 4px;
-    background: #edf3ea;
+    background: ${workspaceColors.surface.badge};
     border: 0;
     border-radius: 14px;
   }

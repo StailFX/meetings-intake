@@ -1,5 +1,5 @@
 import styled from '@emotion/styled'
-import { resolveTheme, shimmerKeyframes } from '../../../theme'
+import { resolveTheme, shimmerKeyframes, workspaceColors } from '../../../theme'
 
 export const DialogForm = styled.form`
   display: grid;
@@ -19,11 +19,11 @@ export const DialogQuote = styled.blockquote`
   margin: 0;
   padding: 10px 12px;
   border-radius: 10px;
-  background: #f5f8f4;
-  border-left: 3px solid #2b7548;
+  background: ${workspaceColors.surface.dialog};
+  border-left: 3px solid ${workspaceColors.ink.focus};
   overflow-wrap: anywhere;
   font-size: 13px;
-  color: #2d453c;
+  color: ${workspaceColors.ink.dialog};
 `
 
 export const ModalError = styled.p`
@@ -46,7 +46,7 @@ export const SourcesSkeletonCard = styled.div`
 
 export const SourcesSkeletonBar = styled.div`
   border-radius: 10px;
-  background: linear-gradient(90deg, #e8efe4 25%, #f4f7f1 50%, #e8efe4 75%);
+  background: linear-gradient(90deg, ${workspaceColors.surface.shimmerBase} 25%, ${workspaceColors.surface.shimmerPeak} 50%, ${workspaceColors.surface.shimmerBase} 75%);
   background-size: 200% 100%;
   animation: ${shimmerKeyframes} 1.45s ease-in-out infinite;
 

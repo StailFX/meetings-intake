@@ -131,3 +131,29 @@ test('speaker prefill matches participants case-insensitively and preserves unma
   dialog = await screen.findByRole('dialog', { name: 'Создать поручение из реплики' })
   expect(within(dialog).getByRole('combobox', { name: 'Исполнитель' }).textContent).toContain('Гость')
 })
+
+test('rapid meetingId switch discards a late response from the previous meeting', async () => {
+  const services = createSandboxServices()
+  let resolveFirst!: (payload: SourcePayload) => void
+  const secondPayload: SourcePayload = {
+    ...transcript,
+    meeting: { ...transcript.meeting, id: 'm2', title: 'Актуальная встреча' },
+    segments: [{ id: 'r2:s1', speaker: 'Олег', text: 'Актуальная реплика' }],
+  }
+  jest.spyOn(services, 'getSource')
+    .mockImplementationOnce(() => new Promise<SourcePayload>((r) => { resolveFirst = r }))
+    .mockResolvedValueOnce(secondPayload)
+
+  const view = render(
+    <SourcesScreen listPath="/sources" writable={false} followupEnabled={false} meetingId="m1" services={services} navigate={jest.fn()} />,
+  )
+  view.rerender(
+    <SourcesScreen listPath="/sources" writable={false} followupEnabled={false} meetingId="m2" services={services} navigate={jest.fn()} />,
+  )
+  expect(await screen.findByText('Актуальная реплика')).toBeTruthy()
+
+  // Resolving stale m1 late must NOT replace m2 on screen.
+  await act(async () => { resolveFirst(transcript) })
+  expect(screen.getByText('Актуальная реплика')).toBeTruthy()
+  expect(screen.queryByText('Обсудили договор')).toBeNull()
+})

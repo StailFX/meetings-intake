@@ -1,5 +1,5 @@
 import { css } from '@emotion/react'
-import { replicaTheme } from '../../../theme'
+import { replicaTheme, workspaceColors } from '../../../theme'
 
 export const shellNavBrandCss = css`
   .rs-brand-row {
@@ -13,7 +13,7 @@ export const shellNavBrandCss = css`
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    color: #fff;
+    color: ${workspaceColors.surface.white};
     text-decoration: none;
     font-size: 23px;
     font-weight: 740;
@@ -67,7 +67,7 @@ export const shellNavBrandCss = css`
     gap: 12px;
     padding: 10px 12px;
     border-radius: 11px;
-    color: #d6e6dc;
+    color: ${workspaceColors.nav.brand};
     text-decoration: none;
     font-weight: 600;
     font-size: 14px;
@@ -77,12 +77,12 @@ export const shellNavBrandCss = css`
       color ${replicaTheme.motion.fast} ease,
       transform 80ms var(--rs-ease);
   }
-  .rs-nav-item:hover { background: rgba(255, 255, 255, 0.08); color: #ffffff; }
+  .rs-nav-item:hover { background: rgba(255, 255, 255, 0.08); color: ${workspaceColors.surface.white}; }
   .rs-nav-item:active { transform: scale(0.985); }
   .rs-nav-item.rs-nav-on,
   .rs-nav-item.rs-nav-on:hover {
     background: transparent;
-    color: #0f342c;
+    color: ${workspaceColors.ink.pineDark};
     transform: none;
     transition:
       background-color ${replicaTheme.motion.fast} ease,

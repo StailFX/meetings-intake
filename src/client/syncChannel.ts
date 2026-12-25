@@ -1,3 +1,4 @@
+import { SYNC_CHANNEL_NAME, isMatchingSyncScope } from '@replica/ui/runtime'
 import { sandbox } from '../releaseRuntime'
 import { normalizeApiBase } from './httpSignals'
 import {
@@ -8,7 +9,7 @@ import {
 } from './sessionState'
 import type { SyncEntity } from './types'
 
-const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('replica-sync-v1')
+const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(SYNC_CHANNEL_NAME)
 ;(channel as { unref?: () => void } | undefined)?.unref?.()
 const listeners = new Map<SyncEntity, Set<() => void>>()
 
@@ -31,7 +32,7 @@ function emitLocal(entity: SyncEntity) {
 channel?.addEventListener('message', (event: MessageEvent<{ entity?: SyncEntity; scope?: unknown }>) => {
   const data = event.data
   if (!data?.entity) return
-  if (typeof data.scope === 'string' && data.scope !== getSyncScope()) return
+  if (!isMatchingSyncScope(data.scope, getSyncScope())) return
   emitLocal(data.entity)
 })
 

@@ -1,6 +1,6 @@
 import { css } from '@emotion/react'
 import styled from '@emotion/styled'
-import { resolveTheme, shimmerKeyframes, viewEnterKeyframes } from '../../../theme'
+import { resolveTheme, shimmerKeyframes, viewEnterKeyframes, workspaceColors } from '../../../theme'
 import { meetingsBaseStyles } from './base'
 import { meetingsDetailStyles } from './detail'
 import { meetingsFormStyles } from './form'
@@ -60,7 +60,7 @@ export const ImportFormCard = styled.form`
 
 export const ImportSkeletonBar = styled.div`
   border-radius: 10px;
-  background: linear-gradient(90deg, #e8efe4 25%, #f4f7f1 50%, #e8efe4 75%);
+  background: linear-gradient(90deg, ${workspaceColors.surface.shimmerBase} 25%, ${workspaceColors.surface.shimmerPeak} 50%, ${workspaceColors.surface.shimmerBase} 75%);
   background-size: 200% 100%;
   animation: ${shimmerKeyframes} 1.45s ease-in-out infinite;
 `

@@ -1,4 +1,5 @@
 import { css } from '@emotion/react'
+import { workspaceColors } from '../../../theme'
 
 export const meetingsFormStyles = css`
   .replica-import .ri-details { container-type: inline-size; padding-top: 16px; border-top: 1px solid var(--ri-line); }
@@ -16,7 +17,7 @@ export const meetingsFormStyles = css`
     max-width: 100%;
     padding: 3px 10px;
     border-radius: 999px;
-    background: #e7f0e4;
+    background: ${workspaceColors.surface.focus};
     color: var(--ri-pine);
     font-size: 12.5px;
     font-weight: 600;
@@ -30,9 +31,9 @@ export const meetingsFormStyles = css`
     gap: 6px;
     min-height: 40px;
     padding: 9px 16px;
-    border: 1.5px solid #cfd9d2;
+    border: 1.5px solid ${workspaceColors.border.control};
     border-radius: 10px;
-    background: #ffffff;
+    background: ${workspaceColors.surface.white};
     color: var(--ri-pine);
     font: inherit;
     font-size: 13.5px;
@@ -43,8 +44,8 @@ export const meetingsFormStyles = css`
   }
 
   .replica-import :is(.ri-actions > button, .ri-primary, .ri-card > button):hover:not(:disabled) {
-    background: #f1f6ec;
-    border-color: #afc2b5;
+    background: ${workspaceColors.surface.pillHover};
+    border-color: ${workspaceColors.border.controlHover};
     transform: translateY(-1px);
     box-shadow: 0 4px 12px -6px rgba(16, 63, 54, 0.18);
   }
@@ -55,7 +56,7 @@ export const meetingsFormStyles = css`
   .replica-import button.ri-primary {
     background: var(--ri-pine);
     border-color: var(--ri-pine);
-    color: #ffffff;
+    color: ${workspaceColors.surface.white};
   }
 
   .replica-import :is(.ri-actions > button, .ri-primary, .ri-card > button)[type="submit"]:hover:not(:disabled),

@@ -1,4 +1,5 @@
 import { css } from '@emotion/react'
+import { workspaceColors } from '../../../theme'
 
 export const agendaFiltersStyles = css`
   .replica-agenda .ra-saved {
@@ -32,28 +33,28 @@ export const agendaFiltersStyles = css`
     padding: 5px 11px;
     border-radius: 999px;
     border: 1px solid var(--ra-border);
-    background: #f5f8f3;
+    background: ${workspaceColors.surface.pill};
     color: var(--ra-muted);
     font-size: 12.5px;
     font-weight: 600;
     cursor: pointer;
     transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
   }
-  .replica-agenda .ra-filter-pill[aria-pressed='true'] { background: var(--ra-pine); border-color: var(--ra-pine); color: #ffffff; }
+  .replica-agenda .ra-filter-pill[aria-pressed='true'] { background: var(--ra-pine); border-color: var(--ra-pine); color: ${workspaceColors.surface.white}; }
 
   .replica-agenda .ra-lead-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
   .replica-agenda .ra-lead-chip {
     padding: 3px 9px;
     border-radius: 999px;
     border: 1px solid var(--ra-border);
-    background: #ffffff;
+    background: ${workspaceColors.surface.white};
     color: var(--ra-pine);
     font-size: 12px;
     font-weight: 560;
     cursor: pointer;
     transition: background-color 140ms ease, border-color 140ms ease;
   }
-  .replica-agenda .ra-lead-chip[aria-pressed='true'] { background: #e4efe5; border-color: var(--ra-pine); font-weight: 660; }
+  .replica-agenda .ra-lead-chip[aria-pressed='true'] { background: ${workspaceColors.surface.active}; border-color: var(--ra-pine); font-weight: 660; }
 
   .replica-agenda .ra-archived-badge {
     display: inline-flex;
@@ -63,12 +64,12 @@ export const agendaFiltersStyles = css`
     border-radius: 999px;
     font-size: 11px;
     font-weight: 650;
-    background: #edf1ef;
-    color: #465b53;
+    background: ${workspaceColors.surface.mutedChip};
+    color: ${workspaceColors.ink.muted};
     vertical-align: middle;
   }
 
   .replica-agenda .ra-summary-divider { width: 100%; height: 1px; background: var(--ra-border); margin: 4px 0; }
-  .replica-agenda .ra-danger-btn { color: #a52922; border-color: rgba(185, 56, 44, 0.28); }
-  .replica-agenda .ra-danger-btn:hover:not(:disabled) { background: #fdeceb; border-color: rgba(185, 56, 44, 0.45); }
+  .replica-agenda .ra-danger-btn { color: ${workspaceColors.status.danger.text}; border-color: rgba(185, 56, 44, 0.28); }
+  .replica-agenda .ra-danger-btn:hover:not(:disabled) { background: ${workspaceColors.status.danger.pillBg}; border-color: rgba(185, 56, 44, 0.45); }
 `

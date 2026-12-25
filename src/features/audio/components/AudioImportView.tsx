@@ -37,9 +37,14 @@ export function AudioImportView({ children, meeting, ...rest }: AudioImportProps
       <span role="timer">{timecode(state.elapsed)}</span>
       <Button variant="secondary" type="button" onClick={state.stop}>Остановить</Button>
     </div>}
-    {state.file && <div className="ri-actions">
-      <Button variant="secondary" type="button" onClick={() => downloadRecording(state.file!)}>Скачать запись</Button>
-    </div>}
+    {state.file && (() => {
+      const recordingFile = state.file
+      return (
+        <div className="ri-actions">
+          <Button variant="secondary" type="button" onClick={() => downloadRecording(recordingFile)}>Скачать запись</Button>
+        </div>
+      )
+    })()}
     {(state.file || state.job) && !segments.length && <span className="ri-file-name">{state.file?.name ?? state.job?.fileName ?? 'Аудиозапись'}</span>}
     {!state.error && (state.cancelling || state.elapsed === -1 || ((state.file || state.job) && !segments.length)) && (
       <div role="status">

@@ -1,13 +1,13 @@
 import { css } from '@emotion/react'
-import { replicaTheme as theme } from '../../../theme'
+import { replicaTheme as theme, workspaceColors } from '../../../theme'
 
 export const cardActionsCss = css`
   .access-alert {
     padding: 10px 14px;
     border-radius: 12px;
-    background: #fff3f1;
-    border: 1px solid #f0c9c3;
-    color: #a52922;
+    background: ${workspaceColors.status.danger.softBg};
+    border: 1px solid ${workspaceColors.status.danger.borderSoft};
+    color: ${workspaceColors.status.danger.text};
     font-size: 13.5px;
     line-height: 1.45;
     font-weight: 520;

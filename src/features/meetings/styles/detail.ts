@@ -1,5 +1,5 @@
 import { css } from '@emotion/react'
-import { viewEnterKeyframes } from '../../../theme'
+import { viewEnterKeyframes, workspaceColors } from '../../../theme'
 
 export const meetingsDetailStyles = css`
   @media (prefers-reduced-motion: no-preference) {
@@ -22,8 +22,8 @@ export const meetingsDetailStyles = css`
     cursor: pointer;
     transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
   }
-  .ri-filter-pill:hover { background: #eef4ec; color: var(--ri-ink); }
-  .ri-filter-pill[aria-pressed='true'] { background: var(--ri-pine); border-color: var(--ri-pine); color: #fff; }
+  .ri-filter-pill:hover { background: ${workspaceColors.surface.hover}; color: var(--ri-ink); }
+  .ri-filter-pill[aria-pressed='true'] { background: var(--ri-pine); border-color: var(--ri-pine); color: ${workspaceColors.surface.white}; }
 
   .ri-status-badge {
     display: inline-flex;
@@ -33,12 +33,12 @@ export const meetingsDetailStyles = css`
     font-size: 11.5px;
     font-weight: 600;
   }
-  .ri-status-badge[data-status='transcribing'] { background: #e6f2fc; color: #16548a; }
-  .ri-status-badge[data-status='ready'] { background: #eef4ec; color: #1d5746; }
-  .ri-status-badge[data-status='draft'] { background: #fef3e1; color: #8c5310; }
-  .ri-status-badge[data-status='published'] { background: #e6f4ea; color: #196444; }
-  .ri-status-badge[data-status='archived'] { background: #edf1ef; color: #546962; }
-  .ri-status-badge[data-status='failed'] { background: #fceae8; color: #9c2f27; }
+  .ri-status-badge[data-status='transcribing'] { background: ${workspaceColors.status.info.bg}; color: ${workspaceColors.status.info.ink}; }
+  .ri-status-badge[data-status='ready'] { background: ${workspaceColors.surface.hover}; color: ${workspaceColors.ink.pineChip}; }
+  .ri-status-badge[data-status='draft'] { background: ${workspaceColors.status.warning.bg}; color: ${workspaceColors.status.warning.ink}; }
+  .ri-status-badge[data-status='published'] { background: ${workspaceColors.status.success.bg}; color: ${workspaceColors.status.success.ink}; }
+  .ri-status-badge[data-status='archived'] { background: ${workspaceColors.surface.mutedChip}; color: ${workspaceColors.ink.archived}; }
+  .ri-status-badge[data-status='failed'] { background: ${workspaceColors.status.danger.bg}; color: ${workspaceColors.status.danger.ink}; }
 
   .ri-audio-drafts {
     display: grid;
@@ -53,7 +53,7 @@ export const meetingsDetailStyles = css`
     padding: 12px 14px;
     border-radius: 12px;
     border: 1px solid var(--ri-border);
-    background: #f8fbf7;
+    background: ${workspaceColors.surface.tint};
   }
   .ri-audio-draft-head {
     display: flex;
@@ -71,15 +71,15 @@ export const meetingsDetailStyles = css`
     padding: 3px 10px;
     border-radius: 999px;
     border: 1px solid var(--ri-border);
-    background: #fafcf9;
+    background: ${workspaceColors.surface.soft};
     color: var(--ri-ink);
     font-size: 12.5px;
     font-weight: 520;
     cursor: pointer;
     transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
   }
-  .ri-member-chip:hover { background: #eef4ec; border-color: #b7cfc3; }
-  .ri-member-chip[aria-pressed='true'] { background: #e3f0e5; border-color: var(--ri-pine); color: var(--ri-pine); font-weight: 600; }
+  .ri-member-chip:hover { background: ${workspaceColors.surface.hover}; border-color: ${workspaceColors.border.chipHover}; }
+  .ri-member-chip[aria-pressed='true'] { background: ${workspaceColors.surface.selected}; border-color: var(--ri-pine); color: var(--ri-pine); font-weight: 600; }
 
   .ri-head-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
   .ri-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; }

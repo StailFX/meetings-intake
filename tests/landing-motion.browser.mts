@@ -1,16 +1,13 @@
 import type { Browser } from 'playwright'
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-const engines: typeof import('playwright') = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
-const engine = process.env.BROWSER || 'chromium'
-if (engine !== 'chromium' && engine !== 'webkit' && engine !== 'firefox') throw new Error('Unsupported browser ' + engine)
+import { LANDING_URL, runLandingBrowser, type LandingBrowserEngine } from './landing-browser.mts'
 
-async function exercise(browser: Browser) {
+async function exercise(browser: Browser, engine: LandingBrowserEngine) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' })
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   page.setDefaultTimeout(5000)
-  await page.goto('http://127.0.0.1:18865/les')
+  await page.goto(LANDING_URL)
   const showcase = page.locator('[data-showcase]')
   const tab = (name: string) => showcase.getByRole('tab', { name, exact: true })
   const mobile = (name: string) => showcase.getByRole('button', { name, exact: true })
@@ -85,6 +82,4 @@ async function exercise(browser: Browser) {
   console.log('Smooth navigation, section entrance, stable tabs, accordion and reduced motion passed in', engine)
 }
 
-engines[engine].launch(engine === 'chromium' ? { channel: 'chrome' } : {}).then(async browser => {
-  try { await exercise(browser) } finally { await browser.close() }
-}).catch(error => { console.error(error); process.exitCode = 1 })
+runLandingBrowser(exercise, { allowEngines: ['chromium', 'webkit', 'firefox'] })

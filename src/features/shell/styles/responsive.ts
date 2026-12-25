@@ -1,4 +1,5 @@
 import { css } from '@emotion/react'
+import { workspaceColors } from '../../../theme'
 
 /*
  * Responsive rules for ShellLayout, Sidebar, SidebarInner, TopBar and
@@ -24,7 +25,7 @@ export const shellResponsiveCss = css`
       align-items: center;
       gap: 6px;
       font-size: 12px;
-      color: #d9e8dd;
+      color: ${workspaceColors.nav.responsive};
     }
     .rs-mobile-role-picker [role="combobox"] { min-height: 44px; }
     .rs-mobile-role-picker > div { width: min(42vw, 180px); color: var(--rs-ink); }

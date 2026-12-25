@@ -1,7 +1,6 @@
 import type { Browser, Locator, Page } from 'playwright'
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-const { chromium }: typeof import('playwright') = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
+import { runLandingBrowser } from './landing-browser.mts'
 const base = process.env.F4_TEST_URL || 'http://localhost:5173'
 
 async function exercise(browser: Browser) {
@@ -234,7 +233,4 @@ async function exercise(browser: Browser) {
   console.log('Guest home, keyboard, registration, login and audio deep link passed')
 }
 
-;(async () => {
-  const browser = await chromium.launch({channel: 'chrome'})
-  try { await exercise(browser) } finally { await browser.close() }
-})().catch(err => { console.error(err); process.exitCode = 1 })
+runLandingBrowser(exercise)

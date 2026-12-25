@@ -2,7 +2,7 @@ import { ActionPill, Button, ButtonBase } from '@replica/ui'
 import type { SourcePayload } from '../../../apiClient'
 import { formatSourceDate, pluralizeRu, type readReturnRoute } from '../model/format'
 import type { SourceLinkBuilder } from '../model/types'
-import { SourcesHero } from '../styles/cards'
+import { SourcesHero, SourcesNoticeBanner } from '../styles/cards'
 import { SourcesSkeletonBar } from '../styles/dialogs'
 
 type Props = {
@@ -79,9 +79,9 @@ export function SourceDetailHeader({
           </SourcesHero>
 
           {notice && (
-            <div className="rs-card" role="status" style={{ marginBottom: 16, padding: '12px 16px', background: '#eff7e8', borderColor: '#cce3be', color: '#173c2b' }}>
+            <SourcesNoticeBanner className="rs-card" role="status">
               {notice}
-            </div>
+            </SourcesNoticeBanner>
           )}
         </>
       )}

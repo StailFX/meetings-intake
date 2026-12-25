@@ -1,4 +1,5 @@
 import { css } from '@emotion/react'
+import { workspaceColors } from '../../../theme'
 
 export const agendaControlsStyles = css`
   .replica-agenda :is(.ra-button, .ra-alt, .ra-text-button) {
@@ -42,13 +43,13 @@ export const agendaControlsStyles = css`
 
   .replica-agenda .ra-alt {
     color: var(--ra-pine);
-    border-color: #cfd9d2;
-    background: #ffffff;
+    border-color: ${workspaceColors.border.control};
+    background: ${workspaceColors.surface.white};
   }
 
   .replica-agenda .ra-alt:hover:not(:disabled) {
-    background: #f1f6ec;
-    border-color: #afc2b5;
+    background: ${workspaceColors.surface.pillHover};
+    border-color: ${workspaceColors.border.controlHover};
     transform: translateY(-1px);
     box-shadow: 0 4px 12px -6px rgba(16, 63, 54, 0.16);
   }

@@ -1,4 +1,5 @@
 import { css } from '@emotion/react'
+import { workspaceColors } from '../../../theme'
 
 export const shellBaseCardsCss = css`
   .rs-card {
@@ -16,7 +17,7 @@ export const shellBaseCardsCss = css`
     font-size: clamp(24px, 3vw, 32px);
     letter-spacing: -0.04em;
   }
-  .rs-error { border-color: #d6968a; background: #fff8f6; }
+  .rs-error { border-color: ${workspaceColors.status.danger.border}; background: ${workspaceColors.status.danger.softAltBg}; }
   .rs-error h2 { color: var(--rs-red); margin-bottom: 8px; }
   .rs-pagehead {
     display: flex;
@@ -35,7 +36,7 @@ export const shellBaseCardsCss = css`
     text-transform: uppercase;
     color: var(--rs-muted);
   }
-  .rs-eyebrow-light { color: #c7e9b4; }
+  .rs-eyebrow-light { color: ${workspaceColors.border.banner}; }
   .rs-muted { color: var(--rs-muted); font-size: 13.5px; }
   .rs-link-btn {
     border: 0;

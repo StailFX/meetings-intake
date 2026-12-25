@@ -1,9 +1,16 @@
 /** @jest-environment jsdom */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import * as apiClient from '../src/apiClient'
 import * as access from '../src/GuestAccess'
 import { configureRelease } from '../src/releaseRuntime'
 import Screen from '../src/Screen'
 import { getMeeting, getSegment, listMeetings } from '../src/entry'
+
+afterEach(() => {
+  configureRelease(false)
+  history.replaceState(null, '', '/')
+  jest.restoreAllMocks()
+})
 
 // jsdom does not implement scrolling when the registration heading receives focus.
 HTMLElement.prototype.scrollIntoView = jest.fn()
@@ -78,4 +85,68 @@ test('public meeting readers load on demand and preserve revision and segment id
   await expect(getSegment('m1', 'r1:s1')).resolves.toEqual({ meeting: 'm1', id: 'r1:s1' })
   await expect(listMeetings()).resolves.toEqual([{ id: 'm1' }])
   expect(loadReaders).toHaveBeenCalledTimes(1)
+})
+
+test('password reset form validates weak password, surfaces server errors, and signs in on valid submission', async () => {
+  const onSuccess = jest.fn()
+  const identity: apiClient.Identity = {
+    mode: 'team', role: 'member', permissions: ['read'],
+    user: { id: 'u1', name: 'Анна', email: 'anna@example.org' },
+    team: { id: 't1', name: 'Лес' },
+  }
+  const origFetch = globalThis.fetch
+  let resetCalls = 0
+  const receivedBodies: Array<{ url: string; body: Record<string, string> }> = []
+  const jsonRes = (body: unknown, status = 200) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    headers: { get: () => 'application/json' },
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+    clone() { return jsonRes(body, status) },
+  })
+  globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith('/api/session')) {
+      return jsonRes({ ok: true, mode: 'team', authenticated: false }, 200)
+    }
+    if (url.endsWith('/api/auth/reset-password/tok-reset-123')) {
+      resetCalls += 1
+      receivedBodies.push({ url, body: JSON.parse(String(init?.body ?? '{}')) })
+      if (resetCalls === 1) {
+        return jsonRes({ detail: 'Ссылка сброса истекла.' }, 410)
+      }
+      return jsonRes(identity, 200)
+    }
+    throw new Error('Unexpected URL ' + url)
+  }) as unknown as typeof fetch
+
+  try {
+    render(<access.Access session="login" retry={jest.fn()} resetToken="tok-reset-123" onSuccess={onSuccess} />)
+    expect(screen.getByRole('heading', { name: 'Новый пароль' })).toBeTruthy()
+
+    // Weak password rejected client-side without hitting the API
+    fireEvent.change(screen.getByLabelText(/Email/), { target: { value: 'anna@example.org' } })
+    fireEvent.change(screen.getByLabelText(/Новый пароль/), { target: { value: 'short' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить пароль и войти' }))
+    expect(resetCalls).toBe(0)
+
+    // Strong password -> first attempt fails with server error alert (410)
+    fireEvent.change(screen.getByLabelText(/Новый пароль/), { target: { value: 'Strong_Pass_2026!' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить пароль и войти' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('Ссылка сброса истекла.')
+    expect(onSuccess).not.toHaveBeenCalled()
+
+    // Second attempt succeeds and passes identity to onSuccess
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить пароль и войти' }))
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(identity))
+    expect(receivedBodies).toHaveLength(2)
+    expect(receivedBodies[1].body).toEqual({
+      email: 'anna@example.org',
+      password: 'Strong_Pass_2026!',
+    })
+  } finally {
+    globalThis.fetch = origFetch
+    apiClient.clearSession()
+  }
 })

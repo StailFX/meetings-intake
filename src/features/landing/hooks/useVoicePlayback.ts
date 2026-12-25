@@ -22,7 +22,9 @@ export function useVoicePlayback(track: VoiceTrack, onStart: () => void, onCue: 
     setStatus('ready')
     let active = true
     if (ready === undefined) {
-      void loadTrack(track).then((url) => { if (active) setSrc(url) }).catch(() => {})
+      void loadTrack(track)
+        .then((url) => { if (active) setSrc(url) })
+        .catch(() => { /* preload is best-effort; explicit play() surfaces load failures */ })
     }
     const audio = ref.current
     return () => {

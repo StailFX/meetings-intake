@@ -1,4 +1,5 @@
 import { css } from '@emotion/react'
+import { workspaceColors } from '../../../theme'
 
 export const meetingsHeaderStyles = css`
   .replica-import .ri-workspace-grid {
@@ -40,7 +41,7 @@ export const meetingsHeaderStyles = css`
     min-width: 26px;
     padding: 2px 9px;
     border-radius: 999px;
-    background: #edf3ea;
+    background: ${workspaceColors.surface.badge};
     color: var(--ri-pine);
     font-size: 12px;
     font-weight: 700;

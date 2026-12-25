@@ -1,6 +1,6 @@
 import { keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
-import { resolveTheme } from '../../../theme'
+import { resolveTheme, workspaceColors } from '../../../theme'
 
 const shellEnterKeyframes = keyframes`
   from { opacity: 0; }
@@ -24,9 +24,9 @@ export const ShellLayout = styled.div`
 export const Sidebar = styled.aside`
   align-self: stretch;
   min-height: 100vh;
-  background: linear-gradient(180deg, #0d322b 0%, #134138 100%);
+  background: linear-gradient(180deg, ${workspaceColors.ink.pineDeep} 0%, ${workspaceColors.ink.pineMid} 100%);
   box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.07);
-  color: #fff;
+  color: ${workspaceColors.surface.white};
 
   @media (max-width: 900px) {
     position: sticky;
@@ -38,7 +38,7 @@ export const Sidebar = styled.aside`
     max-width: 100%;
     min-width: 0;
     padding: 10px 12px;
-    background: linear-gradient(135deg, #0d322b 0%, #14433a 100%);
+    background: linear-gradient(135deg, ${workspaceColors.ink.pineDeep} 0%, ${workspaceColors.ink.pineNav} 100%);
     box-shadow: 0 8px 20px -12px rgba(13, 50, 43, 0.45);
   }
 `

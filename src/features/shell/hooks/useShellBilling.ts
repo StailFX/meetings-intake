@@ -39,11 +39,12 @@ export function useShellBilling({
 
   useEffect(() => {
     if (!accountTeamId || sandbox || !monetizationEnabled) return
+    let active = true
     const teamId = accountTeamId
-    return services.subscribe('run', () => {
+    const unsubscribe = services.subscribe('run', () => {
       void getTeamBilling(apiBaseUrl).then(fresh => {
         const current = accountRef.current
-        if (!fresh || !current || current.team.id !== teamId) return
+        if (!active || !fresh || !current || current.team.id !== teamId) return
         if (
           current.team.plan === fresh.plan &&
           current.team.monthlyRunsUsed === fresh.monthlyRunsUsed &&
@@ -62,6 +63,10 @@ export function useShellBilling({
         })
       })
     })
+    return () => {
+      active = false
+      unsubscribe()
+    }
   }, [accountTeamId, apiBaseUrl, monetizationEnabled, services, setSession])
 
   return billing

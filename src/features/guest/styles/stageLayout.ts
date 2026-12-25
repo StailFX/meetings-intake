@@ -1,5 +1,6 @@
 import { css } from '@emotion/react'
 import { tokens } from '@replica/ui'
+import { guestColors, replicaTheme, workspaceColors } from '../../../theme'
 
 export const stageLayoutCss = css`
   position: relative;
@@ -11,10 +12,10 @@ export const stageLayoutCss = css`
   display: flex;
   flex-direction: column;
   background:
-    radial-gradient(ellipse at 86% 24%, #1d5a48 0%, transparent 48%),
-    radial-gradient(ellipse at 12% 102%, #175243 0%, transparent 46%),
-    linear-gradient(122deg, #072721 15%, #0a3029 66%, #07211c);
-  color: #ffffff;
+    radial-gradient(ellipse at 86% 24%, ${guestColors.stage.glowTop} 0%, transparent 48%),
+    radial-gradient(ellipse at 12% 102%, ${guestColors.stage.glowSide} 0%, transparent 46%),
+    linear-gradient(122deg, ${guestColors.stage.start} 15%, ${guestColors.stage.mid} 66%, ${guestColors.stage.end});
+  color: ${workspaceColors.surface.white};
   font-family: ${tokens.font.sans};
   -webkit-font-smoothing: antialiased;
 
@@ -50,7 +51,7 @@ export const stageLayoutCss = css`
     font-size: 21px;
     font-weight: 720;
     letter-spacing: -0.045em;
-    color: #ffffff;
+    color: ${workspaceColors.surface.white};
   }
 
   .access-home {
@@ -58,7 +59,7 @@ export const stageLayoutCss = css`
     border: 1px solid rgba(237, 255, 246, 0.26);
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.04);
-    color: #edf8f2;
+    color: ${guestColors.stage.mutedText};
     font-size: 14px;
     font-weight: 560;
     min-height: 40px;
@@ -68,9 +69,9 @@ export const stageLayoutCss = css`
   .access-home:hover:not(:disabled) {
     background: rgba(255, 255, 255, 0.12);
     border-color: rgba(216, 246, 162, 0.46);
-    color: #ffffff;
+    color: ${workspaceColors.surface.white};
   }
-  .access-home:focus-visible { outline: 2px solid #d8f6a2; outline-offset: 3px; }
+  .access-home:focus-visible { outline: 2px solid ${replicaTheme.lime}; outline-offset: 3px; }
 
   .access-stage {
     position: relative;

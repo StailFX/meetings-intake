@@ -1,5 +1,5 @@
 import { css } from '@emotion/react'
-import { shimmerKeyframes } from '../../../theme'
+import { replicaTheme, shimmerKeyframes, workspaceColors } from '../../../theme'
 
 export const shellSourcesCss = css`
   .rs-source-layout {
@@ -20,7 +20,7 @@ export const shellSourcesCss = css`
   .rs-count {
     border-radius: 999px;
     padding: 4px 11px;
-    background: #edf3ea;
+    background: ${workspaceColors.surface.badge};
     color: var(--rs-muted);
     font-size: 12px;
     font-weight: 650;
@@ -49,8 +49,8 @@ export const shellSourcesCss = css`
   .rs-seg-focus { margin-left: auto; font-size: 12px; font-weight: 560; color: var(--rs-muted); }
   .rs-segment-text { margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
   .rs-mark {
-    background: #d8f6a2;
-    color: #0f342c;
+    background: ${replicaTheme.lime};
+    color: ${workspaceColors.ink.pineDark};
     padding: 1px 5px;
     border-radius: 5px;
     box-shadow: inset 0 -1px 0 rgba(16, 63, 54, 0.2);
@@ -64,13 +64,13 @@ export const shellSourcesCss = css`
     gap: 3px;
     padding: 10px 12px;
     border-radius: 11px;
-    background: #f8faf5;
+    background: ${workspaceColors.surface.tintSoft};
     border: 1px solid rgba(16, 63, 54, 0.08);
     transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s var(--rs-ease);
   }
   .rs-linked-list li:hover {
     border-color: rgba(16, 63, 54, 0.2);
-    background: #f2f7ec;
+    background: ${workspaceColors.surface.sourceTint};
     transform: translateY(-1px);
   }
 
@@ -82,7 +82,7 @@ export const shellSourcesCss = css`
   .rs-skel-card { display: grid; gap: 12px; min-height: 168px; }
   .rs-skeleton {
     border-radius: 10px;
-    background: linear-gradient(90deg, #e8efe4 25%, #f4f7f1 50%, #e8efe4 75%);
+    background: linear-gradient(90deg, ${workspaceColors.surface.shimmerBase} 25%, ${workspaceColors.surface.shimmerPeak} 50%, ${workspaceColors.surface.shimmerBase} 75%);
     background-size: 200% 100%;
     animation: ${shimmerKeyframes} 1.45s ease-in-out infinite;
   }

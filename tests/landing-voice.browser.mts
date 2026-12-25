@@ -1,14 +1,11 @@
 import type { Browser } from 'playwright'
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-const engines: typeof import('playwright') = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
-const engine = process.env.BROWSER || 'chromium'
-if (engine !== 'chromium' && engine !== 'webkit' && engine !== 'firefox') throw new Error('Unsupported browser ' + engine)
+import { LANDING_URL, runLandingBrowser, type LandingBrowserEngine } from './landing-browser.mts'
 
 async function metadata(browser: Browser) {
   const page = await browser.newPage()
   page.setDefaultTimeout(5000)
-  const url = 'http://127.0.0.1:18865/les'
+  const url = LANDING_URL
   const description = page.locator('head meta[name=description]')
   for (const hostDescription of [null, 'Описание хоста']) {
     await page.route(url, async route => {
@@ -33,7 +30,7 @@ async function metadata(browser: Browser) {
   await page.close()
 }
 
-async function verify(browser: Browser) {
+async function verify(browser: Browser, engine: LandingBrowserEngine) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' })
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -83,6 +80,7 @@ async function verify(browser: Browser) {
   assert.deepEqual(errors, [])
   console.log('Three synchronized tracks, pause, replay, source, reduced motion and silent example passed in', engine)
 }
-engines[engine].launch(engine === 'chromium' ? { channel: 'chrome' } : {}).then(async browser => {
-  try { await metadata(browser); await verify(browser) } finally { await browser.close() }
-}).catch(error => { console.error(error); process.exitCode = 1 })
+runLandingBrowser(async (browser, engine) => {
+  await metadata(browser)
+  await verify(browser, engine)
+}, { allowEngines: ['chromium', 'webkit', 'firefox'] })

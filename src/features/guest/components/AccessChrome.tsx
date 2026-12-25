@@ -1,5 +1,6 @@
 import { Button, ReplicaMark } from '@replica/ui'
 import { useId } from 'react'
+import { guestColors, replicaTheme } from '../../../theme'
 
 export function AccessSoundscape() {
   const id = useId()
@@ -7,10 +8,10 @@ export function AccessSoundscape() {
     <svg className="access-soundscape" aria-hidden="true" viewBox="0 0 1440 420" preserveAspectRatio="none">
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="1" y2="0">
-          <stop stopColor="#80dbb9" stopOpacity=".35" />
-          <stop offset=".28" stopColor="#d8f6a2" stopOpacity=".72" />
-          <stop offset=".62" stopColor="#62dbba" stopOpacity=".18" />
-          <stop offset="1" stopColor="#a5ef9e" stopOpacity=".52" />
+          <stop stopColor={guestColors.mark.mint} stopOpacity=".35" />
+          <stop offset=".28" stopColor={replicaTheme.lime} stopOpacity=".72" />
+          <stop offset=".62" stopColor={guestColors.mark.teal} stopOpacity=".18" />
+          <stop offset="1" stopColor={guestColors.mark.limeSoft} stopOpacity=".52" />
         </linearGradient>
       </defs>
       <g fill="none" stroke={`url(#${id})`} strokeWidth=".85">

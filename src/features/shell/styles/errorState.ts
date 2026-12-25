@@ -1,9 +1,9 @@
 import styled from '@emotion/styled'
-import { resolveTheme } from '../../../theme'
+import { resolveTheme, workspaceColors } from '../../../theme'
 
 export const ErrorStateCard = styled.section`
-  background: #fff8f6;
-  border: 1px solid #d6968a;
+  background: ${workspaceColors.status.danger.softAltBg};
+  border: 1px solid ${workspaceColors.status.danger.border};
   border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
   padding: 22px;
   min-width: 0;

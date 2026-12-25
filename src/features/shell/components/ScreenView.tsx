@@ -22,9 +22,9 @@ export function ScreenView() {
   const [shellReady, setShellReady] = useState(false)
   const markShellReady = useCallback(() => setShellReady(true), [])
   const markShellLoading = useCallback(() => setShellReady(false), [])
-  useEffect(() => { if (!needsWorkspace) setShellReady(false) }, [needsWorkspace])
+  const isShellReady = needsWorkspace && shellReady
 
-  const isLoading = session === 'loading' || (needsWorkspace && !shellReady)
+  const isLoading = session === 'loading' || (needsWorkspace && !isShellReady)
   const computedTone: LoadingTone = needsWorkspace
     ? 'light'
     : (current.home || current.accessRoute || Boolean(current.invite) || Boolean(current.resetToken)) && !readSessionToken()
@@ -34,7 +34,9 @@ export function ScreenView() {
   const guestEmail = useMemo(() => ({ current: '' }), [session])
 
   useEffect(() => {
-    if (!current.invite && readSessionToken()) void loadWorkspace().catch(() => {})
+    if (!current.invite && readSessionToken()) {
+      void loadWorkspace().catch(() => { /* best-effort preload; WorkspaceLoader handles errors on mount */ })
+    }
   }, [current.invite])
 
   useEffect(() => {

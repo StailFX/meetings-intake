@@ -3,7 +3,7 @@ import * as audioApi from '../src/audioApi'
 import * as client from '../src/apiClient'
 import { randomUUID } from 'node:crypto'
 import { TextEncoder } from 'node:util'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import MeetingImportScreen from '../src/MeetingImportScreen'
 import * as api from '../src/meetingApi'
 import { parseText } from '../src/transcriptImport'
@@ -94,17 +94,18 @@ test('interrupted analysis clears progress and allows retrying without reloading
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
-test('unmounting during live protocol analysis aborts the stream signal cleanly', async () => {
-  const { progress, resolve, signal, unmount } = await startProtocol()
+test('unmounting during live protocol analysis aborts the stream signal and suppresses late navigation', async () => {
+  const { progress, resolve, signal, navigate, unmount } = await startProtocol()
   expect(signal).toBeInstanceOf(AbortSignal)
   expect(signal?.aborted).toBe(false)
 
   unmount()
   expect(signal?.aborted).toBe(true)
 
-  // Late progress or settlement after unmount must be ignored cleanly.
+  // Late progress or settlement after unmount must not navigate or error.
   progress({ stage: 'chunk_done', chunk: 1, total: 1, completed: 1 })
   await act(async () => { resolve('/protocols/late') })
+  expect(navigate).not.toHaveBeenCalled()
 })
 
 test('changing import sources preserves typed text and follows the audio route', async () => {
@@ -226,4 +227,40 @@ test('clearing resumeJobId while on text tab with initialSource=audio does not s
   fireEvent.click(screen.getByRole('button', { name: 'Отменить' }))
   await act(async () => {})
   expect(screen.getByRole('tab', { name: 'Текст', selected: true })).toBeTruthy()
+})
+
+test.each([
+  {
+    result: [{
+      id: 'm1', title: 'Вчерашняя планёрка', meetingDate: '2026-02-02',
+      updatedAt: '2026-02-02T10:00:00Z', sourceRevisionId: 's1', segmentCount: 2,
+    }],
+    expected: 'Вчерашняя планёрка',
+  },
+  { result: [], expected: /После сохранения встреча появится здесь/ },
+])('retrying the saved meetings list preserves unsaved input when it returns $expected', async ({ result, expected }) => {
+  let fail!: (error: Error) => void
+  let recover!: (meetings: api.MeetingSummary[]) => void
+  const list = jest.spyOn(api.sharedMeetings, 'list')
+    .mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
+    .mockReturnValueOnce(new Promise(resolve => { recover = resolve }))
+
+  render(<MeetingImportScreen shared />)
+  const title = 'Обсуждение бюджета'
+  const transcript = 'Анна: Отправлю смету в пятницу.'
+  fireEvent.change(screen.getByRole('textbox', { name: 'Название' }), { target: { value: title } })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Расшифровка' }), { target: { value: transcript } })
+
+  const sidebar = within(screen.getByRole('complementary', { name: 'Сохранённые встречи' }))
+  await act(async () => fail(new Error('Не удалось получить встречи')))
+  expect(sidebar.getByRole('alert').textContent).toContain('Не удалось получить встречи')
+  fireEvent.click(sidebar.getByRole('button', { name: 'Повторить' }))
+  expect(sidebar.queryByRole('alert')).toBeNull()
+  expect(list).toHaveBeenCalledTimes(2)
+  await act(async () => recover(result))
+
+  expect(sidebar.getByText(expected)).toBeTruthy()
+  expect(sidebar.queryByRole('button', { name: 'Повторить' })).toBeNull()
+  expect(screen.getByDisplayValue(title)).toBeTruthy()
+  expect(screen.getByDisplayValue(transcript)).toBeTruthy()
 })

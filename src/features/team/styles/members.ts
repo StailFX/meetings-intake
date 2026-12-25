@@ -1,5 +1,5 @@
 import styled from '@emotion/styled'
-import { replicaTheme as theme, shimmerKeyframes, viewEnterKeyframes } from '../../../theme'
+import { replicaTheme as theme, shimmerKeyframes, viewEnterKeyframes, workspaceColors } from '../../../theme'
 
 export const MembersBody = styled.div<{ $animate?: boolean }>`
   display: grid;
@@ -41,7 +41,7 @@ export const TeamSkeletonBar = styled.span<{ $w: string; $h: string; $r?: string
   width: ${({ $w }) => $w};
   height: ${({ $h }) => $h};
   border-radius: ${({ $r }) => $r ?? '8px'};
-  background: linear-gradient(90deg, #e8efe4 25%, #f4f7f1 50%, #e8efe4 75%);
+  background: linear-gradient(90deg, ${workspaceColors.surface.shimmerBase} 25%, ${workspaceColors.surface.shimmerPeak} 50%, ${workspaceColors.surface.shimmerBase} 75%);
   background-size: 200% 100%;
   animation: ${shimmerKeyframes} 1.45s ease-in-out infinite;
   @media (prefers-reduced-motion: reduce) { animation: none !important; }

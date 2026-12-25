@@ -1,7 +1,7 @@
 import { keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
 import { tokens } from '@replica/ui'
-import { replicaTheme as theme } from '../../../theme'
+import { replicaTheme as theme, workspaceColors } from '../../../theme'
 
 const menuPop = keyframes`
   from { opacity: 0; transform: translateY(-4px) scale(0.98); }
@@ -38,7 +38,7 @@ export const Profile = styled.div`
     top: 100%;
     margin-top: 4px;
     background: white;
-    color: #173c31;
+    color: ${workspaceColors.ink.pineMenu};
     padding: 14px;
     width: min(272px, 84vw);
     display: grid;
@@ -72,11 +72,11 @@ export const Profile = styled.div`
     padding: 6px 8px;
     border-radius: 10px;
     font-size: 13.5px;
-    color: #173c31;
+    color: ${workspaceColors.ink.pineMenu};
     background: transparent;
   }
-  .um-team-btn:hover:not(:disabled), .um-action-btn:hover:not(:disabled) { background: #eef4ec; }
-  .um-team-btn[aria-current='true'] { background: #e8f2e7; font-weight: 600; }
+  .um-team-btn:hover:not(:disabled), .um-action-btn:hover:not(:disabled) { background: ${workspaceColors.surface.hover}; }
+  .um-team-btn[aria-current='true'] { background: ${workspaceColors.surface.chipHover}; font-weight: 600; }
   .um-team-name { display: grid; gap: 1px; min-width: 0; }
   .um-team-role { font-size: 11.5px; font-weight: 400; color: ${theme.muted}; }
   .um-check { color: ${theme.pine}; font-weight: 700; flex: none; }

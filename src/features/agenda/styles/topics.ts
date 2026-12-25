@@ -1,5 +1,5 @@
 import { css } from '@emotion/react'
-import { replicaTheme } from '../../../theme'
+import { replicaTheme, workspaceColors } from '../../../theme'
 
 export const agendaTopicsStyles = css`
   .replica-agenda .ra-topic {
@@ -10,14 +10,14 @@ export const agendaTopicsStyles = css`
     padding: 14px;
     border: 1px solid var(--ra-border);
     border-radius: 14px;
-    background: #fbfcf9;
+    background: ${workspaceColors.surface.paper};
     transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
   }
 
-  .replica-agenda .ra-topic:focus-within { border-color: #749d86; background: #f8fbf6; }
+  .replica-agenda .ra-topic:focus-within { border-color: ${workspaceColors.border.focus}; background: ${workspaceColors.surface.tintAlt}; }
   .replica-agenda .ra-topic:hover {
     border-color: var(--ra-border-strong);
-    background: #ffffff;
+    background: ${workspaceColors.surface.white};
     box-shadow: 0 4px 14px -10px rgba(16, 63, 54, 0.22);
   }
 
@@ -28,7 +28,7 @@ export const agendaTopicsStyles = css`
     width: 34px;
     height: 30px;
     border-radius: 9px;
-    background: #e7f0e4;
+    background: ${workspaceColors.surface.focus};
     color: var(--ra-pine);
     text-align: center;
     font-size: 12px;
@@ -72,14 +72,14 @@ export const agendaTopicsStyles = css`
   .replica-agenda .ra-topic-actions .ra-delete { margin-inline-start: auto; }
   .replica-agenda .ra-topic-actions button { min-height: 34px; padding: 5px 10px; font-size: 12.5px; }
   .replica-agenda .ra-delete { color: ${replicaTheme.red}; }
-  .replica-agenda .ra-delete:hover:not(:disabled) { background: #fff3f1; border-color: #dfb2aa; }
+  .replica-agenda .ra-delete:hover:not(:disabled) { background: ${workspaceColors.status.danger.softBg}; border-color: ${workspaceColors.status.danger.borderTopic}; }
 
   .replica-agenda .ra-picker {
     margin-top: 14px;
     padding: 14px;
     border: 1px solid var(--ra-border);
     border-radius: 14px;
-    background: #f4f7f0;
+    background: ${workspaceColors.surface.fieldHover};
     display: grid;
     gap: 12px;
   }

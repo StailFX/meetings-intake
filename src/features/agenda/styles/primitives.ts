@@ -1,6 +1,6 @@
 import { css } from '@emotion/react'
 import styled from '@emotion/styled'
-import { resolveTheme, shimmerKeyframes, viewEnterKeyframes } from '../../../theme'
+import { resolveTheme, shimmerKeyframes, viewEnterKeyframes, workspaceColors } from '../../../theme'
 import { agendaBaseStyles } from './base'
 import { agendaControlsStyles } from './controls'
 import { agendaFiltersStyles } from './filters'
@@ -59,12 +59,12 @@ export const AgendaSummaryAside = styled.aside`
 export const AgendaTopicItem = styled.li`
   border-radius: 14px;
   border: 1px solid ${({ theme }) => resolveTheme(theme).border};
-  background: #fbfcf9;
+  background: ${workspaceColors.surface.paper};
 `
 
 export const AgendaSkeletonBar = styled.div`
   border-radius: 10px;
-  background: linear-gradient(90deg, #e8efe4 25%, #f4f7f1 50%, #e8efe4 75%);
+  background: linear-gradient(90deg, ${workspaceColors.surface.shimmerBase} 25%, ${workspaceColors.surface.shimmerPeak} 50%, ${workspaceColors.surface.shimmerBase} 75%);
   background-size: 200% 100%;
   animation: ${shimmerKeyframes} 1.45s ease-in-out infinite;
 `

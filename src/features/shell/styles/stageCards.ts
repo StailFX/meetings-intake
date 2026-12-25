@@ -1,10 +1,10 @@
 import styled from '@emotion/styled'
 import { tokens } from '@replica/ui'
-import { resolveTheme, toastInKeyframes } from '../../../theme'
+import { resolveTheme, toastInKeyframes, workspaceColors } from '../../../theme'
 
 export const SandboxBanner = styled.aside`
   margin-bottom: 18px;
-  background: linear-gradient(135deg, #ffffff 0%, #f5f9ef 100%);
+  background: linear-gradient(135deg, ${workspaceColors.surface.white} 0%, ${workspaceColors.surface.field} 100%);
   border: 1px solid rgba(16, 63, 54, 0.16);
   border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
   padding: 22px;
@@ -37,8 +37,8 @@ export const ToastBanner = styled.div`
   bottom: 18px;
   z-index: ${tokens.z.toast};
   max-width: min(390px, calc(100vw - 36px));
-  background: #0f342c;
-  color: #f4f9f1;
+  background: ${workspaceColors.ink.pineDark};
+  color: ${workspaceColors.surface.stage};
   border: 1px solid rgba(216, 246, 162, 0.25);
   padding: 12px 16px;
   border-radius: 12px;
@@ -51,7 +51,7 @@ export const ToastBanner = styled.div`
 export const AudioLink = styled.a`
   border: 1px solid rgba(255, 255, 255, 0.18);
   background: rgba(255, 255, 255, 0.06);
-  color: #eaf5ee;
+  color: ${workspaceColors.surface.stageSoft};
   border-radius: ${({ theme }) => resolveTheme(theme).radii.md};
   padding: 9px 12px;
   font: inherit;

@@ -1,5 +1,5 @@
 import styled from '@emotion/styled'
-import { resolveTheme, viewEnterKeyframes } from '../../../theme'
+import { resolveTheme, viewEnterKeyframes, workspaceColors } from '../../../theme'
 
 export const RemoteWrap = styled.div`
   display: grid;
@@ -58,8 +58,8 @@ export const LoadingCardInner = styled.div`
 `
 
 export const ErrorCard = styled.div`
-  background: #fff8f6;
-  border: 1px solid #d6968a;
+  background: ${workspaceColors.status.danger.softAltBg};
+  border: 1px solid ${workspaceColors.status.danger.border};
   border-radius: ${({ theme }) => resolveTheme(theme).radii.xl};
   padding: 22px;
   min-width: 0;

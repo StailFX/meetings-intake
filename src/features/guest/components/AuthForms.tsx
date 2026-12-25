@@ -2,13 +2,11 @@ import { Button, ButtonBase, PasswordField, TextField } from '@replica/ui'
 import type { Identity } from '../../../apiClient'
 import { PasswordRules } from '../../../PasswordRules'
 import { useAuthSubmit } from '../hooks/useAuthSubmit'
-import { INVITE_TITLE, RESET_SUBMIT_LABEL } from '../model/authValidation'
+import { resolveAccessCopy, type AuthMode } from '../model/authValidation'
 import { InviteExtraFields } from './InviteFields'
 
 export type AuthFormsProps = {
-  register: boolean
-  invite?: string
-  resetToken?: string
+  mode: AuthMode
   swapped: boolean
   busy: boolean
   error: string
@@ -22,13 +20,17 @@ export type AuthFormsProps = {
 }
 
 export function AuthForms({
-  register, invite, resetToken, swapped, busy, error, fields, guestEmail,
+  mode, swapped, busy, error, fields, guestEmail,
   setBusy, setError, setFields, onSuccess, onToggleMode,
 }: AuthFormsProps) {
   const { password, setPassword, submit } = useAuthSubmit({
-    register, invite, resetToken, setBusy, setError, setFields, onSuccess,
+    mode, setBusy, setError, setFields, onSuccess,
   })
-  const modeKey = resetToken ? 'reset' : invite ? 'invite' : register ? 'register' : 'login'
+  const { modeKey, submitLabel } = resolveAccessCopy(mode)
+  const isRegister = mode.kind === 'register'
+  const isLogin = mode.kind === 'login'
+  const isInvite = mode.kind === 'invite'
+  const isReset = mode.kind === 'reset'
 
   return (
     <>
@@ -43,8 +45,8 @@ export function AuthForms({
           setError('')
         }}
       >
-        {(register || invite) && !resetToken && (
-          <InviteExtraFields register={register} swapped={swapped} fields={fields} />
+        {(isRegister || isInvite) && (
+          <InviteExtraFields register={isRegister} swapped={swapped} fields={fields} />
         )}
         <TextField
           name="email"
@@ -61,33 +63,33 @@ export function AuthForms({
           key={modeKey}
           name="password"
           error={fields.password}
-          label={resetToken ? 'Новый пароль' : 'Пароль'}
+          label={isReset ? 'Новый пароль' : 'Пароль'}
           required
           maxLength={256}
           value={password}
           onChange={event => setPassword(event.target.value)}
-          hint={register || resetToken || invite ? <PasswordRules value={password} invite={!!invite} /> : undefined}
-          autoComplete={register || resetToken ? 'new-password' : 'current-password'}
+          hint={!isLogin ? <PasswordRules value={password} invite={isInvite} /> : undefined}
+          autoComplete={isRegister || isReset ? 'new-password' : 'current-password'}
         />
         {error && <p className="access-alert" role="alert">{error}</p>}
         <Button type="submit" className="access-submit" loading={busy}>
-          {resetToken ? RESET_SUBMIT_LABEL : invite ? INVITE_TITLE : register ? 'Создать команду' : 'Войти'}
+          {submitLabel}
         </Button>
-        {!register && !invite && !resetToken && (
+        {isLogin && (
           <p className="access-help-note">
             Используйте email и пароль, с которыми вы зарегистрировались или приняли приглашение.
           </p>
         )}
       </form>
-      {!invite && !resetToken && (
+      {(isLogin || isRegister) && (
         <div
-          key={register ? 'register-foot' : 'login-foot'}
+          key={isRegister ? 'register-foot' : 'login-foot'}
           className="access-footer"
           data-swapped={swapped ? 'true' : undefined}
         >
-          <span>{register ? 'Уже есть команда?' : 'Впервые в Реплике?'}</span>
+          <span>{isRegister ? 'Уже есть команда?' : 'Впервые в Реплике?'}</span>
           <ButtonBase type="button" className="access-switch-btn" disabled={busy} onClick={onToggleMode}>
-            {register ? 'У меня есть аккаунт' : 'Регистрация команды'}
+            {isRegister ? 'У меня есть аккаунт' : 'Регистрация команды'}
           </ButtonBase>
         </div>
       )}
