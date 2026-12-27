@@ -52,3 +52,19 @@ test('source revocation status is limited to authentication and not-found failur
     expect(isRevocationStatus(Object.assign(new Error('transient'), { status }))).toBe(false)
   }
 })
+
+test('rejects invalid quote boundaries', () => {
+  const invalidSearches = [
+    '?quote=срок&start=-1&end=3',
+    '?quote=срок&start=3.5&end=7',
+    '?quote=срок&start=7&end=3',
+    '?quote=срок&start=3&end=3',
+    '?quote=срок&start=10&end=100',
+    '?quote=срок&start=9007199254740992&end=9007199254740993',
+    '?quote=другой&start=10&end=14',
+  ]
+
+  for (const search of invalidSearches) {
+    expect(evidence.verifyEvidence(source, 'm1', segment.id, search).error).toBeTruthy()
+  }
+})
