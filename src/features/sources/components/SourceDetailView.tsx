@@ -1,10 +1,11 @@
-import { ButtonBase, SearchField, Select } from '@replica/ui'
+import { Button, ButtonBase, SearchField, Select } from '@replica/ui'
 import { useMemo, useState, type RefObject } from 'react'
 import type { ApiServices, SourcePayload } from '../../../apiClient'
 import type { QuoteRange } from '../../../sourceEvidence'
 import { deriveSegmentLinks, filterVisibleSegments } from '../model/cache'
 import { pluralizeRu, type readReturnRoute } from '../model/format'
 import type { QuestionModalSegment, SourceLinkBuilder, SourcesCache, TaskModalSegment } from '../model/types'
+import { downloadTranscript } from '../model/exportTranscript'
 import { SourcesSurface } from '../styles/segments'
 import { CreateFromSegmentDialogs } from './CreateFromSegmentDialogs'
 import { SegmentRow } from './SegmentRow'
@@ -61,7 +62,23 @@ export function SourceDetailView(props: Props) {
             <section className="rs-card" aria-label="Транскрипт встречи">
               <div className="rs-box-head">
                 <h2>Транскрипт</h2>
-                <span className="rs-count rs-num">{pluralizeRu(visibleSegments.length, 'реплика', 'реплики', 'реплик')}</span>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <span className="rs-count rs-num">
+                    {pluralizeRu(visibleSegments.length, 'реплика', 'реплики', 'реплик')}
+                  </span>
+
+                  {source.segments.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => downloadTranscript(source)}
+                    >
+                      Скачать расшифровку
+                    </Button>
+                  )}
+                </div>
               </div>
               {source.segments.length > 0 && (
                 <div className="rs-search-bar" style={{ marginTop: 10 }}>
